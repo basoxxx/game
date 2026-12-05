@@ -10,6 +10,7 @@ const DEF = {
   streak: 0, lastDaily: null,
   zen: { solved: 0, mech: 'misto', diff: 'rilassato' },
   packs: {},            // pack id -> highest level cleared
+  corsa: { best: 0, bestMoves: 0, runs: 0 },
   seen: {},             // rules cards already shown (mechanic ids)
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -22,6 +23,7 @@ export function igLoad() {
       for (const k of Object.keys(DEF.owned)) { if (!Array.isArray(p.owned[k]) || !p.owned[k].length) p.owned[k] = clone(DEF.owned[k]); if (!p.owned[k].includes(p[k])) p[k] = p.owned[k][0]; }
       p.stars = { ...(d.stars || {}) }; p.best = { ...(d.best || {}) }; p.packs = { ...(d.packs || {}) }; p.seen = { ...(d.seen || {}) };
       p.zen = { ...DEF.zen, ...(d.zen || {}) };
+      p.corsa = { ...DEF.corsa, ...(d.corsa || {}) };
       p.coins = Math.max(0, p.coins | 0);
       return p;
     }

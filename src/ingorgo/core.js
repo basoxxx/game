@@ -276,3 +276,40 @@ export function decodeLevel(str) {
   if (+time) L.time = +time;
   return L;
 }
+
+// ---------------------------------------------------------------- share codes ("IG1-" + base64url of encodeLevel)
+const b64u = (s) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+export const levelCode = (L) => 'IG1-' + b64u(encodeLevel(L));
+// null when the level is not playable on the rules above, otherwise the reason (Italian, shown to the player)
+export function validateLevel(L) {
+  const ok = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  if (!L || !ok(L.w, 3, 9) || !ok(L.h, 3, 9)) return 'Dimensioni non valide.';
+  if (!Array.isArray(L.cars) || !L.cars.length || L.cars.length > 24) return 'Numero di veicoli non valido.';
+  const occ = new Uint8Array(L.w * L.h);
+  const put = (x, y) => { if (!ok(x, 0, L.w - 1) || !ok(y, 0, L.h - 1) || occ[y * L.w + x]) return false; occ[y * L.w + x] = 1; return true; };
+  let heroes = 0;
+  for (const c of L.cars) {
+    if (!ok(c.len, 2, 3) || (c.ax !== 0 && c.ax !== 1) || (c.dir !== 1 && c.dir !== -1)) return 'Veicolo non valido.';
+    if (c.hero) heroes++;
+    for (let k = 0; k < c.len; k++) if (!put(c.ax === 0 ? c.x + k : c.x, c.ax === 0 ? c.y : c.y + k)) return 'Veicoli sovrapposti o fuori dal parcheggio.';
+  }
+  if (L.goal === 'all' ? heroes > 0 : heroes !== 1) return L.goal === 'all' ? 'Questo livello non ha un\'auto protagonista.' : 'Serve una (e una sola) auto protagonista.';
+  for (const [x, y] of L.walls || []) if (!put(x, y)) return 'Ostacolo fuori posto.';
+  // (signals are looked up by cell index, like compile(): one campaign level has a light at x = w, which wraps to the next row)
+  for (const [x, y] of [...(L.arrows || []), ...(L.lights || [])]) if (!ok(y * L.w + x, 0, L.w * L.h - 1) || !ok(x, 0, L.w) || !ok(y, 0, L.h - 1)) return 'Segnale fuori dal parcheggio.';
+  if (L.ferry && (!ok(L.ferry.x, 0, L.w - 1) || !ok(L.ferry.len, 1, L.h) || !ok(L.ferry.y, 0, L.h - L.ferry.len))) return 'Traghetto non valido.';
+  return null;
+}
+// -> { level } (opt = 0: ask the solver) or { error }
+export function parseLevelCode(code) {
+  const m = /^\s*IG1-([A-Za-z0-9_-]+)\s*$/.exec(String(code || ''));
+  if (!m) return { error: 'Il codice deve iniziare con IG1-.' };
+  let L;
+  try { L = decodeLevel(unb64u(m[1])); } catch { return { error: 'Codice rovinato o incompleto.' }; }
+  const why = validateLevel(L);
+  if (why) return { error: why };
+  L.opt = 0; L.id = 'shared'; L.world = 0;
+  L.mech = L.ferry ? 'porto' : L.lights?.length ? 'semafori' : L.arrows?.length ? 'sensi' : L.goal === 'all' ? 'tutti' : L.time ? 'punta' : 'classico';
+  return { level: L };
+}

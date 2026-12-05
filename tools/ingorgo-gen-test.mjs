@@ -9,7 +9,7 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { generate, MECH_IDS, dailyLevel, packLevel, PACKS, hashStr } from '../src/ingorgo/gen.js';
-import { compile, initState, solve, moves, apply, isGoal, legal, stateKey, encodeLevel, decodeLevel, occupancy, EXITED, flickSpeed } from '../src/ingorgo/core.js';
+import { compile, initState, solve, moves, apply, isGoal, legal, stateKey, encodeLevel, decodeLevel, occupancy, EXITED, flickSpeed, levelCode, parseLevelCode } from '../src/ingorgo/core.js';
 import { CAMPAIGN } from '../src/ingorgo/campaign.js';
 
 // plain BFS over every legal move (independent of the A* heuristic and of the exit pruning)
@@ -124,6 +124,18 @@ if (!isMainThread) {
   const fl = [[drag(8, 55), 0, 'phone: 8 cells/s (440 px/s) careful drag'], [drag(20, 55) > 0, true, 'phone: 20 cells/s flick'], [drag(10, 100) > 0, true, 'desktop: 10 cells/s (1000 px/s) flick'], [drag(20, 55, 8, 150), 0, 'flick then pause before lifting']];
   for (const [got, want, what] of fl) if (got !== want) { gbad++; console.log('FAIL flick:', what, got); }
   console.log(`flick gesture: ${fl.filter(([g, w]) => g === w).length}/${fl.length} cases`);
+  // share codes: every campaign level round-trips and re-solves to its stored optimum; junk is refused
+  let sbad = 0;
+  for (let i = 0; i < CAMPAIGN.length; i += 3) {
+    const L0 = decodeLevel(CAMPAIGN[i]), r = parseLevelCode(levelCode(L0));
+    if (!r.level) { sbad++; console.log('FAIL share code rejected', i + 1, r.error); continue; }
+    const B = compile(r.level), sol = solve(B, initState(B, r.level), 400000);
+    if (!sol || sol.n !== L0.opt) { sbad++; console.log('FAIL share code optimum', i + 1, sol?.n, L0.opt); }
+  }
+  const junk = ['', 'IG1-', 'IG1-!!!', 'XX-abc', levelCode({ w: 6, h: 6, goal: 'hero', cars: [{ x: 0, y: 0, len: 2, ax: 0, dir: 1, kind: 'auto' }] }), levelCode({ w: 6, h: 6, goal: 'hero', cars: [{ x: 0, y: 0, len: 2, ax: 0, dir: 1, hero: true }, { x: 1, y: 0, len: 2, ax: 1, dir: 1 }] })];
+  for (const j of junk) if (parseLevelCode(j).level) { sbad++; console.log('FAIL junk code accepted', j); }
+  console.log(`share codes: ${sbad ? 'FAIL' : 'ok'} (${Math.ceil(CAMPAIGN.length / 3)} round trips, ${junk.length} refusals)`);
+  bad += sbad;
   void EXITED;
   const fails = bad + cbad + dbad + pbad + gbad;
   console.log(fails ? `\n${fails} FAILURES` : '\nALL OK');
