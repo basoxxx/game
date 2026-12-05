@@ -221,21 +221,22 @@ export class VoragineGame {
     this.h = []; this.objs = []; this.movers = []; this.grid = new Map(); this.popAcc = 0; this.popT = 0;
     this.stats = { eaten: 0, holes: 0, biggest: '', start: 0, powers: 0, kinds: {} };
     this.uTime = { value: 0 }; this.uCut = { value: new THREE.Vector4(0, 0, 0, 0) }; this.uCamP = { value: new THREE.Vector3() }; this.clock = 0; this.timers = []; this.waves = []; this.wobbling = new Set(); this.powers = []; this.powerT = 14;
-    this.shake = 0; this.slow = null;
+    this.shake = 0; this.slow = null; this.lastBig = -99;
+    this.falling = []; this._qPool = []; this._wPool = []; // objects mid-fall (updateFalling only walks these) and recycled tumble state
   }
 
   async start() {
     const o = this.o, root = this.root;
     root.innerHTML = `<canvas class="vg-cv"></canvas><div class="vg-hud">
       <div class="vg-slow" id="vg-slow"><b id="vg-slow-t"></b></div><div class="vg-flash" id="vg-flash"></div>
-      <div class="vg-top" id="vg-topbox"><div class="vg-timer" id="vg-timer">2:00</div><div class="vg-mode">${o.daily ? 'Sfida del giorno · ' : ''}${this.mode.name} · ${CITIES[o.city]?.name || ''}</div></div><div class="vg-pw" id="vg-pw"></div>
+      <div class="vg-top" id="vg-topbox"><div class="vg-timer" id="vg-timer">2:00</div><div class="vg-mode">${o.daily ? 'Sfida del giorno · ' : ''}${this.mode.name} · ${CITIES[o.city]?.name || ''}</div><div class="vg-x2" id="vg-x2">⚡ Tempo doppio · punti ×2</div></div><div class="vg-pw" id="vg-pw"></div>
       <div class="vg-left" id="vg-left"><ol class="vg-board" id="vg-board"></ol><ul class="vg-miss" id="vg-miss"></ul></div>
       <div class="vg-score" id="vg-sc"><div class="vg-score-k">Punti</div><div class="vg-score-v" id="vg-score">0</div><div class="vg-eat" id="vg-eat"></div></div>
       <div class="vg-level" id="vg-levelbox"><div class="vg-level-row"><span id="vg-lvl">Livello 1</span><span id="vg-next"></span></div><div class="vg-bar"><i id="vg-bar"></i></div></div>
       <canvas class="vg-mini" id="vg-mini" width="160" height="160"></canvas>
       <button class="vg-pausebtn" id="vg-pausebtn" aria-label="Pausa">II</button>
       <div class="vg-labels" id="vg-labels"></div><div class="vg-pops" id="vg-pops"></div>
-            <div class="vg-toast" id="vg-toast"></div><div class="vg-combo" id="vg-combo"></div><div class="vg-count" id="vg-count"></div>
+            <ul class="vg-feed" id="vg-feed" aria-live="polite"></ul><div class="vg-toast" id="vg-toast"></div><div class="vg-combo" id="vg-combo"></div><div class="vg-count" id="vg-count"></div>
       <div class="vg-joy" id="vg-joy"><i></i></div>
     </div>`;
     this.cv = root.querySelector('.vg-cv');
@@ -397,7 +398,7 @@ export class VoragineGame {
   setMatrix(ob) {
     const M = this.meshes[ob.k.id];
     if (ob.st === 2) { for (const e of M.list) e.m.setMatrixAt(ob.i, ZERO); M.dirty = true; return; }
-    if (ob.q) { // falling: the orientation turns around the centre of mass
+    if (ob.q && ob.st === 1) { // falling: the orientation turns around the centre of mass
       tmpQ.copy(ob.q);
       tmpV.set(0, ob.h * 0.45, 0).applyQuaternion(tmpQ);
       tmpP.set(ob.x - tmpV.x, ob.cy - tmpV.y, ob.z - tmpV.z);
@@ -636,7 +637,8 @@ export class VoragineGame {
     this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.$('vg-pausebtn').addEventListener('click', () => this.togglePause());
-    this.padStart = false;
+    this.root.classList.add('dz-root');
+    this.padStart = {};
   }
   drawJoy() {
     const el = this.$('vg-joy'); if (!el) return;
@@ -646,18 +648,29 @@ export class VoragineGame {
     let dx = this.joy.x - this.joy.ox, dy = this.joy.y - this.joy.oy; const d = Math.hypot(dx, dy), m = 46; if (d > m) { dx *= m / d; dy *= m / d; }
     el.firstChild.style.transform = `translate(${dx}px, ${dy}px)`;
   }
+  // controllers: polled once per frame (also while paused so Start resumes); the Start edge is tracked
+  // per pad index, every connected pad counts, the strongest stick wins
+  pollPad() {
+    const P = this.padStart, d = this.padDir || (this.padDir = [0, 0, 0]);
+    d[0] = d[1] = d[2] = 0; let best = 0, edge = false;
+    for (const p of navigator.getGamepads?.() || []) {
+      if (!p || p.connected === false) continue;
+      const st = !!p.buttons[9]?.pressed;
+      if (st && !P[p.index]) edge = true;
+      P[p.index] = st;
+      const ax = p.axes[0] || 0, az = p.axes[1] || 0, l = Math.hypot(ax, az);
+      if (l > 0.18 && l > best) { best = l; d[0] = ax / Math.max(1, l); d[1] = az / Math.max(1, l); d[2] = Math.min(1, (l - 0.18) / 0.7); }
+    }
+    if (edge) this.togglePause(); // one toggle even if two pads press Start together
+    if (this.paused) d[2] = 0;
+  }
   inputDir() {
     let x = 0, z = 0;
     const K = this.keys;
     if (K.has('KeyW') || K.has('ArrowUp')) z -= 1; if (K.has('KeyS') || K.has('ArrowDown')) z += 1;
     if (K.has('KeyA') || K.has('ArrowLeft')) x -= 1; if (K.has('KeyD') || K.has('ArrowRight')) x += 1;
     if (x || z) { const l = Math.hypot(x, z); return [x / l, z / l, 1]; }
-    for (const p of navigator.getGamepads?.() || []) {
-      if (!p) continue;
-      const st = !!p.buttons[9]?.pressed; if (st && !this.padStart) this.togglePause(); this.padStart = st;
-      const ax = p.axes[0] || 0, az = p.axes[1] || 0, l = Math.hypot(ax, az);
-      if (l > 0.18) return [ax / Math.max(1, l), az / Math.max(1, l), Math.min(1, (l - 0.18) / 0.7)];
-    }
+    const pd = this.padDir; if (pd && pd[2] > 0) return pd;
     if (this.joy) { const dx = this.joy.x - this.joy.ox, dy = this.joy.y - this.joy.oy, l = Math.hypot(dx, dy); if (l > 6) return [dx / l, dy / l, Math.min(1, l / 46)]; return [0, 0, 0]; }
     if (this.pointer) {
       const rect = this.cv.getBoundingClientRect();
@@ -675,6 +688,7 @@ export class VoragineGame {
     if (this.over) return;
     this.paused = force ?? !this.paused;
     this.keys.clear();
+    this.root.classList.toggle('dz-root', !this.paused); // the controller goes back to the menus while paused
     this.o.onPause?.(this.paused);
   }
 
@@ -701,8 +715,8 @@ export class VoragineGame {
   loop(now) {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
+    if (!this.over) this.pollPad();
     if (!this.paused && !this.over) this.step(dt);
-    else if (this.paused) { this.inputDir(); }
     else if (this.over) this.updateFx(dt);
     this.updateCamera(dt);
     this.flush();
@@ -896,7 +910,8 @@ export class VoragineGame {
     if (d + ob.r * 0.4 > h.r) return;
     ob.st = 1; ob.hole = h; ob.ft = 0; ob.hits = 0;
     // start the tumble from the current pose: it keeps leaning in and spins as it drops
-    tmpE.set(0, ob.rot, 0); ob.q = new THREE.Quaternion().setFromEuler(tmpE);
+    tmpE.set(0, ob.rot, 0); ob.q = (this._qPool.pop() || new THREE.Quaternion()).setFromEuler(tmpE);
+    this.falling.push(ob);
     if (ob.lean) ob.q.premultiply(tmpQ2.setFromAxisAngle(tmpA.set(ob.lax, 0, ob.laz), ob.lean));
     ob.cy = ob.y + ob.h * 0.45;
     const m = ob.mover, mv = m ? m.dir * m.speed : 0;
@@ -904,14 +919,15 @@ export class VoragineGame {
     ob.vy = ob.h < 3 ? 1.5 + this.rand() * 2 : 0; // small things pop up as they get sucked in
     const dl = d || 1, toX = -dx / dl, toZ = -dz / dl;
     const spin = (1.6 + 4 / (ob.h + 1)) * (0.8 + this.rand() * 0.5);
-    ob.w = new THREE.Vector3(toZ * spin + (this.rand() - 0.5) * 0.8, (this.rand() - 0.5) * 2.5, -toX * spin + (this.rand() - 0.5) * 0.8);
+    ob.w = (this._wPool.pop() || new THREE.Vector3()).set(toZ * spin + (this.rand() - 0.5) * 0.8, (this.rand() - 0.5) * 2.5, -toX * spin + (this.rand() - 0.5) * 0.8);
     this.wobbling.delete(ob); ob.lean = 0;
     // combo: a quick string of gulps is worth a little more
     const now = this.mode.time - this.time;
     // combo: a quick string of real bites (pedestrians and props keep it alive but don't count)
     if (h.player) { const alive = now - (this.lastEat ?? -9) < 1.1; if (ob.pts >= 1) this.combo = alive ? (this.combo || 0) + 1 : 1; else if (!alive) this.combo = 0; this.lastEat = now; }
     const bonus = h.player ? 1 + Math.min(25, (this.combo || 1) - 1) * 0.01 : 1;
-    h.pts += ob.pts * bonus; h.eaten++;
+    const dbl = this.time <= 15 ? 2 : 1; // the last 15 seconds: everything is worth double (the city % is not)
+    h.pts += ob.pts * bonus * dbl; h.eaten++;
     this.eatenPts += ob.pts;
     h.pulse = Math.min(1, (h.pulse || 0) + Math.min(1, ob.r / (h.r * 0.6)));
     if (ob.r >= 1.2 && Math.hypot(ob.x - this.me.x, ob.z - this.me.z) < 90) this.puff(ob.x, ob.z, Math.min(ob.r, 14), ob.k.r > 4 ? '#b8ad9c' : '#8f8678');
@@ -921,18 +937,23 @@ export class VoragineGame {
       this.stats.eaten++;
       this.stats.kinds[ob.k.id] = (this.stats.kinds[ob.k.id] || 0) + 1;
       if (!this.stats.big || ob.pts > this.stats.big.pts) this.stats.big = ob;
-      this.popAcc += ob.pts * 10;
+      this.popAcc += ob.pts * 10 * dbl;
       this.sfx.gulp(Math.min(1, ob.r / 12), ob.k);
       // screen shake scaled by how big the bite is for this hole
       const rel = ob.r / Math.max(1, h.r);
       if (rel > 0.3) this.shake = Math.min(1.2, this.shake + rel * 0.55 * Math.min(1.6, ob.r / 4));
-      if ((BIG.has(ob.k.id) || ob.r >= 9) && !this.slow) this.bigMoment(ob);
+      // slow motion only for a bite that is huge for THIS hole; a repeat inside the cooldown gets a short beat
+      if ((BIG.has(ob.k.id) || ob.r >= 9) && !this.slow && ob.r / h.r > 0.45) {
+        const repeat = this.clock - this.lastBig < 7;
+        this.lastBig = this.clock; this.bigMoment(ob, repeat);
+      }
       this.progress('eat', 1, ob.k.id);
       this.progress('combo', this.combo);
       this.progress('pct', (this.myPts / this.totalPts) * 100);
     }
   }
-  bigMoment(ob) {
+  bigMoment(ob, short = false) {
+    if (short) { this.slow = { t: 0.5, ob }; this.shake = Math.min(1.4, this.shake + 0.5); this.puff(ob.x, ob.z, Math.min(ob.r * 1.1, 16), '#c9bca6'); return; }
     this.slow = { t: 1.7, ob };
     const el = this.$('vg-slow'), tt = this.$('vg-slow-t');
     if (tt) tt.textContent = ob.k.id === 'landmark' || ob.k.id === 'ship' || ob.k.id === 'bell' ? 'Colossale!' : ob.k.id === 'tower' ? 'Grattacielo giù!' : ob.k.id === 'crane' ? 'Gru inghiottita!' : 'Boccone enorme!';
@@ -953,14 +974,22 @@ export class VoragineGame {
       this.later(0.25, () => this.firework(b.x + 4, 14 + a.r, b.z - 3, '#ffffff', 60, 12));
       this.progress('rival', 1);
     } else if (b.player) { this.stats.deaths = (this.stats.deaths || 0) + 1; this.sfx.lost(); this.flash('#ff2040'); this.shake = 1; this.toast(this.mode.respawn ? `${a.name} ti ha inghiottito! Riparti tra 3 secondi…` : `${a.name} ti ha inghiottito!`, true); }
-    else this.sfx.rivalGone();
+    else { this.sfx.rivalGone(); if (!near) this.feed(`${a.name} ha divorato ${b.name}`, a.color); }
     // game time (paused with the game, dropped by destroy): a quit or a restart in this beat must not end the old match
     if (b.player && !this.mode.respawn) this.later(1.4, () => this.finish('eaten'));
   }
+  // a small log line (rival vs rival far away, out of sight): fades after a few seconds, never more than three
+  feed(text, color) {
+    const ul = this.$('vg-feed'); if (!ul) return;
+    const li = document.createElement('li'); li.textContent = text; if (color) li.style.setProperty('--c', color);
+    ul.appendChild(li); while (ul.children.length > 3) ul.firstChild.remove();
+    setTimeout(() => li.remove(), 4500);
+  }
   flash(color) { const el = this.$('vg-flash'); if (!el) return; el.style.setProperty('--c', color); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
   updateFalling(dt) {
-    for (const ob of this.objs) {
-      if (ob.st !== 1) continue;
+    const F = this.falling;
+    for (let fi = F.length - 1; fi >= 0; fi--) {
+      const ob = F[fi];
       const h = ob.hole;
       ob.ft += dt;
       // pulled towards the middle and down; big things topple over the rim first, then drop
@@ -983,7 +1012,7 @@ export class VoragineGame {
       const wl = ob.w.length();
       if (wl > 1e-4) { tmpQ2.setFromAxisAngle(tmpA.copy(ob.w).divideScalar(wl), wl * dt); ob.q.premultiply(tmpQ2); }
       ob.w.multiplyScalar(Math.exp(-dt * 0.4));
-      if (ob.cy < -(Math.min(h.depth - 1, ob.h * 1.15 + 5))) { ob.st = 2; ob.q = null; }
+      if (ob.cy < -(Math.min(h.depth - 1, ob.h * 1.15 + 5))) { ob.st = 2; this._qPool.push(ob.q); this._wPool.push(ob.w); ob.q = null; ob.w = null; F[fi] = F[F.length - 1]; F.pop(); }
       this.setMatrix(ob);
     }
   }
@@ -1068,6 +1097,11 @@ export class VoragineGame {
     const t = Math.max(0, Math.ceil(this.time));
     const te = this.$('vg-timer'); te.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; te.classList.toggle('hot', t <= 10 && this.count <= 0);
     if (t <= 5 && t !== this._lastBeep && this.count <= 0) { this._lastBeep = t; this.sfx.tick(t); }
+    const x2 = this.count <= 0 && this.time <= 15 && this.time > 0;
+    if (x2 !== this._x2) {
+      this._x2 = x2; this.$('vg-x2')?.classList.toggle('on', x2);
+      if (x2) { this.toast('⚡ Tempo doppio! Punti ×2'); this.sfx.level?.(); }
+    }
     this.$('vg-score').textContent = Math.round(me.pts * 10).toLocaleString('it-IT');
     if (this.o.mode === 'solitaria') this.$('vg-eat').textContent = `${((this.eatenPts / this.totalPts) * 100).toFixed(1)}% della città`;
     else this.$('vg-eat').textContent = `${this.stats.eaten} oggetti · ${this.stats.holes} voragini`;
@@ -1114,7 +1148,10 @@ export class VoragineGame {
     const myI = rank.indexOf(me);
     const n = this.compact ? 3 : 5;
     const show = rank.slice(0, n); if (myI >= n) show.push(me);
-    this.$('vg-board').innerHTML = show.map((h) => `<li class="${h.player ? 'me' : ''} ${h.out ? 'out' : ''}" style="--c:${h.color}"><span class="n">${rank.indexOf(h) + 1}</span><i></i><b>${h.name}</b><span class="p">${h.out ? 'fuori' : Math.round(h.pts * 10).toLocaleString('it-IT')}</span></li>`).join('');
+    // the gap to the hole just above (pulses in the last 15 s, when every point counts double)
+    const above = myI > 0 && !me.out ? rank[myI - 1] : null, gap = above && !above.out ? Math.max(1, Math.round((above.pts - me.pts) * 10)) : 0;
+    const gapLi = gap ? `<li class="gap ${this.time <= 15 ? 'hot' : ''}"><b>−${gap.toLocaleString('it-IT')} da ${above.name}</b></li>` : '';
+    this.$('vg-board').innerHTML = show.map((h) => `<li class="${h.player ? 'me' : ''} ${h.out ? 'out' : ''}" style="--c:${h.color}"><span class="n">${rank.indexOf(h) + 1}</span><i></i><b>${h.name}</b><span class="p">${h.out ? 'fuori' : Math.round(h.pts * 10).toLocaleString('it-IT')}</span></li>`).join('') + gapLi;
     this.drawMini();
   }
   ranking() {
@@ -1140,7 +1177,7 @@ export class VoragineGame {
 
   finish(why) {
     if (this.over || this.dead) return;
-    this.over = true;
+    this.over = true; this.root.classList.remove('dz-root');
     const rank = this.ranking(), me = this.me;
     const pos = rank.indexOf(me) + 1;
     const score = Math.round(me.pts * 10);
@@ -1168,6 +1205,7 @@ export class VoragineGame {
     window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true);
     window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
     document.removeEventListener('visibilitychange', this.onVis);
+    this.root.classList.remove('dz-root');
     this.ro?.disconnect();
     this.sfx?.close();
     this.timers = [];

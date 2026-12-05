@@ -5,6 +5,7 @@
 //   node tools/orda-e2e.mjs [baseUrl] [screenshotDir]
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
+import { installPadStub, setPad, pressPad } from './gamepad-stub.mjs';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require('/opt/node22/lib/node_modules/playwright'); }
 const BASE = (process.argv[2] || 'http://127.0.0.1:4650/').replace(/\/?$/, '/');
@@ -135,6 +136,30 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
   ok(b > a + 15 && c < b - 30 && fire, `${w}x${h}: touch drag right/left moves the cannon right/left on screen (${a.toFixed(0)} → ${b.toFixed(0)} → ${c.toFixed(0)}), holding fires`);
   const lane = await page.evaluate(() => { const g = window.__orda.game, W = g.sim.W; return Math.abs(g.projX(W / 2) - g.projX(-W / 2)); });
   ok(lane >= Math.min(w, h) * 0.5, `${w}x${h}: lane ${lane.toFixed(0)} px wide at the cannon`);
+  await page.context().close();
+}
+// ── 5. controller: dz-root hands the pad to the game while playing; Start pauses, A resumes (no stray focus
+//      or clicks), a phantom pad at index 0 doesn't hide the real one at index 1
+{
+  const page = await newPage(1280, 800);
+  await installPadStub(page);
+  await page.goto(BASE + '?game=orda'); await page.waitForSelector('.or-menu');
+  await page.click('.or-hero .btn');
+  await page.waitForFunction(() => window.__orda?.game?.sim && window.__orda.game.cam, null, { timeout: 60000 });
+  await setPad(page, 0, {}); // idle phantom pad
+  await page.waitForTimeout(400);
+  ok(await page.evaluate(() => document.querySelector('.or-cv').closest('.dz-root') !== null), 'pad: dz-root is set on the game root while playing');
+  await pressPad(page, 1, [9]);
+  ok(await page.evaluate(() => window.__orda.game.paused) && await page.locator('.or-pause').count() === 1, 'pad: Start on pad 1 pauses (phantom pad at index 0 ignored)');
+  ok(await page.evaluate(() => !document.querySelector('.dz-root')), 'pad: dz-root removed while paused (menus own the pad)');
+  await setPad(page, 0, { remove: true }); // (the Baso Hub menu bridge only reads the first pad: unplug the phantom before driving the pause menu)
+  await pressPad(page, 1, [9]); // paused -> Start resumes, exactly one toggle per press
+  ok(await page.evaluate(() => !window.__orda.game.paused), 'pad: Start resumes (polled while paused, one toggle per press)');
+  await pressPad(page, 1, [9]);
+  let presses = 0;
+  while (presses < 2 && await page.evaluate(() => window.__orda.game.paused)) { await pressPad(page, 1, [0]); presses++; }
+  ok(!(await page.evaluate(() => window.__orda.game.paused)) && presses <= 2, `pad: A resumes in ${presses} press(es)`);
+  ok(await page.evaluate(() => document.activeElement === document.body), 'pad: nothing focused after resuming (activeElement is body)');
   await page.context().close();
 }
 await browser.close();

@@ -155,6 +155,7 @@ function optTab(p) {
     ${tog('shake', 'Scossoni dello schermo', 'La visuale trema negli impatti e nei crolli.')}
     ${tog('numbers', 'Numeri a comparsa', 'Mostra +N sulle porte e i danni sulla base.')}
     ${tog('autonext', 'Livello successivo automatico', 'Dopo una vittoria il livello dopo parte da solo in pochi secondi (tocca lo schermo per fermarlo).')}
+    <label class="or-opt"><div><b>Sensibilità del tocco</b><span>Quanto si sposta il cannone trascinando il dito sul telefono.</span></div><select data-change="or-sens" aria-label="Sensibilità del tocco">${[[0.8, 'Bassa'], [1.25, 'Normale'], [1.8, 'Alta']].map(([v, n]) => `<option value="${v}" ${Math.abs((p.opt.sens || 1.25) - v) < 0.01 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <div class="or-opt-row"><button class="btn" data-a="nav" data-to="settings" data-back="orda">${icon('settings')} Audio, grafica e comandi</button><button class="btn ghost" data-a="or-reset">${icon('trash')} Azzera i progressi di Orda</button></div>
     <p class="or-note">Orda è un gioco originale: niente pubblicità, niente acquisti. Le monete si guadagnano solo giocando.</p>
   </div>`;
@@ -286,7 +287,7 @@ registerScreen({
       level: run.level, mode: run.mode, seed: run.seed, label: cu ? `Livello ${run.level.id} · 💪 spinta +${cu.levels}` : run.label, upgrades: cu ? cu.up : p.up, skin: p.skin, cannon: p.cannon, champion: p.champ, champLvl: p.clv[p.champ] || 0,
       prevStars: run.mode === 'level' ? p.stars[run.level.id] || 0 : 0,
       onRestart: () => { stopGame(); V.playing = true; App.refresh(); },
-      tier: gfxTier(), volume: s.sound === false ? 0 : 0.6 * (s.volume ?? 0.5) / 0.5, autofire: p.opt.autofire, shake: p.opt.shake && !document.documentElement.classList.contains('reduce-motion'), numbers: p.opt.numbers,
+      tier: gfxTier(), volume: s.sound === false ? 0 : 0.6 * (s.volume ?? 0.5) / 0.5, autofire: p.opt.autofire, touchSens: p.opt.sens || 1.25, shake: p.opt.shake && !document.documentElement.classList.contains('reduce-motion'), numbers: p.opt.numbers,
       onPause: (on) => {
         const ov = document.getElementById('or-over'); if (!ov) return;
         const L = run.level;
@@ -340,6 +341,7 @@ function ORDA_ACTIONS() {
       if (p.coins < c) { sfx.bad?.(); App.toast('Monete insufficienti', `Ti servono ancora ${fmt(c - p.coins)} monete.`, 'bad'); return; }
       p.coins -= c; p.clv[id] = l + 1; ordaSave(p); sfx.levelup?.(); refresh();
     },
+    'or-sens'(el) { const p = ordaLoad(); p.opt.sens = +el.value || 1.25; ordaSave(p); },
     'or-opt'(el) { const p = ordaLoad(); p.opt[el.dataset.k] = el.checked; ordaSave(p); },
     'or-reset'() { App.confirm('Azzerare Orda?', 'Livelli, stelle, monete, potenziamenti e campioni di Orda torneranno all’inizio. Gli altri giochi non vengono toccati.', () => { ordaSave({}); localStorage.removeItem('sala_orda_v1'); refresh(); }, 'Azzera', true); },
     'or-resume'() { V.game?.togglePause(false); },

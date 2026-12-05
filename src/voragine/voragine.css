@@ -221,3 +221,12 @@
   .vg-daily b { font-size: 20px; }
 }
 @media (max-height: 520px) { .vg-miss { display: none; } }
+
+/* last 15 s: double points banner · gap to the hole above · feed of far-away fights */
+.vg-x2 { display: none; margin-top: 4px; font-size: 15px; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .06em; color: #ffe066; animation: vgpulse .6s ease-in-out infinite alternate; }
+.vg-x2.on { display: block; }
+.vg-board li.gap { display: block; padding: 4px 4px 0; font-size: 13px; color: #ffd0d6; text-align: right; }
+.vg-board li.gap.hot { color: #ffe066; animation: vgpulse .6s ease-in-out infinite alternate; transform-origin: right center; }
+.vg-feed { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.vg-feed li { padding: 3px 10px; background: rgba(8,10,16,.55); border-left: 3px solid var(--c, #fff); }
+@media (max-width: 640px) { .vg-feed { bottom: 70px; font-size: 12px; } .vg-x2 { font-size: 12px; } }
