@@ -19,7 +19,7 @@ export async function makeView(shell, kind, factory3d, factory2d) {
   }
   return factory2d(shell.canvas);
 }
-const BASE = { chess: [15, 25, 40, 60, 85, 120], dama: [20, 40, 65, 95], four: [12, 25, 45, 70], navale: [15, 30, 50, 75] };
+const BASE = { chess: [15, 25, 40, 60, 85, 120], dama: [20, 40, 65, 95], four: [12, 25, 45, 70], navale: [15, 30, 50, 75], reversi: [12, 25, 45, 75], mulino: [12, 25, 45, 75] };
 // outcome: 'win' | 'loss' | 'draw' from the point of view of the human (vs CPU), or '2p'
 export function award(game, outcome, { level = 0, mode = 'cpu', bonus = 0 } = {}) {
   const d = tvLoad(), st = d.stats[game];

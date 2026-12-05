@@ -11,20 +11,25 @@ import { LEVELS } from '../tavolo/chess/ai.js';
 import { DAMA_LEVELS } from '../tavolo/dama/core.js';
 import { FOUR_LEVELS } from '../tavolo/four/core.js';
 import { NAV_LEVELS } from '../tavolo/navale/core.js';
+import { REVERSI_LEVELS } from '../tavolo/reversi/core.js';
+import { MULINO_LEVELS } from '../tavolo/mulino/core.js';
 import { MATE2 } from '../tavolo/chess/puzzles.js';
 import { pieceIcon, damaIcon } from '../tavolo/play/icons.js';
 import '../tavolo/tavolo.css';
 
 const V = { page: 'home', from: 'launcher', playing: false, game: null, cfg: null, ctl: null, room: null, roomOff: [] };
-const ONLINE = { chess: true, dama: true, four: true, navale: true };
+const ONLINE = { chess: true, dama: true, four: true, navale: true, reversi: true, mulino: true };
+const FIRST = ['four', 'navale', 'reversi', 'mulino']; // games where the first mover is a setting
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 export const GAMES = {
   chess: { name: 'Scacchi', ic: 'board', color: '#d9a441', desc: 'Regole complete: arrocco, en passant, promozione, patte per stallo, 50 mosse, ripetizione e materiale. Motore a 6 livelli, suggerimenti, annulla, orologi, PGN e FEN.' },
   dama: { name: 'Dama italiana', ic: 'target', color: '#c0583a', desc: 'Regole italiane: le pedine non mangiano la dama, presa obbligatoria con le priorità (più pezzi, con la dama, più dame, la dama prima). Dama che muove di una casa.' },
   four: { name: 'Quattro in fila', ic: 'chart', color: '#3d7fd9', desc: 'Griglia 7×6: lascia cadere i dischi e allinea quattro in orizzontale, verticale o diagonale prima dell’avversario.' },
+  reversi: { name: 'Reversi', ic: 'swap', color: '#2e9b55', desc: 'Scacchiera 8×8: chiudi i dischi avversari tra due dei tuoi per ribaltarli. Gli angoli valgono oro; chi non ha mosse passa. Vince chi ha più dischi alla fine.' },
+  mulino: { name: 'Mulino', ic: 'shield', color: '#c9803a', desc: 'Filetto a nove uomini: posa, muovi lungo le linee e vola quando ne restano tre. Ogni mulino (tre in fila) toglie un uomo avversario.' },
   navale: { name: 'Battaglia navale', ic: 'compass', color: '#2aa6a1', desc: 'Schiera cinque navi su 10×10 (trascina e ruota), poi spara a turno. In due: schermo nascosto e passaggio del dispositivo.' },
 };
-const LV = { chess: LEVELS, dama: DAMA_LEVELS, four: FOUR_LEVELS, navale: NAV_LEVELS };
+const LV = { chess: LEVELS, dama: DAMA_LEVELS, four: FOUR_LEVELS, navale: NAV_LEVELS, reversi: REVERSI_LEVELS, mulino: MULINO_LEVELS };
 const isTouch = () => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } };
 
 function wallet(d) { return `<div class="tv-wallet"><div class="w-k">Monete</div><b>${icon('coin')} ${fmt(d.coins)}</b><div class="w-s">${d.stats.puzzles} puzzle · serie ${d.stats.streak} giorni</div></div>`; }
@@ -33,16 +38,18 @@ function gameArt(id, d) {
   if (id === 'chess') return `<div class="tv-art chk" style="--l:${th.light};--d:${th.dark}">${['K', 'Q', 'N'].map((t, i) => pieceIcon(t, i === 1 ? 1 : 0, set)).join('')}</div>`;
   if (id === 'dama') return `<div class="tv-art chk" style="--l:${th.light};--d:${th.dark}">${damaIcon(true, 0, set)}${damaIcon(false, 1, set)}${damaIcon(false, 0, set)}</div>`;
   if (id === 'four') return `<div class="tv-art four">${Array.from({ length: 12 }, (_, i) => `<i style="background:${[set.discs[0], set.discs[1], 'transparent'][(i * 7) % 3]}"></i>`).join('')}</div>`;
+  if (id === 'reversi') return `<div class="tv-art rev">${Array.from({ length: 24 }, (_, i) => `<i>${[1, 4, 5, 8, 9, 10, 12, 13, 14, 16, 17].includes(i) ? `<u style="background:${set.discs[(i * 5) % 3 ? 0 : 1]}"></u>` : ''}</i>`).join('')}</div>`;
+  if (id === 'mulino') return `<div class="tv-art mul" style="--l:${th.light};--d:${th.dark}"><s></s><s></s><s></s><b></b>${[[18, 18], [50, 18], [82, 82], [50, 50], [18, 82]].map(([x, y], i) => `<u style="left:${x}%;top:${y}%;background:${set.discs[i % 2]}"></u>`).join('')}</div>`;
   return `<div class="tv-art sea">${'<i></i>'.repeat(16)}<b></b><b class="h"></b></div>`;
 }
 function home(d) {
   const dl = daily(d), solved = ['chess', 'four', 'navale'].filter((k) => dl[k]?.done).length;
   return `<div class="full-screen tv-menu">
-    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Tavolo', title: 'Tavolo Baso', sub: 'Quattro classici da tavolo su scacchiere 3D di legno e marmo: contro il computer o in due sullo stesso dispositivo, anche con il tablet appoggiato sul tavolo.', right: wallet(d) })}
+    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Tavolo', title: 'Tavolo Baso', sub: 'Sei classici da tavolo su scacchiere 3D di legno e marmo: contro il computer o in due sullo stesso dispositivo, anche con il tablet appoggiato sul tavolo.', right: wallet(d) })}
     <div class="tv-games">${Object.entries(GAMES).map(([id, g]) => { const s = d.stats[id]; return `<button class="tv-game" data-a="tv-game" data-id="${id}" style="--c:${g.color}">${gameArt(id, d)}<b>${g.name}</b><span>${s.played ? `${s.played} partite · ${s.won} vinte` : esc(g.desc.split(':')[0])}</span></button>`; }).join('')}</div>
     <div class="tv-row">
       <button class="tv-wide" data-a="tv-page" data-id="daily" style="--c:#ffd23f">${icon('calendar')}<div><b>Puzzle del giorno</b><span>${solved}/3 risolti oggi · matto in 2, vinci in 3 mosse, flotta nascosta</span></div></button>
-      <button class="tv-wide" data-a="tv-net-join" style="--c:#4fd18b">${icon('globe')}<div><b>Entra in una stanza</b><span>Hai un codice? Gioca online a Scacchi, Dama, Quattro in fila o Battaglia navale</span></div></button>
+      <button class="tv-wide" data-a="tv-net-join" style="--c:#4fd18b">${icon('globe')}<div><b>Entra in una stanza</b><span>Hai un codice? Gioca online a uno dei sei giochi</span></div></button>
       <button class="tv-wide" data-a="tv-page" data-id="shop" style="--c:#b38cff">${icon('palette')}<div><b>Tavoli e pezzi</b><span>${d.owned.boards.length}/${BOARDS.length} scacchiere · ${d.owned.pieces.length}/${PIECES.length} set di pezzi</span></div></button>
     </div>
     <section class="tv-sec"><h3>Le tue statistiche</h3><div class="tv-stats">${Object.entries(GAMES).map(([id, g]) => { const s = d.stats[id], lv = LV[id][s.best]; return `<div><b>${g.name}</b><span>${s.played} partite · ${s.won} V · ${s.drawn} P · ${s.lost} S</span><em>${lv ? `battuto: ${esc(lv.name)}` : 'nessuna vittoria contro il computer'}</em></div>`; }).join('')}</div></section>
@@ -58,7 +65,8 @@ function setup(d, id) {
     ${online ? '' : `<div><h3>Orologio</h3>${seg('tv-o-clock', o.clock, [[0, 'No'], [1, '3+2'], [2, '5′'], [3, '10′'], [4, '15+10']])}</div>`}
     ${cpu ? `<div><h3>Suggerimenti</h3>${seg('tv-o-hints', o.hints ? 1 : 0, [[1, 'Sì'], [0, 'No']])}</div>` : ''}`;
   if (id === 'dama' && (cpu || online)) extra = `<div><h3>Colore</h3>${seg('tv-o', o.color, [['w', 'Bianco (muove per primo)'], ['b', 'Nero']])}</div>`;
-  if (id === 'four' && (cpu || online)) extra = `<div><h3>Chi inizia</h3>${seg('tv-o-first', o.first, [[1, 'Tu'], [2, online ? 'L’altro giocatore' : 'Il computer'], [0, 'A caso']])}</div>`;
+  if ((id === 'four' || id === 'mulino') && (cpu || online)) extra = `<div><h3>Chi inizia</h3>${seg('tv-o-first', o.first, [[1, 'Tu'], [2, online ? 'L’altro giocatore' : 'Il computer'], [0, 'A caso']])}</div>`;
+  if (id === 'reversi' && (cpu || online)) extra = `<div><h3>Chi inizia (Nero)</h3>${seg('tv-o-first', o.first, [[1, 'Tu'], [2, online ? 'L’altro giocatore' : 'Il computer'], [0, 'A caso']])}</div><div><h3>Mosse possibili</h3>${seg('tv-o-dots', o.dots === false ? 0 : 1, [[1, 'Mostra i puntini'], [0, 'Nascondi']])}</div>`;
   if (id === 'navale') extra = `${online ? `<div><h3>Chi spara per primo</h3>${seg('tv-o-first', o.first ?? 0, [[1, 'Tu'], [2, 'L’altro giocatore'], [0, 'A caso']])}</div>` : ''}<div><h3>Navi</h3>${seg('tv-o-touch', o.noTouch ? 1 : 0, [[1, 'Non si toccano'], [0, 'Possono toccarsi']])}</div><div><h3>Dopo un colpo a segno</h3>${seg('tv-o-again', o.again ? 1 : 0, [[0, 'Tocca all’altro'], [1, 'Spari ancora']])}</div>`;
   const two = id === 'navale' ? 'Due giocatori · schermo nascosto' : 'Due giocatori · stesso dispositivo';
   return `<div class="full-screen tv-menu">
@@ -96,7 +104,7 @@ function shop(d) {
     ${pageHead({ backAction: 'tv-home', eyebrow: 'Tavolo Baso', title: 'Tavoli e pezzi', sub: 'Le monete si guadagnano solo giocando: vittorie, puzzle e sfide del giorno. Niente pubblicità, niente acquisti.', right: wallet(d) })}
     <section class="tv-sec"><h3>Scacchiere e tavoli</h3><div class="tv-shop">${BOARDS.map((b) => { const own = d.owned.boards.includes(b.id); return `<button class="tv-item ${d.board === b.id ? 'on' : ''} ${own ? '' : 'locked'}" data-a="tv-buy" data-k="boards" data-id="${b.id}"><i class="tv-sw" style="--l:${b.light};--d:${b.dark};--f:${b.frame}"></i><b>${esc(b.name)}</b><small>${esc(b.sub)}</small><span>${own ? (d.board === b.id ? 'In uso' : 'Tuo') : `${icon('coin')} ${b.cost}`}</span></button>`; }).join('')}</div></section>
     <section class="tv-sec"><h3>Set di pezzi</h3><div class="tv-shop">${PIECES.map((p) => { const own = d.owned.pieces.includes(p.id); return `<button class="tv-item ${d.pieces === p.id ? 'on' : ''} ${own ? '' : 'locked'}" data-a="tv-buy" data-k="pieces" data-id="${p.id}"><i class="tv-sw p">${pieceIcon('K', 0, p)}${pieceIcon('Q', 1, p)}<u style="background:${p.discs[0]}"></u><u style="background:${p.discs[1]}"></u></i><b>${esc(p.name)}</b><small>${esc(p.sub)}</small><span>${own ? (d.pieces === p.id ? 'In uso' : 'Tuo') : `${icon('coin')} ${p.cost}`}</span></button>`; }).join('')}</div></section>
-    <p class="tv-note">In uso: ${esc(boardById(d.board).name)} · ${esc(set.name)}. I set valgono per tutti e quattro i giochi (i dischi di Quattro in fila prendono i colori del set).</p>
+    <p class="tv-note">In uso: ${esc(boardById(d.board).name)} · ${esc(set.name)}. I set valgono per tutti i giochi (i dischi di Quattro in fila, Reversi e Mulino prendono i colori del set).</p>
   </div>`;
 }
 
@@ -105,7 +113,7 @@ function stop() { try { V.ctl?.dispose(); } catch (e) { console.warn(e); } V.ctl
 function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; try { V.room?.close(); } catch (e) { console.warn(e); } V.room = null; }
 function hostColor(game) {
   const o = tvLoad().opts[game], rnd = () => (Math.random() < 0.5 ? 0 : 1);
-  if (game === 'four' || game === 'navale') return o.first === 1 ? 0 : o.first === 2 ? 1 : rnd();
+  if (FIRST.includes(game)) return o.first === 1 ? 0 : o.first === 2 ? 1 : rnd();
   return o.color === 'b' ? 1 : o.color === 'w' || game === 'dama' ? 0 : rnd();
 }
 function onlineCfg(cfg, room) { return { game: cfg.game, mode: 'online', hostC: cfg.hostC, seat: room.mySeat, level: 0, clock: 0, hints: false, flat: false, noSave: true, coords: true, ...(cfg.game === 'navale' ? { noTouch: cfg.noTouch !== false, again: !!cfg.again } : {}) }; }
@@ -130,10 +138,10 @@ function buildCfg(game, extra = {}) {
   return { game, ...o, flat: o.mode === '2p' && d.opts.flat, ...extra };
 }
 async function startGame(root) {
-  const cfg = V.cfg, mods = { chess: () => import('../tavolo/play/chess.js'), dama: () => import('../tavolo/play/dama.js'), four: () => import('../tavolo/play/four.js'), navale: () => import('../tavolo/play/navale.js') };
+  const cfg = V.cfg, mods = { chess: () => import('../tavolo/play/chess.js'), dama: () => import('../tavolo/play/dama.js'), four: () => import('../tavolo/play/four.js'), reversi: () => import('../tavolo/play/reversi.js'), mulino: () => import('../tavolo/play/mulino.js'), navale: () => import('../tavolo/play/navale.js') };
   const m = await mods[cfg.game]();
   if (!V.playing || !root?.isConnected) return;
-  const Ctl = m.ChessGame || m.DamaGame || m.FourGame || m.NavaleGame;
+  const Ctl = m.ChessGame || m.DamaGame || m.FourGame || m.ReversiGame || m.MulinoGame || m.NavaleGame;
   if (cfg.mode === 'online' && (!V.room || V.room.closed)) { V.playing = false; closeRoom(); App.toast('Stanza chiusa', 'La partita online non è più disponibile.', 'bad'); App.refresh(); return; }
   const ctl = V.ctl = new Ctl(root, cfg, { onExit: (to) => exitGame(to), room: cfg.mode === 'online' ? V.room : null });
   try { await ctl.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="tv-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn" data-a="tv-home">Indietro</button></div>`; }
@@ -183,7 +191,8 @@ registerScreen({
     'tv-o'(el) { const d = tvLoad(); d.opts[V.page].color = el.dataset.v; tvSave(d); App.refresh(); },
     'tv-o-clock'(el) { const d = tvLoad(); d.opts.chess.clock = +el.dataset.v; tvSave(d); App.refresh(); },
     'tv-o-hints'(el) { const d = tvLoad(); d.opts.chess.hints = el.dataset.v === '1'; tvSave(d); App.refresh(); },
-    'tv-o-first'(el) { const d = tvLoad(), g = V.page === 'navale' ? 'navale' : 'four'; d.opts[g].first = +el.dataset.v; tvSave(d); App.refresh(); },
+    'tv-o-first'(el) { const d = tvLoad(), g = FIRST.includes(V.page) ? V.page : 'four'; d.opts[g].first = +el.dataset.v; tvSave(d); App.refresh(); },
+    'tv-o-dots'(el) { const d = tvLoad(); d.opts.reversi.dots = el.dataset.v === '1'; tvSave(d); App.refresh(); },
     'tv-o-touch'(el) { const d = tvLoad(); d.opts.navale.noTouch = el.dataset.v === '1'; tvSave(d); App.refresh(); },
     'tv-o-again'(el) { const d = tvLoad(); d.opts.navale.again = el.dataset.v === '1'; tvSave(d); App.refresh(); },
     'tv-o-flat'(el) { const d = tvLoad(); d.opts.flat = el.dataset.v === '1'; tvSave(d); App.refresh(); },

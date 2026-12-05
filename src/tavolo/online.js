@@ -6,6 +6,8 @@ import { createTurns } from '../net/turns.js';
 import { newFour, drop, canPlay, status as fourStatus } from './four/core.js';
 import { Position, START_FEN } from './chess/core.js';
 import { initial, legalMoves, play as damaPlay, status as damaStatus } from './dama/core.js';
+import * as RV from './reversi/core.js';
+import * as MU from './mulino/core.js';
 import { SIZE, FLEET, fleetValid, fire, allSunk } from './navale/core.js';
 
 export const damaKey = (m) => m.path.join('-') + ':' + m.caps.join('.');
@@ -35,6 +37,26 @@ export const RULES = {
     },
   },
 };
+// Reversi: moves are square indices 0-63 (a forced pass is implicit, so the side to move comes from the rules,
+// not from the parity of the list). Mulino: moveKey strings ('p5', '5-9', '5-9x12'; the removal is part of the move).
+const rvReplay = (moves) => { const s = RV.newReversi(); for (const m of moves) if (!Number.isInteger(m) || !RV.play(s, m)) return null; return s; };
+const muReplay = (moves) => { const s = MU.startMulino(); for (const k of moves) { const m = typeof k === 'string' && MU.findMove(s, k); if (!m) return null; MU.play(s, m); } return s; };
+RULES.reversi = {
+  turn: (moves) => { const s = rvReplay(moves); return !s || RV.status(s).over ? 0 : s.turn - 1; },
+  check(moves, sq) {
+    const s = rvReplay(moves); if (!s) return 'Partita non valida';
+    if (RV.status(s).over) return 'La partita è finita';
+    return Number.isInteger(sq) && sq >= 0 && sq < 64 && RV.flipsAt(s.b, sq, s.turn).length ? true : 'Mossa non valida';
+  },
+};
+RULES.mulino = {
+  turn: (moves) => { const s = muReplay(moves); return !s || MU.status(s).over ? 0 : s.turn - 1; },
+  check(moves, k) {
+    const s = muReplay(moves); if (!s) return 'Partita non valida';
+    if (MU.status(s).over) return 'La partita è finita';
+    return typeof k === 'string' && MU.findMove(s, k) ? true : 'Mossa non valida';
+  },
+};
 export const seatOfColor = (cfg, c) => (c === cfg.hostC ? 0 : 1);
 export const colorOfSeat = (cfg, seat) => (seat === 0 ? cfg.hostC : 1 - cfg.hostC);
 
@@ -42,7 +64,7 @@ export const colorOfSeat = (cfg, seat) => (seat === 0 ? cfg.hostC : 1 - cfg.host
 export function tavoloTurns(room, cfg, cb) {
   const R = RULES[cfg.game];
   return createTurns(room, {
-    turn: (s) => (s.end ? null : seatOfColor(cfg, s.moves.length % 2)),
+    turn: (s) => (s.end ? null : seatOfColor(cfg, R.turn ? R.turn(s.moves) : s.moves.length % 2)),
     anyTurn: (mv) => mv?.resign != null,
     validate(s, mv, seat) {
       if (mv?.resign != null) return s.end ? 'La partita è finita' : mv.resign === colorOfSeat(cfg, seat) || 'Mossa non valida';

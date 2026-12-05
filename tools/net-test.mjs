@@ -236,6 +236,38 @@ section('Tavolo online: regole convalidate dall’host');
   host.close();
 }
 
+section('Tavolo online: Reversi e Mulino (turno dalle regole, mosse convalidate)');
+{
+  eq(RULES.reversi.check([], 19), true, 'reversi: d3 legale'); eq(RULES.reversi.check([], 0), 'Mossa non valida', 'reversi: a1 illegale'); eq(RULES.reversi.check([], 99), 'Mossa non valida', 'reversi: fuori scacchiera');
+  eq(RULES.reversi.check([19], 19), 'Mossa non valida', 'reversi: casa occupata'); eq(RULES.reversi.check([19, 'x'], 20), 'Partita non valida', 'reversi: lista corrotta');
+  eq(RULES.reversi.turn([]), 0, 'reversi: inizia il colore 0'); eq(RULES.reversi.turn([19]), 1, 'reversi: poi il colore 1');
+  // a forced pass keeps the same colour on the move (the list is not alternating)
+  const R = await import('../src/tavolo/reversi/core.js');
+  const x = R.newReversi(); let hist = [], seenPass = false;
+  for (let i = 0; i < 70 && !R.status(x).over; i++) { const l = R.legalMoves(x), who = x.turn; const m = l[(i * 7 + 3) % l.length]; const r = R.play(x, m); hist.push(m); if (r.pass) { seenPass = true; eq(RULES.reversi.turn(hist), who - 1, 'reversi: dopo un passo muove ancora lo stesso colore'); break; } }
+  ok(seenPass || R.status(x).over, 'una partita casuale arriva a un passo o alla fine');
+  eq(RULES.mulino.check([], 'p0'), true, 'mulino: posa'); eq(RULES.mulino.check([], 'p30'), 'Mossa non valida', 'mulino: punto inesistente'); eq(RULES.mulino.check(['p0'], 'p0'), 'Mossa non valida', 'mulino: punto occupato');
+  eq(RULES.mulino.check(['p0', 'p8', 'p1', 'p9'], 'p2'), 'Mossa non valida', 'mulino: il mulino senza presa è illegale');
+  eq(RULES.mulino.check(['p0', 'p8', 'p1', 'p9'], 'p2x8'), true, 'mulino: mulino con presa'); eq(RULES.mulino.check(['p0', 'p8', 'p1', 'p9'], 'p2x5'), 'Mossa non valida', 'mulino: presa di un punto vuoto');
+  eq(RULES.mulino.turn(['p0']), 1, 'mulino: alterna i colori');
+
+  const net = fakeNet();
+  const host = Room.host({ game: 'tavolo', max: 2, transport: net });
+  const guest = Room.join(host.code, { game: 'tavolo', transport: net, cid: 'tv2' });
+  await tick(20);
+  const cfg = { game: 'mulino', hostC: 0 };
+  const seen = { g: null }, rej = [];
+  const H = tavoloTurns(host, cfg, { onState: () => {} });
+  const G = tavoloTurns(guest, cfg, { onState: (s) => { seen.g = s; }, onReject: (m) => rej.push(m) });
+  host.start(cfg); H.reset(newOnlineState()); await tick(20);
+  for (const [who, k] of [[H, 'p0'], [G, 'p8'], [H, 'p1'], [G, 'p9'], [H, 'p2x9']]) { who.move({ m: k }); await tick(15); }
+  eq(seen.g.moves, ['p0', 'p8', 'p1', 'p9', 'p2x9'], 'mulino: mosse uguali sui due lati, presa compresa');
+  G.move({ m: 'p4' }); await tick(15);
+  eq(H.state.moves.length, 6, 'mulino: la mossa dell’ospite è stata accettata');
+  H.move({ m: 'p5x4' }); await tick(15); eq(H.state.moves.length, 6, 'mulino: presa senza mulino respinta');
+  host.close();
+}
+
 section('WebRTC: messaggi grandi spezzati e ricomposti');
 {
   const sent = []; const conn = { open: true, send: (m) => sent.push(JSON.parse(JSON.stringify(m))) };
