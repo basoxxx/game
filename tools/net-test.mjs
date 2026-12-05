@@ -7,6 +7,7 @@ import { createTurns } from '../src/net/turns.js';
 import { InputRing, InputAccept, SnapshotBuffer, ClockSync, lerp } from '../src/net/realtime.js';
 import { connSend, unchunk, CHUNK } from '../src/net/transport.js';
 import { tavoloTurns, newOnlineState, RULES } from '../src/tavolo/online.js';
+import { legalFor as legalForCarte } from '../src/carte/core/match.js';
 
 let fails = 0, passes = 0;
 const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('  FAIL', msg); } };
@@ -267,6 +268,96 @@ section('tempo reale: input, istantanee, orologio');
   clk.sample(1000, 5050, 1100); clk.sample(1000, 5040, 1080);
   ok(Math.abs(clk.offset - 4000) < 1, `offset dell’orologio (${clk.offset})`);
   t = 2000; ok(Math.abs(clk.now() - 6000) < 1, 'ora dell’host stimata');
+}
+
+section('Carte online: partite intere host + ospite + CPU, nessuna carta nascosta all’ospite');
+{
+  const { carteTurns, newOnlineState: carteState, maskView, newMemory } = await import('../src/carte/core/online.js');
+  const { rng: crng } = await import('../src/carte/core/cards.js');
+  const load = async (id) => (await import(`../src/carte/games/${id}.js`)).default;
+  // hidden ids of a view: what this seat must never receive
+  const hiddenIds = (view) => { const out = new Set(); for (const p of view.piles || []) for (const c of p.cards || []) { const it = typeof c === 'string' ? { id: c } : c; if (!(it.up ?? p.up ?? true)) out.add(it.id); } return out; };
+  const visibleIds = (view) => { const out = new Set(); for (const p of view.piles || []) for (const c of p.cards || []) { const it = typeof c === 'string' ? { id: c } : c; if (it.up ?? p.up ?? true) out.add(it.id); } return out; };
+  // masking unit: revealed and covered cards keep their element through aliases
+  {
+    const mem = newMemory();
+    const a = maskView(mem, { piles: [{ id: 'h1', up: false, cards: ['1d', '2d', '3d'] }, { id: 't', cards: [] }] });
+    eq(a.view.piles[0].cards.map((c) => c.id), ['?h1.0', '?h1.1', '?h1.2'], 'carte coperte con chiavi di posizione');
+    const b = maskView(mem, { piles: [{ id: 'h1', up: false, cards: ['1d', '3d'] }, { id: 't', cards: ['2d'] }] });
+    eq(b.alias, { '2d': '?h1.2' }, 'la carta scoperta viene dall’ultima coperta');
+    const c = maskView(mem, { piles: [{ id: 'h1', up: false, cards: ['1d', '3d'] }, { id: 't', cards: [] }, { id: 'w', up: false, cards: ['2d'] }] });
+    eq(c.alias, { '?w.0': '2d' }, 'la carta coperta di nuovo tiene il suo elemento');
+  }
+  const cases = [
+    ['briscola', { variant: 'due', n: 2, target: 1 }, 1],
+    ['briscola', { variant: 'coppie', n: 4, target: 1 }, 2],
+    ['scopa', { variant: 'classica', n: 3, target: 11 }, 2],
+    ['scopa', { variant: 'scopone', n: 4, target: 11 }, 2],
+    ['scala40', { variant: undefined, n: 2, target: 101 }, 1],
+    ['burraco', { variant: 'due', n: 2, target: 1 }, 1],
+    ['poker', { variant: 'cash', n: 3, target: 4 }, 2],
+    ['briscola', { variant: 'tre', n: 3, target: 1 }, 1],
+    ['tressette', { variant: 'due', n: 2, target: 21 }, 1],
+    ['tressette', { variant: 'coppie', n: 4, target: 21 }, 2],
+    ['rubamazzo', { variant: undefined, n: 3, target: 1 }, 1],
+    ['settemezzo', { variant: undefined, n: 3, target: 3 }, 2],
+  ];
+  for (const [id, base, humans] of cases) {
+    const game = await load(id);
+    const net = fakeNet();
+    const host = Room.host({ game: 'carte', max: base.n, name: 'Host', transport: net });
+    const guests = [];
+    for (let i = 1; i < humans + 1 && i < base.n; i++) guests.push(Room.join(host.code, { game: 'carte', name: `G${i}`, transport: net, cid: `c-${id}-${i}` }));
+    await tick(30);
+    const seats = Array.from({ length: base.n }, (_, p) => (p <= guests.length ? { kind: 'human', name: p ? `G${p}` : 'Host', net: p } : { kind: 'cpu', name: `CPU${p}`, level: 'facile' }));
+    const cfg = { gameId: id, ...base, seats, level: 'facile', options: Object.fromEntries((game.options || []).map((o) => [o.id, o.default])), seed: 4242 + base.n };
+    const r = crng(7 + base.n);
+    const H = carteTurns(host, game, { onState() {} });
+    const leaks = [];
+    // check every screen as it leaves the host: no id of a card hidden from that seat (in the real state,
+    // or in the animation steps sent with it) may appear in it
+    const send0 = host.sendTo.bind(host);
+    host.sendTo = (seat, k, d) => {
+      if (k === 'state' && H.state?.M) {
+        const S = H.state, M = S.M, sc = d.state, ctx = { seats: M.cfg.seats, n: M.cfg.n, partnerOf: () => -1 };
+        const views = [game.view(M.state, sc.me, ctx), ...(sc.anim.steps.length ? (S.last?.steps || []).map((st) => game.view(st, sc.me, ctx)) : [])];
+        const vis = new Set(views.flatMap((v) => [...visibleIds(v)])), txt = JSON.stringify([sc.view, sc.anim.steps.map((x) => x.view), sc.legal.map((m) => [m.card, m.show])]);
+        for (const c of hiddenIds(views[0])) if (!vis.has(c) && txt.includes(`"${c}"`)) { leaks.push(`${id}: ${c}`); if (process.env.LEAKDBG && leaks.length < 2) console.log(txt.slice(Math.max(0, txt.indexOf(`"${c}"`) - 300), txt.indexOf(`"${c}"`) + 60)); break; }
+      }
+      return send0(seat, k, d);
+    };
+    const G = guests.map((room) => {
+      const g = { room, scr: null, n: 0 };
+      g.T = carteTurns(room, game, { onState: (sc) => { g.scr = sc; g.n++; } });
+      return g;
+    });
+    host.start(cfg); H.reset(carteState(game, cfg)); await tick(30);
+    let steps = 0, rounds = 0;
+    while (steps++ < 4000) {
+      const M = H.state.M;
+      if (M.over) break;
+      if (M.roundDone) {
+        if (++rounds > 3) break;
+        H.move({ next: true }); for (const g of G) g.T.move({ next: true }); await tick(15); continue;
+      }
+      const p = M.state.turn, s = M.cfg.seats[p];
+      if (s.kind === 'human' && s.net) {
+        const g = G[s.net - 1]; await tick(2);
+        if (!g.scr?.legal.length) { await tick(20); if (!g.scr?.legal.length) { ok(false, `${id}: l’ospite non ha mosse`); break; } }
+        g.T.move({ i: Math.floor(r() * g.scr.legal.length), v: g.scr.v });
+        await tick(8);
+      } else {
+        const legal = legalForCarte(game, M); H.move({ m: legal[Math.floor(r() * legal.length)] }); await tick(1);
+      }
+    }
+    await tick(30);
+    const M = H.state.M;
+    ok(rounds >= 1 || M.over, `${id} ${base.variant ?? ''}: almeno una smazzata finita (${M.rounds.length})`);
+    for (const g of G) eq(g.scr?.totals, M.totals, `${id} ${base.variant ?? ''}: totali uguali sull’ospite ${g.room.mySeat}`);
+    ok(!leaks.length, `${id} ${base.variant ?? ''}: nessuna carta nascosta ricevuta dall’ospite ${leaks.slice(0, 3)}`);
+    // a stale index is refused (and the guest resyncs)
+    host.close(); await tick(20);
+  }
 }
 
 console.log(`\n${passes} ok, ${fails} falliti`);

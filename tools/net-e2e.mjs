@@ -1,7 +1,7 @@
 // Baso Hub online browser test (Playwright): two pages of the same browser context play Tavolo Baso online
 // through the "Stesso computer" BroadcastChannel backend: create a room, join it (lobby UI and ?join= link),
 // Quattro in fila to the end + rematch + host leaving, chess with a guest reload (reconnect keeps the seat)
-// and a resignation, a few moves of Dama, then the Muretto box link (regression: it now runs on
+// and a resignation, a few moves of Dama, Battaglia navale (hidden fleets, a whole battle), then the Muretto box link (regression: it now runs on
 // src/net/transport.js). Asserts both boards match after every move and zero console errors.
 //   npx vite build && npx vite preview --port 4683 --strictPort
 //   node tools/net-e2e.mjs [baseUrl] [outDir]
@@ -159,6 +159,54 @@ console.log('▸ Dama online');
   step('quattro mosse uguali sui due lati');
   await A.keyboard.press('Escape'); await A.waitForSelector('.tv-dcard [data-tv=menu]'); await A.click('.tv-dcard [data-tv=menu]');
   await B.waitForSelector('.tv-dcard [data-tv=menu]', { timeout: 15000 }).catch(() => fail('dama: l’ospite non viene avvisato'));
+}
+
+// ───────── Battaglia navale: hidden fleets on the host, placement + shots sent, no handover screens
+console.log('▸ Battaglia navale online');
+{
+  const code = await hostRoom('navale', { first: 1, noTouch: true, again: false });
+  await B.goto(`${BASE}?join=${code}&g=tavolo&local=1`);
+  await B.waitForSelector('.nl-seat.me', { timeout: 20000 });
+  await startBoth('navale');
+  const N = (p) => p.evaluate(() => window.__tavolo?.state?.());
+  let s = [await N(A), await N(B)];
+  if (s[0].phase !== 'place' || s[1].phase !== 'place') fail(`navale: fasi ${s.map((x) => x.phase)}`);
+  if (s[0].me !== 0 || s[1].me !== 1) fail(`navale: chi spara per primo ${s[0].me}/${s[1].me}`);
+  await A.click('.tv-tool[data-tv=ready]');
+  await A.waitForFunction(() => window.__tavolo.state().placed, null, { timeout: 5000 }).catch(() => fail('navale: flotta dell’host non schierata'));
+  if ((await N(A)).phase !== 'place') fail('navale: battaglia iniziata con una sola flotta');
+  await B.click('.tv-tool[data-tv=ready]');
+  for (const p of [A, B]) await p.waitForFunction(() => window.__tavolo.state().phase === 'battle', null, { timeout: 15000 }).catch(() => fail(`navale: ${p.tag} non entra in battaglia`));
+  if (await A.evaluate(() => !!document.querySelector('.tv-shell.hide-all, .hide-all'))) fail('navale: schermo nascosto online');
+  // the guest holds its own fleet and nothing of the host's
+  const g = await B.evaluate(() => { const v = window.__tavolo.net.T.state; return { keys: Object.keys(v), enemy: v.enemy.ships.length, fleets: 'fleets' in v || 'seas' in v, mine: v.mine.ships.length }; });
+  if (g.fleets || g.enemy !== 0 || g.mine !== 5) fail(`navale: lo stato dell’ospite contiene troppo ${JSON.stringify(g)}`);
+  // targets for the host: the guest's ships (known to the host state only)
+  const cells = await A.evaluate(() => window.__tavolo.net.T.state.fleets[1].flatMap((s) => Array.from({ length: s.len }, (_, k) => (s.dir ? [s.x, s.y + k] : [s.x + k, s.y]))));
+  // the guest cannot fire on the host's turn
+  await tap(B, '1:0,0'); await B.waitForTimeout(400);
+  if ((await N(A)).shots[1]) fail('navale: l’ospite ha sparato fuori turno');
+  const waitN = async (n, what) => { for (const p of [A, B]) await p.waitForFunction((n) => { const s = window.__tavolo.state(); return s.n >= n && !s.busy; }, n, { timeout: 15000 }).catch(() => fail(`navale ${what}: colpo non arrivato a ${p.tag}`)); };
+  let n = (await N(A)).n, gi = 0;
+  for (let i = 0; i < cells.length; i++) {
+    const [x, y] = cells[i];
+    await tap(A, `1:${x},${y}`); await waitN(++n, `host ${i + 1}`);
+    if (i === cells.length - 1) break;
+    // the guest fires at the far corner rows, sequentially (it cannot win in 16 shots)
+    let gx, gy; do { gx = gi % 10; gy = 9 - Math.floor(gi / 10); gi++; } while (false);
+    await tap(B, `1:${gx},${gy}`); await waitN(++n, `ospite ${i + 1}`);
+    if (i === 3) { const [a, b] = [await N(A), await N(B)]; if (JSON.stringify(a.enemyShots) !== JSON.stringify(await B.evaluate(() => window.__tavolo.players[0].sea.shots))) fail('navale: i colpi sul mare dell’ospite non coincidono'); void b; }
+  }
+  s = [await N(A), await N(B)];
+  if (!s[0].over || !s[1].over) fail(`navale: fine partita ${s.map((x) => x.over)}`);
+  await A.waitForSelector('.tv-dcard h2'); await B.waitForSelector('.tv-dcard h2');
+  const titles = [await A.$eval('.tv-dcard h2', (e) => e.textContent), await B.$eval('.tv-dcard h2', (e) => e.textContent)];
+  if (!/Vittoria/i.test(titles[0]) || !/Ha vinto/i.test(titles[1])) fail(`navale titoli: ${titles}`);
+  if ((await B.evaluate(() => window.__tavolo.net.T.state.enemy.ships.length)) !== 5) fail('navale: a fine partita l’ospite non vede la flotta dell’host');
+  await A.screenshot({ path: `${OUT}/navale-host-end.png` }); await B.screenshot({ path: `${OUT}/navale-guest-end.png` });
+  step(`flotta dell’ospite affondata in ${cells.length} colpi, mari uguali sui due lati`);
+  await A.click('.tv-dcard [data-tv=menu]');
+  await B.waitForFunction(() => /interrotta/i.test(document.querySelector('.tv-dcard h2')?.textContent || ''), null, { timeout: 15000 }).catch(() => fail('navale: l’ospite non viene avvisato'));
 }
 
 // ───────── regression: the Muretto box (pit wall) link now runs on src/net/transport.js

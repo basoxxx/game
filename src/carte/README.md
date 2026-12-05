@@ -12,7 +12,7 @@ src/carte/games/<id>/...       optional helpers (sub-folders are not scanned as 
 The framework gives you: deck model + seeded RNG (`core/cards.js`), procedural card art for
 Napoletane / Piacentine / French + jokers, card backs and felts (`core/art.js`), the animated table
 renderer (`core/table.js`), the match controller (`core/match.js`: rounds, totals, target, undo, AI
-turns, validation), the generic screen (`src/screens/carte.js`: collection menu, lobby with
+turns, validation), online rooms (`core/online.js`, see 5), the generic screen (`src/screens/carte.js`: collection menu, lobby with
 CPU/hot-seat seats and difficulty, pass-the-device screen, round/match results, coins, stats,
 records, shop, rules modal, pause, resume a saved match), sounds (`core/sound.js`).
 
@@ -107,7 +107,31 @@ must not see (`up: false`); with hot-seat the framework passes the current human
 Cards keep their DOM element across renders, so moving an id between piles animates it (deal, play,
 flip when `up` changes, collect when it lands in a `side` pile).
 
-## 5. Testing
+## 5. Online (nothing to do in most plug-ins)
+Every plug-in with 2+ seats can be played online from its setup screen (**Online**: a room with code, QR
+and link through `src/net/lobby.js`; `?join=CODE&g=carte` opens it). The framework does it all in
+`core/online.js` + `src/screens/carte.js`:
+- the HOST runs the real match (`core/match.js`) and the CPU seats; room seat `p` plays player `p`, empty
+  seats are CPUs (`noCpu` games need every seat filled). People are `{ kind: 'human', name, net: seat }`,
+  so `kind === 'human'` checks in a plug-in keep working;
+- GUESTS never get the state: after every change the host sends each guest a SCREEN built from
+  `view(state, guestSeat, ctx)` (plus `status()`, the totals, the round result and the guest's legal moves),
+  and the guest answers with the INDEX of its move. **Redaction is generic**: every card that the view
+  shows face down (`up: false`, on the card or its pile) is sent as a positional key `?<pile>.<i>`, so
+  hands, the stock order and covered piles never leave the host; `hl` and `move.show` keep only visible
+  ids; a hidden `move.card` (a draw from the stock) gets the stock's key. Animations survive through
+  aliases (`CardTable.rekey`): a revealed card flies from the top of the pile it was hidden in;
+- so the only rules for a plug-in: hide in `view()` every card the viewer must not know (you already do it
+  for hot-seat), don't derive visible things (labels, `seats[].sub`, `status()`, pile `label`) from hidden
+  cards, and keep move fields other than `card` / `show` about the mover's own cards. A card-level `rot` of a
+  face-down card is replaced (it could encode the id);
+- online there is no undo, no pass-the-device screen and no save/resume; the next round starts when every
+  connected player pressed «Prossima smazzata»; a player who leaves is replaced by the CPU;
+- `online: false` in the default export hides the Online button for a plug-in.
+`node tools/net-test.mjs` plays whole online matches of the multi-seat plug-ins over a fake transport and
+fails if any screen names a hidden card; `tools/carte-net-e2e.mjs` does it in the browser.
+
+## 6. Testing
 `node tools/carte-test.mjs` imports every plug-in and plays AI-vs-AI matches through `core/match.js`
 (`simulate(game, cfg, levels)`); illegal AI moves throw. Add your game's rule tests there or in your own
 `tools/carte-<id>-test.mjs`. In the browser, `window.__carte` exposes `{ M, game, legal(), play(move) }`
