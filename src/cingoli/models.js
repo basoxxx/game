@@ -4,11 +4,11 @@ import { PICKS } from './meta.js';
 
 // Board themes: a toy diorama on a table. Campaign rooms use one per six rooms.
 export const THEMES = [
-  { id: 'prato', name: 'Prato', bg: '#8ec9e8', floorA: '#9bd45a', floorB: '#8bc94e', wall: '#6d7a8c', wallTop: '#9aa8bc', crate: '#d9a35a', crateBand: '#a8742f', rim: '#5b4636', table: '#d8b98a' },
-  { id: 'legno', name: 'Legno', bg: '#e9d6b4', floorA: '#e8c48a', floorB: '#dcb577', wall: '#8a5a3a', wallTop: '#b3815a', crate: '#c98a4a', crateBand: '#87531f', rim: '#4b3022', table: '#b7936a' },
-  { id: 'sabbia', name: 'Sabbia', bg: '#7fd3e8', floorA: '#f3dca4', floorB: '#ecd193', wall: '#d65f4a', wallTop: '#f08a74', crate: '#7a5c3c', crateBand: '#523a22', rim: '#8b6b3b', table: '#e8c98a' },
-  { id: 'neve', name: 'Neve', bg: '#b8d4f0', floorA: '#f2f8ff', floorB: '#e0eefc', wall: '#4f7fb0', wallTop: '#86b2e0', crate: '#c9d6e6', crateBand: '#7d93ad', rim: '#46607d', table: '#c8dcf0' },
-  { id: 'notte', name: 'Notte', bg: '#1b1840', floorA: '#3a3470', floorB: '#322d64', wall: '#e0529a', wallTop: '#ff86c3', crate: '#58d0ff', crateBand: '#1f7aa8', rim: '#15122e', table: '#221d4a', night: true },
+  { id: 'prato', name: 'Prato', bg: '#8ec9e8', floorA: '#7fb84a', floorB: '#72ab40', wall: '#5a6678', wallTop: '#8a98ac', crate: '#c98a3f', crateBand: '#7a4d1c', crateEdge: '#ffe27a', rim: '#5b4636', table: '#d8b98a' },
+  { id: 'legno', name: 'Legno', bg: '#e9d6b4', floorA: '#d9a866', floorB: '#cc9a58', wall: '#6e4528', wallTop: '#a0714a', crate: '#8f5a2c', crateBand: '#5a3512', crateEdge: '#ffd23f', rim: '#4b3022', table: '#b7936a' },
+  { id: 'sabbia', name: 'Sabbia', bg: '#7fd3e8', floorA: '#e6c887', floorB: '#dcbb77', wall: '#c4503c', wallTop: '#ec806a', crate: '#6a4c2e', crateBand: '#3e2a14', crateEdge: '#ffcf66', rim: '#8b6b3b', table: '#e8c98a' },
+  { id: 'neve', name: 'Neve', bg: '#8fb1d8', floorA: '#a3bddb', floorB: '#94b1d2', wall: '#3f6a98', wallTop: '#7aa6d6', crate: '#d98b3a', crateBand: '#8a4f17', crateEdge: '#fff1b8', rim: '#46607d', table: '#c8dcf0' },
+  { id: 'notte', name: 'Notte', bg: '#1b1840', floorA: '#3a3470', floorB: '#322d64', wall: '#e0529a', wallTop: '#ff86c3', crate: '#58d0ff', crateBand: '#1f7aa8', crateEdge: '#c8f6ff', rim: '#15122e', table: '#221d4a', night: true },
 ];
 export const themeFor = (key) => THEMES[((key % THEMES.length) + THEMES.length) % THEMES.length];
 

@@ -78,7 +78,7 @@ function home(p) {
     <h3 class="cc-h">Modalità</h3><div class="cc-modes">${cards}</div>
     <h3 class="cc-h">Comandi</h3>
     <div class="cc-help">
-      <div><b>${icon('keyboard')} Tastiera</b><span><kbd>W A S D</kbd> o <kbd>frecce</kbd> muovi · <kbd>Spazio</kbd> / <kbd>Invio</kbd> tira e passa · <kbd>Maiusc</kbd> scatto e contrasto. In più giocatori: IJKL + U/O e tastierino.</span></div>
+      <div><b>${icon('keyboard')} Tastiera</b><span><kbd>W A S D</kbd> o <kbd>frecce</kbd> muovi · <kbd>Spazio</kbd> / <kbd>Invio</kbd> tira e passa · <kbd>Maiusc</kbd> scatto e contrasto (senza palla, un tocco passa al compagno più vicino al pallone). In più giocatori: IJKL + U/O e tastierino.</span></div>
       <div><b>${icon('gamepad')} Controller</b><span>Stick muovi · <kbd>A</kbd> / <kbd>X</kbd> tira e passa · <kbd>B</kbd> / <kbd>RB</kbd> / <kbd>RT</kbd> scatto e contrasto · <kbd>Start</kbd> pausa.</span></div>
       <div><b>${icon('fullscreen')} Touch</b><span>Trascina a sinistra per muoverti, <b>TIRA</b> a destra (tieni premuto per la potenza), <b>SCATTO</b> per correre e contrastare.</span></div>
       <div><b>${icon('target')} Regole</b><span>Passa con un tocco verso un compagno, tira tenendo premuto. Il giocatore più vicino alla palla passa subito sotto il tuo controllo. Pari? Gol d’oro.</span></div>
