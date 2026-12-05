@@ -6,6 +6,7 @@ export const THEMES = {
   castello: { name: 'Castello', sub: 'Fossati di lava e saracinesche', sky: ['#3b2a66', '#ff9d6b'], felt: '#c23a4a', felt2: '#b33444', rail: '#8d8a99', railtop: '#b1aebd', side: '#5e5a6b', skirt: '#4a4656', ground: '#4b5a3a', accent: '#c23a4a', fog: '#7a5a88', water: '#ff6a1f', sun: 0.85, icon: 'shield' },
   lunapark: { name: 'Luna Park', sub: 'Giri della morte e respingenti', sky: ['#1b1440', '#7b3fbf'], felt: '#7d4dff', felt2: '#7144ef', rail: '#ff3fa4', railtop: '#ffd23f', side: '#3a2a78', skirt: '#2a1f5c', ground: '#251b4f', accent: '#ff3fa4', fog: '#3d2a7a', water: '#3fd6ff', sun: 0.8, icon: 'star' },
   spazio: { name: 'Spazio', sub: 'Gravità bassa e wormhole', sky: ['#05061a', '#1d2a5a'], felt: '#2f6bff', felt2: '#2a62ee', rail: '#c9d6ff', railtop: '#5ff2ff', side: '#2b3358', skirt: '#1a2040', ground: '#0d1030', accent: '#5ff2ff', fog: '#0b1030', water: '#ff5f9e', sun: 0.9, icon: 'globe' },
+  vulcano: { name: 'Vulcano', sub: 'Lava, turbo e crateri', sky: ['#1a0b0b', '#c2410c'], felt: '#6b3a2a', felt2: '#5e3224', rail: '#2b2b33', railtop: '#ff8a1f', side: '#3a2a26', skirt: '#24160f', ground: '#1d1210', accent: '#ff6a1f', fog: '#3a1a10', water: '#ff6a1f', sun: 0.85, icon: 'flame' },
 };
 
 const H = (name, par, rows, h, extra) => ({ name, par, rows, h, ...extra });
@@ -66,6 +67,17 @@ export const COURSES = [
     H('Cintura di ghiaccio', 4, ['_____', '_H___', 'iiiii', '....i', 'iiiii', 'i....', 'iiiii', '____S']),
     H('Doppio salto', 3, ['___....', '_H_....', '_t_....', '.......', '___.T__', '_U_.___', '___.___', '_S_._u_']),
     H('Buco nero', 4, ['___..', '_H_..', '___..', '.....', '^^^..', '__B..', '___..', '_t_..', '.....', '...T.', '...O.', '..___', '..__S']),
+  ] },
+  { id: 'vulcano', holes: [
+    H('Cratere', 2, ['l___l', 'l_H_l', '_____', '_____', '_____', '__S__']),
+    H('Primo turbo', 2, ['_H_', '___', '_b_', '___', '___', '_b_', '___', '_S_']),
+    H('Fiume di lava', 3, ['___H___', '_______', 'lll_lll', 'lll_lll', '_______', '___S___']),
+    H('Ponte turbo', 3, ['__H__', '_____', 'lll_l', 'lllbl', 'lll_l', '_____', '__S__']),
+    H('Scivolo di cenere', 2, ['___', '_H_', '___', '^^^', '_b_', '___', '_S_'], ['111', '111', '111', '000', '000', '000', '000']),
+    H('Geyser', 2, ['_____', '__H__', '__Z__', '_____', '__b__', '_____', '__S__']),
+    H('Isole di fuoco', 3, ['_H_l_', '__ll_', '_b___', '_ll__', '_____', '__S__']),
+    H('Forno', 3, ['_______', '___H___', '_B___B_', 'lll_lll', '___b___', '_B___B_', '___S___']),
+    H('Gola del vulcano', 4, ['___...', '_H_...', '_t_...', 'lll...', 'lll.___', '....___', '....bT_', '....___', '....S__']),
   ] },
 ];
 for (const c of COURSES) { Object.assign(c, THEMES[c.id]); c.holes.forEach((h, i) => { h.theme = c.id; h.g = c.g || 1; h.course = c.id; h.n = i; h.id = `${c.id}-${i + 1}`; }); }

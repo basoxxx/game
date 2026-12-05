@@ -233,3 +233,8 @@
   .ig-msg { top: auto; bottom: 12px; }
 }
 .ig-zenhud #ig-tmw, .ig-zenhud .ig-stars { display: none; }
+
+.ig-input { flex: 1 1 220px; min-width: 0; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s2); color: var(--text); font: 600 15px/1.2 ui-monospace, monospace; }
+.ig-input:focus-visible { outline: 2px solid #3ecf6e; outline-offset: 2px; }
+.ig-code { margin-top: 14px; }
+.ig-corsa { background: linear-gradient(135deg, rgba(255,138,61,.14), rgba(255,59,59,.1)), var(--s1); }

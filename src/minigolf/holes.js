@@ -3,7 +3,7 @@
 //
 // A hole is a small grid of 1 m tiles written as text rows (top row = north, far from the camera):
 //   .  void            _  felt          S  tee            H  cup
-//   s  sand            i  ice           w  water (hazard) l  lava (hazard)   g  low-gravity felt
+//   b  turbo pad (speeds the ball up along its heading)   s  sand            i  ice           w  water (hazard) l  lava (hazard)   g  low-gravity felt
 //   ^ > v <  ramp rising one level towards N / E / S / W (its height digit is the low end)
 //   8 6 2 4  conveyor belt pushing N / E / S / W (numpad)
 //   B  bumper          M  windmill      Z  sliding gate   O  loop-the-loop
@@ -17,7 +17,7 @@ export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W in (x, z)
 const RAMP = { '^': 0, '>': 1, v: 2, '<': 3 };
 const BELT = { 8: 0, 6: 1, 2: 2, 4: 3 };
 export const TILE_NAMES = {
-  _: 'Prato', S: 'Partenza', H: 'Buca', s: 'Sabbia', i: 'Ghiaccio', w: 'Acqua', l: 'Lava', g: 'Gravità bassa',
+  _: 'Prato', S: 'Partenza', H: 'Buca', s: 'Sabbia', i: 'Ghiaccio', w: 'Acqua', l: 'Lava', g: 'Gravità bassa', b: 'Turbo',
   '^': 'Rampa', '>': 'Rampa', v: 'Rampa', '<': 'Rampa', 8: 'Nastro', 6: 'Nastro', 2: 'Nastro', 4: 'Nastro',
   B: 'Respingente', M: 'Mulino', Z: 'Cancello mobile', O: 'Giro della morte', T: 'Teletrasporto', t: 'Uscita teletrasporto',
   U: 'Teletrasporto 2', u: 'Uscita teletrasporto 2', X: 'Blocco', '.': 'Vuoto',
@@ -115,7 +115,7 @@ export function buildWorld(spec) {
     const k = cornerY(cell), x0 = cell.c, z0 = cell.r;
     const P = (i, dy = 0) => [x0 + CORN[i][0], k[i] + dy, z0 + CORN[i][1]];
     // floor (the cup tile is drawn with its hole by the renderer, the physics floor stays flat)
-    const fm = cell.t === 'X' ? 'block' : cell.t === 's' ? 'sand' : cell.t === 'i' ? 'ice' : isHaz(cell.t) ? (cell.t === 'w' ? 'pool' : 'lavabed') : cell.t === 'g' ? 'grav' : cell.belt >= 0 ? null : cell.t === 'H' ? null : cell.ramp >= 0 ? 'ramp' : (cell.c + cell.r) % 2 ? 'felt2' : 'felt';
+    const fm = cell.t === 'X' ? 'block' : cell.t === 's' ? 'sand' : cell.t === 'i' ? 'ice' : isHaz(cell.t) ? (cell.t === 'w' ? 'pool' : 'lavabed') : cell.t === 'g' ? 'grav' : cell.t === 'b' ? 'boost' : cell.belt >= 0 ? null : cell.t === 'H' ? null : cell.ramp >= 0 ? 'ramp' : (cell.c + cell.r) % 2 ? 'felt2' : 'felt';
     quad(fm, E.felt, P(0), P(3), P(2), P(1));
     if (cell.belt >= 0) belts.push({ cell, dir: cell.belt, y: k[0] });
     // sides

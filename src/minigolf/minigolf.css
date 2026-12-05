@@ -171,7 +171,7 @@
 .mge-ti { width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-weight: 800; background: var(--s3); color: #fff; }
 .mge-ti-_ { background: #3fbf4a; } .mge-ti-S { background: radial-gradient(circle, #fff 0 5px, #3fbf4a 6px); } .mge-ti-H { background: radial-gradient(circle, #111 0 6px, #3fbf4a 7px); }
 .mge-ti-void { background: repeating-linear-gradient(45deg, #222 0 4px, #111 4px 8px); } .mge-ti-ramp { background: #57d062; } .mge-ti-s { background: #f1d48a; } .mge-ti-i { background: #cfefff; } .mge-ti-w { background: #3fa9f5; } .mge-ti-l { background: #ff6a1f; }
-.mge-ti-g { background: #8e6cff; } .mge-ti-belt { background: #2b2f3a; color: #ffd23f; } .mge-ti-B { background: radial-gradient(circle, #ff3fa4 0 8px, #3fbf4a 9px); } .mge-ti-M { background: #f7efe2; } .mge-ti-Z { background: #ff8a1f; } .mge-ti-O { background: conic-gradient(#ff3fa4, #ffd23f, #ff3fa4); }
+.mge-ti-g { background: #8e6cff; } .mge-ti-b { background: linear-gradient(#ff8a1f, #ff5a00); color: #fff3b0; } .mge-ti-belt { background: #2b2f3a; color: #ffd23f; } .mge-ti-B { background: radial-gradient(circle, #ff3fa4 0 8px, #3fbf4a 9px); } .mge-ti-M { background: #f7efe2; } .mge-ti-Z { background: #ff8a1f; } .mge-ti-O { background: conic-gradient(#ff3fa4, #ffd23f, #ff3fa4); }
 .mge-ti-T, .mge-ti-U { background: radial-gradient(circle, #ff8a1f 0 8px, #3fbf4a 9px); } .mge-ti-t, .mge-ti-u { background: radial-gradient(circle, #5ff2ff 0 8px, #3fbf4a 9px); } .mge-ti-X { background: #6b6878; }
 .mge-grid { display: grid; place-items: center; min-height: 420px; padding: 8px; background: var(--s1); border: 1px solid var(--line2); border-radius: 14px; overflow: auto; }
 .mge-grid canvas { touch-action: none; cursor: crosshair; border-radius: 4px; }
@@ -224,3 +224,7 @@
   .mg-card { padding: 14px 18px; } .mg-card h2 { font-size: 26px; }
   .mg-players { position: static; }
 }
+
+.mge-qr { text-align: center; margin-top: 12px; }
+.mge-qrsvg { width: 200px; max-width: 70vw; margin: 0 auto; background: #fff; border-radius: 10px; padding: 6px; }
+.mge-qrsvg svg { width: 100%; height: auto; display: block; }

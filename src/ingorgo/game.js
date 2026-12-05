@@ -43,7 +43,7 @@ export class IngorgoGame {
   constructor(root, o) {
     this.root = root; this.o = o; this.L = o.level;
     this.B = compile(this.L); this.s0 = initState(this.B, this.L); this.s = this.s0.slice();
-    this.hist = []; this.moves = 0; this.time = 0; this.started = false; this.done = false; this.paused = false;
+    this.hist = []; this.moves = 0; this.time = 0; this.started = !!o.corsa; this.done = false; this.paused = false;
     this.hinted = false; this.hints = 0; this.undos = 0; this.restarts = 0;
     this.theme = THEMES.find((t) => t.id === o.theme) || THEMES[0];
     this.tier = o.tier || 'high';
@@ -833,7 +833,7 @@ export class IngorgoGame {
     if (!this.hist.length) return;
     for (let i = 0; i < this.B.n; i++) if (this.s[i] === EXITED) this.reenter(i, this.s0[i]);
     this.s = this.s0.slice(); this.hist = []; this.moves = 0; this.restarts++; this.deadSeq = (this.deadSeq || 0) + 1; this.deadAt = 0; this.root.classList.remove('ig-dead');
-    if (this.L.time) { this.time = 0; this.started = false; }
+    if (this.L.time && !this.o.corsa) { this.time = 0; this.started = false; }
     this.syncLights(); this.clearHint(); snd.undo(); this.syncHud();
     this.msg('Si ricomincia!', 1200);
   }

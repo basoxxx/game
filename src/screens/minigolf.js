@@ -23,7 +23,7 @@ function nextCourse(p) {
 }
 function miniMap(h, th) {
   const W = Math.max(...h.rows.map((r) => r.length)), H = h.rows.length, s = Math.min(10, 120 / Math.max(W, H));
-  const C = { '.': null, w: th.water, l: '#ff6a1f', s: '#f1d48a', i: '#cfefff', X: '#555', H: '#111', S: '#fff', B: '#ff3fa4', M: '#f7efe2', O: '#ffd23f', T: '#ff8a1f', U: '#ff8a1f', t: '#5ff2ff', u: '#5ff2ff', g: '#8e6cff', Z: '#ff8a1f' };
+  const C = { '.': null, w: th.water, l: '#ff6a1f', s: '#f1d48a', i: '#cfefff', X: '#555', H: '#111', S: '#fff', B: '#ff3fa4', M: '#f7efe2', O: '#ffd23f', T: '#ff8a1f', U: '#ff8a1f', t: '#5ff2ff', u: '#5ff2ff', g: '#8e6cff', b: '#ff8a1f', Z: '#ff8a1f' };
   let r = '';
   h.rows.forEach((row, y) => [...row].forEach((ch, x) => { const c = ch in C ? C[ch] : /[2468]/.test(ch) ? '#2b2f3a' : /[\^<>v]/.test(ch) ? th.felt2 : th.felt; if (c) r += `<rect x="${x * s}" y="${y * s}" width="${s + 0.3}" height="${s + 0.3}" fill="${c}"/>`; }));
   return `<svg class="mg-mini" viewBox="0 0 ${W * s} ${H * s}" aria-hidden="true">${r}</svg>`;
@@ -72,7 +72,7 @@ function tabMulti(p) {
     <div class="mg-pl">${Array.from({ length: n }, (_, i) => `<label style="--c:${PLAYER_COLORS[i]}"><i></i><input class="mg-pname" data-i="${i}" maxlength="14" value="${esc(p.players[i])}" aria-label="Nome giocatore ${i + 1}"></label>`).join('')}</div>
     <p class="muted">Si tira a turno, un colpo a testa: le altre palline sono fantasmi e non si urtano. Vince chi chiude con meno colpi.</p></section>
     <section><h3>Percorso</h3><div class="mg-mc">${COURSES.map((c) => `<button class="mg-mc-b" data-a="mg-multi-go" data-c="${c.id}" style="--a:${c.accent};--k0:${c.sky[0]};--k1:${c.sky[1]}">${icon(c.icon)}<b>${esc(c.name)}</b><span>9 buche · Par ${coursePar(c)}</span></button>`).join('')}
-      <button class="mg-mc-b" data-a="mg-multi-go" data-c="mix" style="--a:#ffd23f;--k0:#222;--k1:#555">${icon('star')}<b>Misto</b><span>9 buche scelte dai 5 percorsi</span></button></div></section></div>`;
+      <button class="mg-mc-b" data-a="mg-multi-go" data-c="mix" style="--a:#ffd23f;--k0:#222;--k1:#555">${icon('star')}<b>Misto</b><span>9 buche scelte dai 6 percorsi</span></button></div></section></div>`;
 }
 function tabDaily(p) {
   const d = dailyHole(), dd = p.daily[d.daily], th = THEMES[d.theme];
@@ -80,7 +80,7 @@ function tabDaily(p) {
   const hist = Object.entries(p.daily).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 7);
   return `<div class="mg-daily"><section class="mg-hero" style="--a:${th.accent};--k0:${th.sky[0]};--k1:${th.sky[1]}">
     <div class="mg-hero-t"><div class="mg-k">${icon('calendar')} ${esc(dt)}</div><h2>${esc(d.name)}</h2><p>${esc(th.name)} · Par ${d.par} · la stessa buca per tutti, oggi.</p>
-    <div class="mg-hero-s">${dd?.done ? `Il tuo migliore oggi: <b>${dd.best}</b> (${esc(scoreName(dd.best, d.par))}) ${stars(holeStars(dd.best, d.par))}` : `Prima buca completata: <b>+${DAILY_BONUS} monete</b>`} · Serie: <b>${p.streak || 0}</b> ${p.streak === 1 ? 'giorno' : 'giorni'}</div>
+    <div class="mg-hero-s">${dd?.done ? `Il tuo migliore oggi: <b>${dd.best}</b> (${esc(scoreName(dd.best, d.par))}) ${stars(holeStars(dd.best, d.par))}` : `Prima buca completata: <b>+${DAILY_BONUS} monete</b>`} · Serie: <b>${p.streak || 0}</b> ${p.streak === 1 ? 'giorno' : 'giorni'}</div>${dd?.shots?.length ? `<div class="mg-hero-s">Rigiocando vedrai il fantasma del tuo record (${dd.best} ${dd.best === 1 ? 'colpo' : 'colpi'}).</div>` : ''}
     <button class="btn primary big" data-a="mg-daily">${icon('play')} ${dd?.done ? 'Riprova' : 'Gioca la buca'}</button></div>${miniMap(d, th)}</section>
     ${hist.length ? `<section><h3>Ultimi giorni</h3><ul class="mg-hist">${hist.map(([k, v]) => `<li><span>${esc(k)}</span><b>${v.best}</b><em>par ${v.par || '?'}</em></li>`).join('')}</ul></section>` : ''}</div>`;
 }
@@ -97,7 +97,7 @@ function menu() {
   const p = mgLoad();
   const body = { gioca: tabGioca, percorsi: tabPercorsi, multi: tabMulti, daily: tabDaily, armadietto: tabShop }[V.tab] || tabGioca;
   return `<div class="full-screen mg-menu">
-    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Party', title: 'Minigolf Baso', sub: '5 percorsi, 45 buche: mulini, giri della morte, lava, ghiaccio e gravità bassa.', right: wallet(p) })}
+    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Party', title: 'Minigolf Baso', sub: '6 percorsi, 54 buche: mulini, giri della morte, lava, turbo, ghiaccio e gravità bassa.', right: wallet(p) })}
     <nav class="mg-tabs" role="tablist">${TABS.map(([id, ic, n]) => `<button role="tab" aria-selected="${V.tab === id}" class="${V.tab === id ? 'on' : ''}" data-a="mg-tab" data-id="${id}">${icon(ic)}<span>${n}</span></button>`).join('')}<button data-a="mg-editor">${icon('wrench')}<span>Editor</span></button></nav>
     ${body(p)}
   </div>`;
@@ -124,7 +124,7 @@ function results(r) {
 // ---------- starting rounds
 function soloPlayer(p) { return [{ name: 'Tu', color: '#ffffff', skin: p.ball, hat: p.hat, trail: p.trail }]; }
 function multiPlayers(p, n) { return Array.from({ length: n }, (_, i) => ({ name: p.players[i] || `Giocatore ${i + 1}`, color: PLAYER_COLORS[i], skin: i === 0 ? p.ball : PLAYER_BALLS[i], hat: i === 0 ? p.hat : 'nessuno', trail: i === 0 ? p.trail : 'nessuna' })); }
-function mixHoles() { const k = Math.floor(Date.now() / 86400000); return Array.from({ length: 9 }, (_, i) => COURSES[i % 5].holes[(k + i * 4) % 9]); }
+function mixHoles() { const k = Math.floor(Date.now() / 86400000); return Array.from({ length: 9 }, (_, i) => COURSES[i % COURSES.length].holes[(k + i * 4) % 9]); }
 function startPlay(play) { V.playing = play; V.result = null; App.refresh(); }
 
 registerScreen({
@@ -134,6 +134,16 @@ registerScreen({
     if (params?.tab) { V.tab = params.tab; delete params.tab; }
     if (params?.play) { V.playing = params.play; V.result = null; delete params.play; }
     if (params?.quick) { delete params.quick; const p = mgLoad(); const c = nextCourse(p); V.playing = { kind: 'round', course: c.id, holes: c.holes, players: soloPlayer(p), title: c.name }; }
+    if (!V.playing && !V.linkDone) { // ?game=minigolf&hole=MG1-…: play a shared hole straight away
+      V.linkDone = true;
+      const code = new URLSearchParams(location.search).get('hole');
+      if (code) {
+        try { const u = new URL(location.href); u.searchParams.delete('hole'); history.replaceState(null, '', u); } catch {}
+        const h = decode(code), st = mgLoad();
+        if (h) V.playing = { kind: 'shared', holes: [{ ...h, id: 'shared-link', course: 'custom', n: 0 }], players: soloPlayer(st), title: h.name };
+        else setTimeout(() => App.toast('Link non valido', 'Il codice della buca è incompleto o rovinato.', 'bad'), 400);
+      }
+    }
     if (V.playing) return `<div class="mg-stage"><div class="mg-root" id="mg-root"><div class="mg-loading">Si prepara il green…</div></div><div class="mg-res-host" id="mg-res"></div></div>`;
     return menu();
   },
@@ -146,10 +156,10 @@ registerScreen({
     const s = getSettings(), play = V.playing;
     const totals = { coins: 0 };
     const g = V.game = new MinigolfGame(root, {
-      holes: play.holes, players: play.players, tier: gfxTier(), sound: s.sound !== false,
-      label: (i) => play.kind === 'daily' ? 'Buca del giorno' : play.kind === 'custom' ? (play.test ? 'Prova editor' : 'Buca personalizzata') : play.holes.length === 1 ? `${THEMES[play.holes[0].theme]?.name || ''} · Buca ${play.holes[0].n + 1}` : `Buca ${i + 1} di ${play.holes.length}`,
+      holes: play.holes, players: play.players, ghost: play.kind === 'daily' ? mgLoad().daily[play.holes[0].daily]?.shots : null, tier: gfxTier(), sound: s.sound !== false,
+      label: (i) => play.kind === 'daily' ? 'Buca del giorno' : play.kind === 'shared' ? 'Buca condivisa' : play.kind === 'custom' ? (play.test ? 'Prova editor' : 'Buca personalizzata') : play.holes.length === 1 ? `${THEMES[play.holes[0].theme]?.name || ''} · Buca ${play.holes[0].n + 1}` : `Buca ${i + 1} di ${play.holes.length}`,
       onHole: (spec, res) => {
-        if (play.players.length > 1 || play.kind === 'custom') return {};
+        if (play.players.length > 1 || play.kind === 'custom' || play.kind === 'shared') return {};
         const st = mgLoad(), r = res[0];
         st.stats.holes++; st.stats.shots += r.strokes; if (r.strokes === 1) st.stats.aces++;
         let coins = 0, record = false;
@@ -161,7 +171,8 @@ registerScreen({
             st.streak = st.lastDaily === dayKey(y) ? (st.streak || 0) + 1 : 1; st.lastDaily = k;
           }
           record = !prev?.best || r.strokes < prev.best;
-          st.daily[k] = { done: true, best: Math.min(prev?.best || 99, r.strokes), par: spec.par };
+          st.daily[k] = { done: true, best: Math.min(prev?.best || 99, r.strokes), par: spec.par, shots: record || !prev?.shots ? r.shots : prev.shots };
+          for (const o of Object.keys(st.daily).sort().slice(0, -3)) delete st.daily[o].shots; // keep ghosts for the last few days only
           coins += holeCoins(r.strokes, spec.par);
         } else {
           record = !st.best[spec.id] || r.strokes < st.best[spec.id];
@@ -189,7 +200,7 @@ registerScreen({
         st.stats.rounds++;
         mgSave(st);
         if (play.test) { V.playing = null; App.go('minigolf-editor', { tested: sum.players[0].total }); return; }
-        if (play.holes.length === 1) { stopGame(); V.playing = null; V.tab = play.kind === 'daily' ? 'daily' : play.kind === 'custom' ? 'gioca' : 'percorsi'; if (play.kind === 'custom') { App.go('minigolf-editor', {}); return; } App.refresh(); return; }
+        if (play.holes.length === 1) { stopGame(); V.playing = null; V.tab = play.kind === 'daily' ? 'daily' : play.kind === 'custom' || play.kind === 'shared' ? 'gioca' : 'percorsi'; if (play.kind === 'custom') { App.go('minigolf-editor', {}); return; } App.refresh(); return; }
         V.result = r;
         const host = document.getElementById('mg-res'); if (!host) return;
         host.innerHTML = results(r);
