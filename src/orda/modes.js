@@ -105,6 +105,40 @@ export function splitUps(total = {}) {
 }
 export const coinMul = (perks = []) => 1 + 0.25 * perks.filter((x) => x === 'bottino').length;
 export const ENDLESS_LINE = 40;
+// Mutators: from wave 4 a wave may carry one (two from wave 9) twist, rolled from the run seed so a
+// replay of the same run sees the same waves. Each changes plain level JSON (or flags the renderer, `fog`).
+export const MUTATORS = [
+  { id: 'doppie', name: 'Porte doppie', desc: 'Le file di porte con una trappola si ripetono poco più avanti o indietro.',
+    lvl: (L) => {
+      const rows = new Map(); for (const g of L.gates) (rows.get(g.y) || rows.set(g.y, []).get(g.y)).push(g);
+      let n = 0;
+      for (const [y, row] of [...rows]) {
+        if (n >= 2 || !row.some((g) => g.type === 'sub' || g.type === 'div') || L.gates.length + row.length > 32) continue;
+        // the whole row again, on a line with no obstacle and no other gates near it
+        for (const ny of [y + 3.4, y - 3.4]) {
+          if (ny < 8 || ny > L.len - 10 || L.gates.some((g) => Math.abs(g.y - ny) < 2.8) || L.obstacles.some((o) => Math.abs(o.y - ny) < (o.type === 'jump' ? 1.4 : 3))) continue;
+          for (const g of row) L.gates.push({ ...g, y: ny, ...(g.move ? { move: { ...g.move } } : {}), ...(g.toggle ? { toggle: { ...g.toggle } } : {}) });
+          n++; break;
+        }
+      }
+    } },
+  { id: 'rossiveloci', name: 'Rossi veloci', desc: 'Gli omini rossi corrono più in fretta, ma arrivano un po’ più radi.',
+    lvl: (L) => { L.redSpeed = Math.round((L.redSpeed || 6) * 1.3 * 10) / 10; L.base.spawners.forEach((s) => { s.rate = Math.round(s.rate * 85) / 100; }); } },
+  { id: 'nebbia', name: 'Nebbia', desc: 'Una nebbia fitta nasconde la fine della corsia.', lvl: (L) => { L.fog = true; } },
+  { id: 'corazzati', name: 'Rossi corazzati', desc: 'Gli omini rossi reggono di più (+50%), ma ne escono meno.',
+    lvl: (L) => { L.redHp = Math.round((L.redHp || 1) * 1.5 * 10) / 10; L.base.spawners.forEach((s) => { s.rate = Math.round(s.rate * 80) / 100; }); } },
+  { id: 'torrifuriose', name: 'Torri furiose', desc: 'Le torri sparano più spesso ma sono più fragili.',
+    lvl: (L) => { L.base.towers.forEach((t) => { t.rate = Math.round(t.rate * 140) / 100; t.hp = Math.max(5, Math.round(t.hp * 0.7)); }); } },
+];
+export const mutatorById = (id) => MUTATORS.find((m) => m.id === id);
+// ids of the mutators on a given wave (deterministic)
+export function waveMutators(seed, wave) {
+  if (wave < 4) return [];
+  const r = rng(hashStr(`mut:${seed}:${wave}`)), pool = MUTATORS.slice(), out = [];
+  if (r() < 0.55) out.push(pool.splice((r() * pool.length) | 0, 1)[0].id);
+  if (wave >= 9 && r() < 0.5) out.push(pool.splice((r() * pool.length) | 0, 1)[0].id);
+  return out;
+}
 export function newRun(seed = (Math.random() * 1e9) | 0, playerUp = {}) { return { seed, lo: endlessLoadout(playerUp), wave: 1, perks: [], line: ENDLESS_LINE, lineMax: ENDLESS_LINE, figures: 0, maxCrowd: 0, kills: 0, startedAt: Date.now(), cleared: 0 }; }
 export const waveDifficulty = (w) => 0.12 + (w - 1) * 0.08;
 // level for the run's current wave: fresh seed (gates reshuffle), stronger base, perks baked in
@@ -131,6 +165,8 @@ export function endlessWave(run) {
   L.cannon = { hp: Math.max(1, Math.round(run.line)), max: run.lineMax };
   if (run.wave % 5 === 0) { L.base.boss = true; L.base.name = `Cittadella ${run.wave / 5}`; }
   for (const id of run.perks) perkById(id)?.lvl?.(L);
+  L.mutators = waveMutators(run.seed, run.wave);
+  for (const id of L.mutators) mutatorById(id)?.lvl(L);
   L.perks = run.perks.slice();
   return L;
 }

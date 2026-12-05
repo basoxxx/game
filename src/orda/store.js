@@ -12,7 +12,7 @@ const DEF = {
   up: UPS,            // upgrade levels
   champs: ['colosso'], champ: 'colosso', clv: { colosso: 0 }, // owned champions, the one in the cannon, their levels
   skins: ['azzurro'], skin: 'azzurro', cannons: ['classico'], cannon: 'classico',
-  opt: { autofire: false, shake: true, numbers: true, autonext: true },
+  opt: { autofire: false, shake: true, numbers: true, autonext: true, sens: 1.25 },
   chestN: 0, chests: 0,  // new levels cleared towards the next chest (every CHEST_EVERY), chests waiting
   bonusN: 0, bonus: 0,   // new levels cleared towards the next bonus level, bonus levels waiting
   login: { last: '', day: -1 }, // daily login calendar: last claim (YYYY-MM-DD), index of that day (0-6)

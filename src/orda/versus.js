@@ -172,6 +172,7 @@ export class OrdaVersus {
     this.input.onTouch = (p, T) => this.drawTouch(p, T);
     for (const p of [0, 1]) this.$('ovs-ch' + p).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.champReq[p] = true; });
     this.$('ovs-pause').addEventListener('click', () => this.togglePause());
+    this.root.classList.add('dz-root');
     this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.champReq = [false, false];
@@ -409,7 +410,7 @@ export class OrdaVersus {
   }
   finishMatch(outcome, why) {
     if (this.over) return;
-    this.over = true;
+    this.over = true; this.root.classList.remove('dz-root');
     const res = {
       variant: this.o.variant, arena: this.lv.id, outcome, why, rounds: this.results, wins: [...this.wins],
       winner: this.coop ? (outcome === 'win' ? 0 : -1) : this.wins[0] === this.wins[1] ? -1 : this.wins[0] > this.wins[1] ? 0 : 1,
@@ -737,6 +738,7 @@ export class OrdaVersus {
     if (this.over) return;
     this.paused = force ?? !this.paused;
     this.input?.clear();
+    this.root.classList.toggle('dz-root', !this.paused && !this.over); // the controller goes back to the menus while paused
     this.o.onPause?.(this.paused);
   }
   loop(now) {
@@ -755,7 +757,7 @@ export class OrdaVersus {
     cancelAnimationFrame(this.raf);
     clearTimeout(this._bt);
     this.twinObs?.disconnect();
-    this.input?.destroy();
+    this.input?.destroy(); this.root.classList.remove('dz-root');
     document.removeEventListener('visibilitychange', this.onVis);
     this.ro?.disconnect();
     this.scene?.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((x) => { x.map?.dispose?.(); x.dispose?.(); }); });
