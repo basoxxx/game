@@ -3,7 +3,7 @@ import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { carSVG, flagSVG, helmetSVG, trackSVG, teamBadge } from '../ui/art.js';
 import { esc, bar, countUp } from '../ui/dom.js';
-import { S } from '../engine/state.js';
+import { S, isRemote } from '../engine/state.js';
 import { getTrack } from '../engine/world.js';
 import { cat, playerTeam, teamDrivers, standings, partRanking, fmtM, rdSlots, RD_TIERS, partName, freeAgents, seatsPerTeam } from '../engine/season.js';
 import { genStage, circuitPath, STAGE_STYLE } from '../ui/trackview.js';
@@ -39,6 +39,9 @@ function rivalPanel(st) {
 
 let hubStage = null;
 let hubSeenDone = null;
+let statusSeen = null; // co-op guest: the status celebration already shown here (the host's game consumes it)
+// co-op: who else sees a decision window (set by src/coop while a co-op is on)
+const coopNote = () => { try { return App.coopDecNote?.() || ''; } catch { return ''; } };
 // "Da fare": everything that needs the player's attention, most urgent first.
 // [level, text, 'screen' | 'screen:tab'] — also drives the sidebar badges.
 export function computeTodo(st) {
@@ -81,7 +84,7 @@ const TODO_DEST = { hub: ['home', 'Decisione'], market: ['market', 'Mercato'], f
 const TODO_IC = { bad: 'alert', warn: 'bell', good: 'star', info: 'info' };
 // Season goals: the board target, the three season objectives and the manager level, always in view
 function seasonGoals(st, s, tpos) {
-  ensureProgress(st);
+  if (!isRemote()) ensureProgress(st); // a co-op guest's mirror never makes up state: the host's game does
   const t = playerTeam(st); const target = st.board.target; const n = st.calendar.length; const r = Math.min(st.round, n);
   const myPts = s.teams.find((x) => x.id === t.id)?.pts || 0;
   const onTrack = tpos <= target;
@@ -222,31 +225,35 @@ registerScreen({
       const host = document.getElementById('hub-stage');
       if (host) { const t = playerTeam(st), d0 = teamDrivers(st, t)[0]; hubStage = mountStage(host, { id: 'hub', mode: 'hero', shift: host.clientWidth < 1150 ? 0.25 : 0.17, angle: 0.66, pitch: 0.05, dist: 8.4, fov: 22, target: [0.1, 0.72, 0], category: st.category, livery: t.car.livery, number: d0?.number, sponsor: t.sponsors[0]?.name || t.short, helmet: d0?.helmet.c1, team: { name: t.name, short: t.short }, series: cat(st).full, box: d0?.number || 1 }); }
     }
-    ensureProgress(st);
-    if (st.tutorialSeen && !st.quick) maybeTechDecision(st);
+    // a co-op guest's window mirrors the host's career: it shows the pending decisions (either player can answer)
+    // but never makes up new ones, nor consumes the host's one-off moments
+    const remote = isRemote();
+    if (!remote) ensureProgress(st);
+    if (st.tutorialSeen && !st.quick && !remote) maybeTechDecision(st);
     if (st.pendingTech && st.tutorialSeen) {
       const pt = st.pendingTech;
-      App.modal(`<div class="tiny upper" style="color:var(--team)">Decisione tecnica · ${esc(pt.tag || '')} · ${esc(pt.from)}</div><h2 style="margin-top:8px">${esc(pt.title)}</h2><p>${esc(pt.text)}</p>
+      App.modal(`<div class="tiny upper" style="color:var(--team)">Decisione tecnica · ${esc(pt.tag || '')} · ${esc(pt.from)}</div><h2 style="margin-top:8px">${esc(pt.title)}</h2><p>${esc(pt.text)}</p>${coopNote()}
         <div class="tech-grid mt16">${pt.a.map((a, i) => `<div class="card click tech-opt ${a.risk ? 'risk' : ''}" data-a="choose" data-i="${i}"><div class="tiny upper ${a.risk ? 'warn' : 'muted'}">Opzione ${i + 1}${a.risk ? ' · rischio' : ''}</div><b style="display:block;font-family:var(--display);font-size:20px;text-transform:uppercase;line-height:1.1;margin-top:6px">${esc(a.t)}</b><div class="small mt8" style="color:var(--text2)">${esc(a.note)}</div></div>`).join('')}</div>`,
-        { choose(el) { const out = resolveTechDecision(st, +el.dataset.i); sfx.ok(); App.closeModal(); App.toast?.('Decisione tecnica', out); App.refresh(); } }, 'locked');
+        { choose(el) { const s0 = S(); App.closeModal(); if (!s0?.pendingTech) { App.refresh(); return; } const out = resolveTechDecision(s0, +el.dataset.i); sfx.ok(); if (out) App.toast?.('Decisione tecnica', out); App.refresh(); } }, 'locked dec-tech');
       return;
     }
     if (st.pendingEvent && st.tutorialSeen) {
       const pe = st.pendingEvent;
-      App.modal(`<div class="tiny upper warn">Decisione dal paddock · ${esc(pe.from)}</div><h2 style="margin-top:8px">${esc(pe.title)}</h2><p>${esc(pe.text)}</p>
+      App.modal(`<div class="tiny upper warn">Decisione dal paddock · ${esc(pe.from)}</div><h2 style="margin-top:8px">${esc(pe.title)}</h2><p>${esc(pe.text)}</p>${coopNote()}
         <div class="col gap6 mt16">${pe.a.map((a, i) => `<div class="card click" data-a="choose" data-i="${i}"><b style="font-family:var(--display);font-size:19px;text-transform:uppercase">${esc(a.t)}</b><div class="small muted mt8">${esc(a.note)}</div></div>`).join('')}</div>`,
-        { choose(el) { resolvePaddockEvent(st, +el.dataset.i); sfx.ok(); App.closeModal(); App.refresh(); } }, 'locked');
+        { choose(el) { const s0 = S(); App.closeModal(); if (s0?.pendingEvent) { resolvePaddockEvent(s0, +el.dataset.i); sfx.ok(); } App.refresh(); } }, 'locked dec-event');
       return;
     }
-    if (st.tutorialSeen && st.dyn?.statusUp != null) {
-      const i = st.dyn.statusUp; st.dyn.statusUp = null; const S0 = STATUS[i];
+    if (st.tutorialSeen && st.dyn?.statusUp != null && !(remote && statusSeen === `${st.season}:${st.dyn.statusUp}`)) {
+      const i = st.dyn.statusUp; const S0 = STATUS[i];
+      if (remote) statusSeen = `${st.season}:${i}`; else st.dyn.statusUp = null;
       App.modal(`<div class="status-up" style="--stc:${S0.color}"><div class="tiny upper muted" style="letter-spacing:.3em">Nuovo status della squadra</div>${statusEmblem(i, 140)}<h2>${esc(S0.name)}</h2><p class="muted">Il paddock ora guarda ${esc(playerTeam(st).name)} con occhi diversi.</p><div class="col gap6 mt16" style="max-width:420px;margin:16px auto 0">${S0.perks.map((p) => `<div class="card row small">${icon('check', 'ico', 'style="width:16px;color:var(--good)"')}${esc(p)}</div>`).join('')}</div><div class="row mt24" style="justify-content:center"><button class="btn primary lg" data-a="close-modal">Avanti ${icon('right')}</button></div></div>`);
       celebrate(200); sfx.win();
       return;
     }
-    if (st.tutorialSeen && !st.quick && !st.pendingTech && !st.pendingEvent) maybeDynDecision(st, { roll: false });
+    if (st.tutorialSeen && !st.quick && !st.pendingTech && !st.pendingEvent && !remote) maybeDynDecision(st, { roll: false });
     if (st.pendingDyn && st.tutorialSeen) { openDynDecision(st); return; }
-    if (!st.tutorialSeen) {
+    if (!st.tutorialSeen && !remote) {
       st.tutorialSeen = true;
       const C = cat(st);
       App.modal(`<div class="tiny upper" style="color:var(--team)">Benvenuto, Team Principal</div><h2 style="font-size:40px;margin-top:6px">La tua prima stagione</h2>
@@ -313,12 +320,12 @@ function pressPanel(st) {
 }
 
 function openDynDecision(st) {
-  const v = dynDecisionView(st); if (!v) { st.pendingDyn = null; return; }
+  const v = dynDecisionView(st); if (!v) { if (!isRemote()) st.pendingDyn = null; return; }
   const pd = st.pendingDyn;
   const head = v.persona && v.team ? `<div class="dyn-head">${portraitSVG(v.persona, v.team, 96)}<div class="grow"><div class="tiny upper">${esc(v.tag)} · ${esc(v.from)}</div><h2 style="margin-top:6px">${esc(v.title)}</h2></div></div>`
     : `<div class="tiny upper" style="color:var(--team)">${esc(v.tag)} · ${esc(v.from)}</div><h2 style="margin-top:8px">${esc(v.title)}</h2>`;
   const board = pd.kind === 'board' ? `<div class="mt8">${boardTable(st)}</div>` : '';
-  App.modal(`${head}${board}<p style="color:var(--text2);line-height:1.6">${esc(v.text)}</p>
+  App.modal(`${head}${board}<p style="color:var(--text2);line-height:1.6">${esc(v.text)}</p>${coopNote()}
     <div class="dyn-opts mt16">${v.a.map((a, i) => `<div class="card click ${a.risk ? 'risk' : ''}" data-a="choose" data-i="${i}"><div class="tiny upper ${a.risk ? 'warn' : 'muted'}">Opzione ${i + 1}${a.risk ? ' · rischio' : ''}</div><b>${esc(a.t)}</b><div class="small mt8" style="color:var(--text2)">${esc(a.note)}</div></div>`).join('')}</div>`,
-  { choose(el) { const out = resolveDynDecision(st, +el.dataset.i); sfx.ok(); App.closeModal(); if (out) App.toast(v.title, out); App.refresh(); } }, 'locked wide');
+  { choose(el) { const s0 = S(); App.closeModal(); if (!s0?.pendingDyn) { App.refresh(); return; } const out = resolveDynDecision(s0, +el.dataset.i); sfx.ok(); if (out) App.toast(v.title, out); App.refresh(); } }, 'locked wide dec-dyn');
 }

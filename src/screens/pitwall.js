@@ -109,7 +109,7 @@ registerScreen({
     if (e.code === 'Space') { e.preventDefault(); cmd('pause'); }
   },
   actions: {
-    'pw-ready'() { V.coopApi?.ready?.(); },
+    'pw-ready'() { const v = V.coopApi?.ready?.(); if (typeof v === 'boolean' && V.coop) { V.coop = { ...V.coop, ready: { ...(V.coop.ready || {}), [V.coopPid]: v } }; V.coopReady = { v, at: Date.now() }; paintCoop(); } },
     'pw-exit'() { if (V.injected) { V.coopApi?.leave?.(); return; } App.confirm('Chiudere il muretto box?', 'Il gioco sul computer continua normalmente.', () => { teardown(true); if (window.opener && new URLSearchParams(location.search).has('pitwall')) { try { window.close(); } catch { /* */ } } try { const u = new URL(location.href); u.searchParams.delete('pitwall'); history.replaceState(null, '', u.href); } catch { /* */ } App.go('launcher'); }); },
     'pw-tab'(el) { setTab(el.dataset.t); },
     'pw-join'() { const v = normCode(document.getElementById('pw-code')?.value); if (v.length < 6) { App.toast('Codice incompleto', 'Il codice ha 6 caratteri: lo trovi nel pannello Muretto box del gioco.', 'bad'); return; } App.go('pitwall', { code: v }); },
@@ -191,6 +191,8 @@ function onMessage(m) {
     if (s?.live) predictReset(s, now);
     V.s = s; V.at = now;
     if (V.injected) V.coop = s?.coop ? { ...s.coop } : V.coop;
+    // our own "Pronto" still on its way to the host: keep showing it
+    if (V.coop && V.coopReady) { if (Date.now() - V.coopReady.at < 3000 && !!V.coop.ready?.[V.coopPid] !== V.coopReady.v) V.coop.ready = { ...(V.coop.ready || {}), [V.coopPid]: V.coopReady.v }; else V.coopReady = null; }
     if (!V.sel || !s?.cars?.some((c) => c.k === V.sel)) V.sel = s?.cars?.find((c) => c.me)?.k || s?.cars?.[0]?.k || null;
     if (!V.focus) V.focus = V.sel;
     paintTop(); paintWait(); paintDec(); paintCoop(); paintBody(false);
@@ -296,8 +298,9 @@ function paintCoop() {
   const h = `<button class="pw-cchip" data-a="pw-coop" data-tip="Co-op: chi comanda cosa">${icon('users', 'ico')}<span>${myCar ? `Tu: <b>${esc(nm(myCar).split(' ').pop())}</b>` : c.shared ? 'Comandi condivisi' : 'Spettatore'}</span>${mate ? `<span class="pw-cmate">· ${esc(mate[1])}${c.online?.[mate[0]] === false ? ' (offline)' : ''}</span>` : ''}</button>
     ${V.s?.paused && c.pausedBy ? `<span class="pw-cpause">${icon('pause', 'ico')} Pausa: ${esc(c.names?.[c.pausedBy] || c.pausedBy)}</span>` : ''}
     ${wantMate && wantMe && wantMate < wantMe ? `<span class="pw-cwant" data-tip="Il gioco va alla velocità più bassa scelta dai due">${esc(mate[1])} vuole ${wantMate}x</span>` : ''}
-    ${c.ready && mate && c.ready[mate[0]] ? `<span class="pw-cready">${icon('check', 'ico')} Compagno pronto</span>` : ''}
-    <button class="btn sm pw-creadyb ${ready ? 'active' : ''}" data-a="pw-ready" data-tip="Dici all’host che per te si può andare avanti">${icon('check', 'ico')}<span class="pw-clbl">${ready ? 'Pronto!' : 'Pronto'}</span></button>`;
+    ${c.hidden ? `<span class="pw-chidden" data-tip="Il gioco dell’host è in una scheda o finestra nascosta: la sessione è ferma finché non torna">${icon('pause', 'ico')} <span class="pw-clbl">Host in secondo piano</span></span>` : ''}
+    ${c.ready && mate && c.ready[mate[0]] ? `<span class="pw-cready">${icon('check', 'ico')} <span class="pw-clbl">Compagno pronto</span></span>` : ''}
+    <button class="btn sm pw-creadyb ${ready ? 'active' : ''}" data-a="pw-ready" data-tip="Dici all’host che per te si può andare avanti">${icon('check', 'ico')}<span class="pw-clbl2">${ready ? 'Pronto!' : 'Pronto'}</span></button>`;
   if (el.dataset.sig !== h) { el.dataset.sig = h; el.innerHTML = h; }
 }
 function paintTicker() {
