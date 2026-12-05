@@ -5,10 +5,12 @@
 //     host → guest  { t: 'cs', rev, sid, full?, st?, set?, del?, cur, params, live, coop }   state + where the host is
 //                   { t: 'ca', n, ok, rev, why? }                                         answer to a patch
 //                   { t: 'cx' }                                                           the host ended the co-op
+//                   { t: 'cn', title, text, kind }                                        a note for the guest (toast)
 //     guest → host  { t: 'cq' }                                       please send the full state
 //                   { t: 'cp', n, base, sid, set, del }               management edit made on the mirror
-//                   { t: 'cr', k: 'ready' }                           "I'm ready" for the next phase
+//                   { t: 'cr', k: 'ready', v }                        "I'm ready" (v true / false) for the next phase
 import { NAV } from '../app.js';
+import { gameOfScreen } from '../platform/progress.js';
 import { rid } from '../net/transport.js';
 import { netName } from '../net/room.js';
 
@@ -38,7 +40,17 @@ export function phaseOf(meta, st) {
   if (meta.cur === 'results') return 'results';
   if (meta.cur === 'weekend' && st.weekend?.phase === 'quali' && st.weekend.quali && st.category !== 'rally') return 'plan';
   if (MANAGE.has(meta.cur) && !st.quick) return 'manage';
+  // the host sets up the weekend (practice, the rally service park…): the guest keeps working on the team
+  if (HOSTLED.has(meta.cur) && !st.quick && st.weekend) return 'manage';
   return 'wait';
+}
+// host screens where the next step is the host's (the guest's "Pronto" matters there)
+export const HOSTLED = new Set(['weekend', 'rally']);
+export const hostLedScreen = (meta) => !!meta && HOSTLED.has(meta.cur);
+// what "Pronto" refers to: it is reset whenever this changes (a phase, or the weekend moving on)
+export function stepOf(meta, st) {
+  const ph = phaseOf(meta, st);
+  return ph === 'manage' && hostLedScreen(meta) ? `wk:${meta.cur}:${st?.weekend?.phase || ''}` : ph;
 }
 const WAIT = {
   launcher: 'L’host è nel Baso Hub', menu: 'L’host è nel menu di Apex Dynasty', intro: 'L’host è nel menu di Apex Dynasty',
@@ -57,3 +69,12 @@ export const seatLabel = (i) => `Auto ${i + 1}`;
 export const KEYED = new Set(['pit', 'pitsel', 'mode', 'ers', 'eng', 'auto', 'rs-lift', 'rs-accept', 'rs-lap', 'rs-comp', 'rs-auto', 'rs-stops', 'rs-wx', 'rs-crew', 'rs-repair', 'rs-end', 'swap', 'so',
   'ss-go', 'ss-callin', 'ss-abort', 'ss-cancel', 'ss-extend', 'ss-spec', 'ss-preset', 'ss-slider', 'ss-autosetup', 'ss-copy', 'start-tyre', 'launch',
   'pl-stops', 'pl-opt', 'pl-best', 'pl-pick', 'pl-comp', 'pl-lap', 'pl-fuel', 'pl-wxpol', 'pl-end', 'bias']);
+// screens of Apex Dynasty (the co-op bar shows only there): its own, the management ones, the co-op ones
+export function apexScreen(id) {
+  if (!id || id === 'launcher' || id === 'profile') return false;
+  const g = gameOfScreen(id);
+  return !g || g === 'apex';
+}
+export const ORDERS = { free: 'Libera lotta', hold: 'Mantenere le posizioni', swap: 'Scambio di posizioni' };
+// decisions between races: state key -> class of their window (src/screens/hub.js)
+export const DEC = [['pendingTech', 'dec-tech'], ['pendingEvent', 'dec-event'], ['pendingDyn', 'dec-dyn']];

@@ -1,6 +1,6 @@
 // Apex co-op · the guest's screen: join a friend's game (code, link or "Stesso computer"), then the waiting
 // room while the host is somewhere the guest cannot follow (menus, weekend set-up, season end).
-import { App, registerScreen } from '../app.js';
+import { App, registerScreen, trackName } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc } from '../ui/dom.js';
 import { normCode } from '../net/transport.js';
@@ -71,13 +71,16 @@ function waitHTML(g) {
   const ready = !!c?.ready?.[g.pid];
   const team = st ? st.teams?.[st.playerTeam] : null;
   let title, sub;
-  if (!up && !g.meta) { title = g.status.state === 'error' ? 'Collegamento non riuscito' : 'Collegamento all’host…'; sub = g.status.error || (g.code ? `Codice ${g.code}: l’host deve tenere aperto il pannello «Gioca in co-op».` : 'Cerco la partita aperta nell’altra finestra di questo computer.'); }
+  if (!up && !g.meta) { title = g.status.state === 'error' ? 'Collegamento non riuscito' : 'Collegamento all’host…'; sub = g.status.error || (g.code ? `Codice ${g.code}: l’host deve avere Apex Dynasty aperto con la co-op attiva.` : 'Cerco la partita aperta nell’altra finestra di questo computer.'); }
   else if (!up) { title = 'Host non raggiungibile'; sub = g.status.error || 'Riconnessione in corso…'; }
+  else if (c?.hidden) { title = 'L’host ha il gioco in secondo piano'; sub = 'La sua finestra è nascosta o ridotta a icona: la partita riparte quando torna.'; }
   else { title = g.waitLabel; sub = 'Quando l’host apre la gestione, una sessione o la gara, ci sei anche tu. Intanto puoi dirgli che sei pronto.'; }
+  const ev = st && !st.quick && st.calendar?.[st.round];
+  let next = ''; try { next = ev ? trackName(st, ev) : ''; } catch { /* */ }
   return `<div class="coop-screen"><div class="coop-box coop-wait">
     <div class="coop-brand"><span class="coop-mark">${icon('users')}</span><div><b>Co-op con ${esc(host)}</b><small>${g.code ? `Codice ${esc(g.code)}` : 'Stesso computer'} · ${up ? 'collegato' : 'non collegato'}</small></div></div>
     <div class="coop-wcard ${up ? '' : 'off'}">${icon(up ? 'hourglass' : 'radio')}<h2>${esc(title)}</h2><p class="muted">${esc(sub)}</p>${up ? '' : '<div class="pw-spin"></div>'}</div>
-    ${team ? `<div class="coop-team"><span class="tiny upper muted">Squadra</span><b>${esc(team.name)}</b><span>${seat >= 0 ? `Guidi l’<b>Auto ${seat + 1}</b>` : seat === -1 ? 'Spettatore: le auto sono già assegnate' : ''}</span></div>` : ''}
+    ${team ? `<div class="coop-team"><span class="tiny upper muted">Squadra</span><b>${esc(team.name)}</b><span>${c?.shared ? 'Comandi condivisi' : seat >= 0 ? `Guidi l’<b>Auto ${seat + 1}</b>` : seat === -1 ? 'Spettatore: le auto sono già assegnate' : ''}</span>${next ? `<span class="coop-next tiny muted">Prossimo evento: <b>${esc(next)}</b></span>` : ''}</div>` : ''}
     <div class="row gap8 mt16 wrap" style="justify-content:center">
       ${up && g.meta ? `<button class="btn ${ready ? 'active' : 'primary'}" data-a="coop-ready">${icon('check')} ${ready ? 'Sei pronto' : 'Sono pronto'}</button>` : ''}
       ${!up ? `<button class="btn" data-a="coop-retry">${icon('reset')} Riprova</button>` : ''}

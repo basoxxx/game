@@ -11,7 +11,8 @@ import { PITWALL_NET } from '../pitwall/link.js';
 import { esc } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { flat, diff, apply, applyMap, keyOf, clash, syncInto } from './sync.js';
-import { myPid, myName, ssGet, ssSet, JOIN_KEY, MANAGE, SKIP, KEYED, phaseOf, waitLabel } from './common.js';
+import { setWakeHold } from '../platform/wakelock.js';
+import { myPid, myName, ssGet, ssSet, JOIN_KEY, MANAGE, SKIP, KEYED, DEC, phaseOf, waitLabel, hostLedScreen } from './common.js';
 import '../styles/coop.css';
 
 const HOST_LED = new Set(['continue', 'to-race', 'to-quali', 'ss-next', 'finish-race', 'sim-end', 'ss-simulate', 'ss-simq', 'exit']);
@@ -21,7 +22,7 @@ const GS = {
   on: false, link: null, code: null, local: false, pid: null, name: '', status: { state: 'off' },
   rev: 0, sid: null, map: new Map(), n: 0, pending: new Map(), meta: null, phase: null, lastMsg: 0,
   pw: { meta: null, state: null, evt: [] }, nav: false, flushT: 0, dogT: 0, downSince: 0, dropOpen: false, dropSnooze: 0,
-  needFull: false, hadState: false, refreshT: 0, ended: false,
+  needFull: false, hadState: false, refreshT: 0, refreshPend: false, ended: false, acted: false,
 };
 export const coopGuest = GS;
 export const guestOn = () => GS.on;
@@ -46,7 +47,11 @@ export function joinCoop(code, name) {
     onMessage, onStatus,
   });
   GS.status = GS.link.status;
-  App.guard = guard; App.goGuard = goGuard; App.afterEvent = () => queueFlush();
+  App.guard = guard; App.goGuard = goGuard; App.coopDecNote = decNote;
+  // only the edits that follow a real action of the player can be "not applied" (a toast): the rest are silent
+  App.afterEvent = () => { GS.acted = true; queueFlush(); };
+  document.removeEventListener('focusout', onFocusOut); document.addEventListener('focusout', onFocusOut);
+  setWakeHold('coop-guest', true); // a phone that sleeps drops the link
   clearInterval(GS.flushT); GS.flushT = setInterval(flush, 1000);
   clearInterval(GS.dogT); GS.dogT = setInterval(watchdog, 1000);
   paintBar();
@@ -56,15 +61,20 @@ export function leaveCoop(toLauncher = true) {
   if (!GS.on) return;
   GS.on = false;
   try { GS.link?.close(); } catch { /* */ }
-  GS.link = null; clearInterval(GS.flushT); clearInterval(GS.dogT);
-  App.guard = null; App.goGuard = null; App.afterEvent = null;
-  window.__apexCoopGuest = false;
+  unhook();
   setRemote(false); setState(null);
   ssSet(JOIN_KEY, null);
   try { const u = new URL(location.href); u.searchParams.delete('coop'); history.replaceState(null, '', u.href); } catch { /* */ }
   document.getElementById('coop-bar')?.remove();
   App.closeModal(true);
   if (toLauncher) App.go('launcher');
+}
+function unhook() {
+  GS.link = null; clearInterval(GS.flushT); clearInterval(GS.dogT); clearTimeout(GS.refreshT); GS.refreshPend = false;
+  App.guard = null; App.goGuard = null; App.afterEvent = null; App.coopDecNote = null;
+  window.__apexCoopGuest = false;
+  document.removeEventListener('focusout', onFocusOut);
+  setWakeHold('coop-guest', false);
 }
 function goSafe(id, params = {}) { GS.nav = true; try { App.go(id, params); } finally { GS.nav = false; } }
 
@@ -81,11 +91,12 @@ function onMessage(m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'cs') { onState(m); return; }
   if (m.t === 'ca') {
-    GS.pending.delete(m.n);
-    if (!m.ok) App.toast('Azione non applicata, riprova', m.why === 'live' ? 'Durante una sessione dal vivo la gestione della squadra è ferma.' : m.why === 'conflict' ? 'L’host ha cambiato la stessa cosa nello stesso momento: ecco la versione aggiornata.' : 'La partita è cambiata nel frattempo.', 'bad');
+    const p = GS.pending.get(m.n); GS.pending.delete(m.n);
+    if (!m.ok && p?.user) App.toast('Azione non applicata, riprova', m.why === 'live' ? 'Durante una sessione dal vivo la gestione della squadra è ferma.' : m.why === 'conflict' ? 'L’host ha cambiato la stessa cosa nello stesso momento: ecco la versione aggiornata.' : 'La partita è cambiata nel frattempo.', 'bad');
     return;
   }
   if (m.t === 'cx') { GS.ended = true; endedModal(); return; }
+  if (m.t === 'cn') { App.toast(esc(String(m.title || '').slice(0, 80)), esc(String(m.text || '').slice(0, 240)), m.kind === 'good' || m.kind === 'bad' ? m.kind : ''); return; }
   if (m.t === 'meta') GS.pw.meta = m;
   else if (m.t === 'state') GS.pw.state = m;
   else if (m.t === 'evt') { GS.pw.evt.push(...(m.list || [])); if (GS.pw.evt.length > 60) GS.pw.evt.splice(0, GS.pw.evt.length - 60); }
@@ -104,7 +115,7 @@ function onState(m) {
     if (m.sid !== GS.sid || m.rev !== GS.rev + 1) { if (!GS.needFull) { GS.needFull = true; GS.link?.sendRaw({ t: 'cq' }); } }
     else {
       // our own edits still on the way keep their value until the host has answered them
-      const mine = [...GS.pending.values()].flat();
+      const mine = [...GS.pending.values()].flatMap((p) => p.keys);
       const keep = (p) => !mine.some((k) => clash(k, keyOf(p)));
       const set = (m.set || []).filter((x) => keep(x[0])); const del = (m.del || []).filter(keep);
       apply(S(), set, del);
@@ -113,6 +124,11 @@ function onState(m) {
     }
   } else if (m.rev != null && m.sid === GS.sid && m.rev > GS.rev && !m.set && !m.del) { if (!GS.needFull) { GS.needFull = true; GS.link?.sendRaw({ t: 'cq' }); } }
   GS.meta = { cur: m.cur, params: m.params || {}, live: !!m.live, coop: m.coop || null };
+  if (GS.readyWant && GS.meta.coop?.ready) { // our "Pronto" still on the way: keep showing it
+    if (Date.now() - GS.readyWant.at < 3000 && !!GS.meta.coop.ready[GS.pid] !== GS.readyWant.v) GS.meta.coop.ready = { ...GS.meta.coop.ready, [GS.pid]: GS.readyWant.v };
+    else GS.readyWant = null;
+  }
+  if (changed) decClosed();
   route(changed);
   paintBar();
 }
@@ -146,12 +162,30 @@ function goPitwall() {
     },
   });
 }
-function refreshSoon(tries = 0) {
-  clearTimeout(GS.refreshT);
-  const busy = document.querySelector('.modal-wrap, .tour-mask, .load-screen') || document.activeElement?.matches?.('input, textarea, select');
-  if (busy) { if (tries < 40) GS.refreshT = setTimeout(() => refreshSoon(tries + 1), 500); return; }
-  if (App.cur === 'results' || App.cur === 'pitwall') return;
+// redraw after a host change, never under the player's hands: while a window is open or a field has the focus it
+// waits (the flush timer and focusout try again, for as long as it takes)
+const busyNow = () => !!(document.querySelector('.modal-wrap, .tour-mask, .load-screen') || document.activeElement?.matches?.('input, textarea, select'));
+function refreshSoon() {
+  clearTimeout(GS.refreshT); GS.refreshPend = false;
+  if (App.cur === 'results' || App.cur === 'pitwall' || App.cur === 'coop') return;
+  if (busyNow()) { GS.refreshPend = true; return; }
   try { App.refresh(); } catch (e) { console.warn(e); }
+}
+function onFocusOut() { if (GS.refreshPend) { clearTimeout(GS.refreshT); GS.refreshT = setTimeout(() => { if (GS.refreshPend) refreshSoon(); }, 60); } }
+// a decision window (tech / paddock / dynasty) answered on the host's screen: close ours and say so
+function decClosed() {
+  const st = S(); if (!st) return;
+  const c = GS.meta?.coop; const host = c?.names?.[c.host] || 'L’host';
+  for (const [k, cls] of DEC) {
+    const w = document.querySelector(`.modal-wrap .modal.${cls}`);
+    if (!w || st[k]) continue;
+    App.closeModal(true);
+    App.toast(`${esc(host)} ha scelto`, esc(w.querySelector('h2')?.textContent || 'Decisione'), 'good');
+  }
+}
+function decNote() {
+  const c = GS.meta?.coop; const host = c?.names?.[c.host] || 'l’host';
+  return `<div class="coop-decnote">${icon('users', 'ico')} La vede anche ${esc(host)}: vale la prima risposta.</div>`;
 }
 export function repaintCoop() {
   if (App.cur !== 'coop') return;
@@ -162,32 +196,46 @@ export function repaintCoop() {
 // ---------- edits on the mirror -> host ----------
 function queueFlush() { if (GS.qf) return; GS.qf = true; queueMicrotask(() => { GS.qf = false; flush(); }); }
 function flush() {
+  if (GS.refreshPend && !busyNow()) refreshSoon();
   if (!GS.on || !S() || !GS.sid || GS.meta?.live || GS.needFull || GS.status.state !== 'live') return;
+  const user = GS.acted; GS.acted = false;
   const d = diff(GS.map, S(), SKIP);
   if (!d.set.length && !d.del.length) return;
   const n = ++GS.n;
-  GS.pending.set(n, [...d.set.map((x) => keyOf(x[0])), ...d.del.map(keyOf)]);
+  GS.pending.set(n, { user, keys: [...d.set.map((x) => keyOf(x[0])), ...d.del.map(keyOf)] });
   GS.map = d.map;
   GS.link.sendRaw({ t: 'cp', n, base: GS.rev, sid: GS.sid, set: d.set, del: d.del });
 }
-export function sendReady() {
-  GS.link?.sendRaw({ t: 'cr', k: 'ready' });
-  const on = !GS.meta?.coop?.ready?.[GS.pid];
-  App.toast(on ? 'Sei pronto' : 'Non più pronto', on ? 'L’host vede «Compagno pronto»: è lui a far partire la prossima fase.' : '', on ? 'good' : '');
+// "Pronto": v true from every step that would move the game on (it never takes the flag away), no v = the
+// Pronto button itself, which toggles
+export const isReady = () => !!GS.meta?.coop?.ready?.[GS.pid];
+export function sendReady(v) {
+  const was = isReady();
+  const on = typeof v === 'boolean' ? v : !was;
+  GS.link?.sendRaw({ t: 'cr', k: 'ready', v: on });
+  GS.readyWant = { v: on, at: Date.now() };
+  if (GS.meta?.coop) GS.meta.coop.ready = { ...(GS.meta.coop.ready || {}), [GS.pid]: on };
+  if (on && was) App.toast('Sei già pronto', 'È l’host a far partire la prossima fase.', '');
+  else App.toast(on ? 'Sei pronto' : 'Non più pronto', on ? 'L’host vede «Compagno pronto»: è lui a far partire la prossima fase.' : '', on ? 'good' : '');
+  paintBar();
+  if (App.cur === 'coop') repaintCoop();
+  return on;
 }
 
 // ---------- guards ----------
-function guard(name, el) {
+function guard(name, el, type) {
   if (!GS.on) return true;
+  if (name === 'continue' && type === 'key') return false; // Enter on a management screen: not a "Pronto"
+
   // the strategy screen before the race: only my car's plan
   const key = el?.dataset?.key; const c = GS.meta?.coop;
   if (key && KEYED.has(name) && c && !c.shared && c.own?.[key] && c.own[key] !== GS.pid) {
     App.toast(`Auto di ${esc(c.names?.[c.own[key]] || 'host')}`, 'La gestisce il tuo compagno: tu pensi alla tua auto.', 'bad'); return false;
   }
-  if (HOST_LED.has(name)) { sendReady(); return false; }
+  if (HOST_LED.has(name)) { sendReady(true); return false; }
   if (name === 'quick-save') { App.toast('Salva l’host', 'In co-op la partita è salvata sul computer dell’host.', ''); return false; }
   if (name === 'to-menu') { askLeave(); return false; }
-  if (name === 'done' && App.cur === 'results') { if (S()?.quick || !GS.meta || phaseOf(GS.meta, S()) === 'results') sendReady(); if (S()?.quick) return false; }
+  if (name === 'done' && App.cur === 'results') { if (S()?.quick || !GS.meta || phaseOf(GS.meta, S()) === 'results') sendReady(true); if (S()?.quick) return false; }
   return true;
 }
 function goGuard(id) {
@@ -237,7 +285,13 @@ function slotPicker() {
     <p class="muted small">La copia diventa una tua carriera in solitario su questo dispositivo. La carriera dell’host resta sul suo computer.</p>
     <div class="coop-slots">${SLOTS.map((k) => { const s = saves.find((x) => x.slot === k); return `<button class="btn ${s?.empty ? '' : 'ghost'}" data-a="cd-slot" data-slot="${k}">${icon('save')} Slot ${k} · ${s?.empty ? 'vuoto' : `${esc(s.team || '')} (sovrascrivi)`}</button>`; }).join('')}</div>
     <div class="row mt16" style="justify-content:flex-end"><button class="btn ghost" data-a="cd-back">Indietro</button></div></div>`, {
-    'cd-slot'(el) { saveCopy(+el.dataset.slot); },
+    'cd-slot'(el) {
+      const k = +el.dataset.slot; const s = saves.find((x) => x.slot === k);
+      if (!s || s.empty) { saveCopy(k); return; }
+      App.modal(`<div class="coop-drop"><h2>Sovrascrivere lo slot ${k}?</h2><p class="muted">Contiene la carriera di ${esc(s.team || 'un’altra squadra')}: la perdi e al suo posto c’è la copia della co-op.</p>
+        <div class="row mt16" style="justify-content:flex-end;gap:8px"><button class="btn ghost" data-a="cd-pick">Indietro</button><button class="btn danger" data-a="cd-ovr">Sovrascrivi</button></div></div>`,
+      { 'cd-pick'() { slotPicker(); }, 'cd-ovr'() { saveCopy(k); } }, 'coop-modal locked');
+    },
     'cd-back'() { GS.dropOpen = false; dropModal(); },
   }, 'coop-modal locked');
 }
@@ -245,8 +299,7 @@ export function saveCopy(slot) {
   const st = S(); if (!st || !copyAllowed()) return false;
   GS.on = false;
   try { GS.link?.close(); } catch { /* */ }
-  GS.link = null; clearInterval(GS.flushT); clearInterval(GS.dogT);
-  App.guard = null; App.goGuard = null; App.afterEvent = null; window.__apexCoopGuest = false;
+  unhook();
   setRemote(false); ssSet(JOIN_KEY, null);
   try { const u = new URL(location.href); u.searchParams.delete('coop'); history.replaceState(null, '', u.href); } catch { /* */ }
   document.getElementById('coop-bar')?.remove();
@@ -276,8 +329,8 @@ export function paintBar() {
   const html = `<button class="cb-open" data-cb="open" aria-label="Pannello co-op">${icon('users', 'ico')}<span>Co-op</span></button>
     <span class="cb-p ${up ? '' : 'off'}"><i class="cb-dot"></i><b>${esc(host)}</b><em>host</em></span>
     <span class="cb-p me"><i class="cb-dot"></i><b>Tu</b>${st && seat != null ? `<em>${c?.shared ? 'comandi condivisi' : seat >= 0 ? `Auto ${seat + 1}` : 'spettatore'}</em>` : ''}</span>
-    ${!up ? `<span class="cb-wait">${esc(GS.status.state === 'error' ? 'Non collegato' : 'Collegamento…')}</span>` : ''}
-    ${GS.meta && !GS.meta.live && phaseOf(GS.meta, st) !== 'manage' ? `<button class="cb-readyb ${ready ? 'on' : ''}" data-cb="ready">${icon('check', 'ico')} ${ready ? 'Pronto!' : 'Pronto'}</button>` : ''}`;
+    ${!up ? `<span class="cb-wait">${esc(GS.status.state === 'error' ? 'Non collegato' : 'Collegamento…')}</span>` : c?.hidden ? '<span class="cb-wait">Host in secondo piano</span>' : ''}
+    ${GS.meta && !GS.meta.live && (phaseOf(GS.meta, st) !== 'manage' || hostLedScreen(GS.meta)) ? `<button class="cb-readyb ${ready ? 'on' : ''}" data-cb="ready">${icon('check', 'ico')} ${ready ? 'Pronto!' : 'Pronto'}</button>` : ''}`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
   el.classList.toggle('live', !!GS.meta?.live); el.dataset.car = car || '';
   // the pit wall has its own co-op header and the wait screen says it all: no floating bar there

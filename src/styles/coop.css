@@ -4,9 +4,17 @@
 .coop-bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 5px;
   background: rgba(10, 12, 18, .92); border: 1px solid var(--line2, rgba(255,255,255,.14)); border-radius: 999px; box-shadow: 0 8px 28px rgba(0,0,0,.45); font-size: 12px; backdrop-filter: blur(6px); max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; }
 .coop-bar::-webkit-scrollbar { display: none; }
-.coop-bar.docked { position: absolute; left: 10px; top: 56px; bottom: auto; transform: none; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px; border-radius: 10px; z-index: 6; font-size: 11px; max-width: 230px; }
-.coop-bar.docked .cb-p + .cb-p { padding-left: 0; border-left: 0; }
-.coop-bar.docked .cb-p, .coop-bar.docked .cb-pause, .coop-bar.docked .cb-want { padding: 1px 4px; }
+/* live: a small pill in the bottom-left corner of the track view (the top-left holds the TV caption, the
+   bottom centre the subtitles) */
+.coop-bar.docked { position: absolute; left: 10px; bottom: 10px; top: auto; transform: none; gap: 6px; padding: 3px 8px 3px 3px; z-index: 6; font-size: 11px; max-width: min(420px, calc(100% - 20px)); }
+.coop-bar.docked .cb-open { padding: 4px 8px; }
+.race-view:not(.mode3d) .coop-bar.docked { bottom: 50px; } /* 2D map: the subtitles sit at the very bottom */
+.coop-bar.docked .cb-open span, .coop-bar.docked .cb-p em, .coop-bar.docked .cb-rl { display: none; }
+.coop-bar.docked .cb-p + .cb-p { padding-left: 6px; }
+.coop-bar.docked .cb-ready { padding: 2px 5px; }
+.coop-bar.docked .cb-pause, .coop-bar.docked .cb-want { padding: 2px 7px; }
+button.cb-want { border: 0; cursor: pointer; font: inherit; font-weight: 700; }
+button.cb-want:hover { background: rgba(58, 160, 255, .3); }
 .coop-bar .ico, .coop-bar svg { width: 14px; height: 14px; }
 .cb-open { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 6px 11px; background: linear-gradient(135deg, var(--accent, #e5141b), #ff7a3d); color: #fff; font: 800 11px var(--display, sans-serif); letter-spacing: .14em; text-transform: uppercase; cursor: pointer; flex: none; }
 .cb-p { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--text, #fff); flex: none; }
@@ -43,7 +51,20 @@
 .pw-speed .btn.want { box-shadow: inset 0 -2px 0 #3aa0ff; }
 .pw-matecard { opacity: .92; border-style: dashed !important; align-self: start; }
 .coop-bar[hidden] { display: none; }
-@media (max-width: 1480px) { .pw-cmate, .pw-creadyb .pw-clbl { display: none; } .pw-cwant, .pw-cpause, .pw-cready { padding: 3px 7px; font-size: 11px; } }
+.pw-chidden { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: rgba(255,176,32,.18); color: #ffc457; }
+.pw-chidden .ico { width: 13px; height: 13px; }
+/* the co-op chips need room in the pit wall header: below 1480px the brand caption, the weather text and the link
+   text (the dot stays, its tooltip has the text) give way first */
+@media (max-width: 1480px) { .pw-screen:has(.pw-coop) :is(.pw-brand > div, .pw-wx span, .pw-ctxt) { display: none; } }
+/* narrower screens: the partner's name and the long labels go, "Pronto" always stays readable */
+@media (max-width: 1480px) { .pw-cmate, .pw-cready .pw-clbl { display: none; } .pw-cwant, .pw-cpause, .pw-cready, .pw-chidden { padding: 3px 7px; font-size: 11px; } }
+@media (max-width: 760px) {
+  .pw-coop { gap: 4px; }
+  .pw-cchip { padding: 4px 8px; font-size: 11px; }
+  .pw-cchip > span:first-of-type { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+  .pw-chidden .pw-clbl { display: none; }
+  .pw-creadyb { padding: 4px 8px; }
+}
 .pw-mate-tag { display: flex; align-items: center; gap: 6px; padding: 6px 10px; margin: 6px 0; border-radius: 6px; background: rgba(58,160,255,.12); color: #8cc8ff; font-size: 12px; font-weight: 700; }
 .pw-mate-tag .ico { width: 14px; height: 14px; }
 tr.mate td:first-child { box-shadow: inset 3px 0 0 #3aa0ff; }
@@ -72,7 +93,25 @@ tr.mate td:first-child { box-shadow: inset 3px 0 0 #3aa0ff; }
 .coop-team b { font: 800 italic 18px var(--display, sans-serif); text-transform: uppercase; }
 
 /* ---- panels ---- */
-.coop-modal .cp-name { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 12px; max-width: 320px; }
+/* host lobby: the body scrolls, the footer (Termina co-op / Fatto) stays in view */
+.modal.coop-modal:has(.cpn-foot) { padding-bottom: 0; }
+.cpn-foot { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 14px -32px 0; padding: 12px 32px 18px; background: var(--s1, #12141b); border-top: 1px solid var(--line2, rgba(255,255,255,.12)); }
+.cp-steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 14px; padding: 0; }
+.cp-step { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--s2, #1a1d26); border: 1px solid var(--line2); }
+.cp-step > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cp-step b { font-size: 13px; }
+.cp-step.now { border-color: var(--accent, #e5141b); box-shadow: inset 3px 0 0 var(--accent, #e5141b); }
+.cp-step.done { opacity: .8; }
+.cp-sn { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; background: rgba(255,255,255,.08); font-weight: 800; font-size: 12px; }
+.cp-step.now .cp-sn { background: var(--accent, #e5141b); color: #fff; }
+.cp-step.done .cp-sn { background: rgba(46,204,113,.2); color: #5be39a; }
+.cp-sn .ico, .cp-sn svg { width: 14px; height: 14px; }
+.cp-stepacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cp-hint { margin: 0 0 8px; }
+.coop-decnote { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; padding: 6px 10px; border-radius: 6px; background: rgba(58,160,255,.12); color: #8cc8ff; font-size: 12px; font-weight: 700; }
+.coop-decnote .ico { width: 14px; height: 14px; }
+.coop-next { flex-basis: 100%; }
+.coop-modal .cp-name { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 4px 0 12px; max-width: 320px; text-align: left; }
 .coop-modal .cp-name input { padding: 9px 11px; border-radius: 7px; border: 1px solid var(--line3); background: var(--s2); color: #fff; font-size: 15px; }
 .cp-h { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; font-size: 15px; }
 .cp-h .ico { width: 18px; height: 18px; }
@@ -107,6 +146,7 @@ tr.mate td:first-child { box-shadow: inset 3px 0 0 #3aa0ff; }
 .qr-coop.active { border-color: #3aa0ff; color: #8cc8ff; }
 @media (max-width: 760px) {
   .cc-grid { grid-template-columns: 1fr; }
+  .cp-steps { grid-template-columns: 1fr; }
   .coop-bar { bottom: 6px; }
   .coop-bar.live { top: auto; bottom: 6px; right: 6px; }
 }

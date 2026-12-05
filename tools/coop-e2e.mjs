@@ -10,6 +10,10 @@
 //      simultaneous edit is rejected and resynced, "continue" on the guest is only "Pronto"
 //   4. the guest never writes a save slot; the host closes its window -> "Host disconnesso" -> the guest saves
 //      a copy and plays alone (valid save)
+//   QA cases: the guest's hub never makes up state (no refused patch, B1); a decision answered on one screen
+//   closes on the other (B3); two "go on" presses / Enter keep «Pronto» on (B2); the host is asked before going on
+//   without the partner (A7); a guest back from a new tab (new id) keeps its car (A1); «Scambia le auto» skips a
+//   guest who left, who can be removed (A2); the co-op bar stays out of the Baso Hub (A3)
 //   npx vite build && npx vite preview --port 4650 --strictPort
 //   node tools/coop-e2e.mjs [baseUrl] [outDir]
 import { createRequire } from 'node:module';
@@ -72,7 +76,7 @@ await A.click('[data-a="cc-host"]');
 await A.waitForSelector('.cpn');
 await A.fill('#cp-name', 'Marco'); await A.press('#cp-name', 'Tab');
 await shot(A, '01-host-lobby-empty');
-const B = await newPage('guest');
+let B = await newPage('guest');
 await B.goto(BASE + '?coop=local');
 await waitCur(B, 'coop');
 await B.waitForSelector('.coop-join');
@@ -226,6 +230,11 @@ ok(await eventually(() => B.evaluate(() => window.__apex.App.cur === 'hub'), 100
 await noOverlays(B);
 ok(await eventually(() => same(A, B)), 'guest mirror equals the host career');
 await shot(B, '14-guest-hub'); await shot(A, '15-host-hub');
+// B1: the guest's hub runs on the mirror and must not make up state of its own
+await B.waitForTimeout(2500);
+ok(!(await toastHas(B, /Azione non applicata/)), 'B1: no «Azione non applicata» on the guest without an action');
+ok(await B.evaluate(() => !window.__apexCoop.guest.pending.size), 'B1: the guest sent no patch of its own');
+ok(await eventually(() => same(A, B)), 'B1: still equal after the guest hub mount');
 // guest edit: staff -> upgrade a facility
 await B.evaluate(() => window.__apex.App.go('staff')); await waitCur(B, 'staff'); await noOverlays(B);
 const revA = await A.evaluate(() => window.__apexCoop.host.rev);
@@ -253,11 +262,27 @@ ok(await eventually(() => same(A, B)), 'host money change mirrored');
 step('conflict: simultaneous edit of the same team');
 await B.evaluate(() => { window.__apexCoop.guest.hold = true; });
 await A.evaluate(() => { const s = window.__apex.S(); s.teams[s.playerTeam].money += 111; window.__apexCoop.publish(); });
-await B.evaluate(() => { const s = window.__apex.S(); s.teams[s.playerTeam].money -= 999; window.__apexCoop.flush(); });
+await B.evaluate(() => { const s = window.__apex.S(); s.teams[s.playerTeam].money -= 999; window.__apexCoop.guest.acted = true; window.__apexCoop.flush(); });
 await sleep(600);
 await B.evaluate(() => window.__apexCoop.releaseHeld());
 ok(await eventually(() => toastHas(B, /Azione non applicata/)), 'guest is told the edit was not applied');
 ok(await eventually(() => same(A, B)), 'resynced: host and guest equal after the conflict');
+
+step('B3: a decision answered on one screen closes on the other');
+const DECQ = '.modal-wrap .modal.dec-tech, .modal-wrap .modal.dec-event, .modal-wrap .modal.dec-dyn';
+await B.evaluate(() => window.__apex.App.go('hub')); await waitCur(B, 'hub');
+await A.evaluate(() => window.__apex.App.go('hub')); await waitCur(A, 'hub'); await noOverlays(A);
+if (await eventually(() => A.evaluate((q) => !!document.querySelector(q), DECQ), 3000)) {
+  ok(await eventually(() => B.evaluate((q) => !!document.querySelector(q), DECQ)), 'the guest sees the same decision');
+  ok(await B.evaluate(() => /La vede anche Marco/.test(document.querySelector('.modal-wrap')?.textContent || '')), 'the guest is told the host sees it too');
+  await shot(B, '16c-guest-decision');
+  const decCls = await A.evaluate((q) => [...document.querySelector(q).classList].find((c) => c.startsWith('dec-')), DECQ);
+  await B.click('.modal-wrap [data-a="choose"][data-i="0"]');
+  ok(await eventually(() => toastHas(A, /Giulia ha scelto/)), 'the host is told «Giulia ha scelto»');
+  ok(await eventually(() => A.evaluate((c) => !document.querySelector(`.modal-wrap .modal.${c}`), decCls)), `the host ${decCls} window closed by itself`);
+  ok(await eventually(() => same(A, B)), 'equal after the decision');
+} else console.log('  (no decision pending on the host hub)');
+await A.evaluate(() => window.__apex.App.closeModal());
 
 step('guest «continue» is only «Pronto»');
 await B.evaluate(() => window.__apex.App.go('hub')); await waitCur(B, 'hub'); await noOverlays(B);
@@ -271,12 +296,81 @@ ok(await B.evaluate(() => window.__apex.App.cur === 'hub' && !window.__apex.S().
 await A.waitForTimeout(500);
 await shot(A, '17-host-compagno-pronto');
 
+step('B2: «Pronto» from two host-led steps stays on');
+await noOverlays(B); await B.evaluate(() => window.__apex.App.closeModal());
+await B.click('.continue-btn');
+await B.waitForTimeout(800);
+ok(await A.evaluate(() => Object.values(window.__apexCoop.host.ready).some(Boolean)), 'a second «continue» keeps the guest ready');
+await B.evaluate(() => document.activeElement?.blur?.());
+await B.keyboard.press('Enter'); await B.waitForTimeout(800);
+ok(await A.evaluate(() => Object.values(window.__apexCoop.host.ready).some(Boolean)), 'Enter on the guest does not flip «Pronto»');
+ok(!(await toastHas(B, /Non più pronto/)), 'the guest is never told «Non più pronto»');
+ok(await B.evaluate(() => window.__apex.App.cur === 'hub' && !window.__apex.S().weekend), 'still no weekend');
+
+step('A7: the host is asked before going on without the partner');
+await A.evaluate(() => { window.__apexCoop.host.ready = {}; window.__apex.App.closeModal(); });
+await noOverlays(A);
+await A.click('.continue-btn');
+ok(await eventually(() => A.evaluate(() => /non è ancora pronto/.test(document.querySelector('.modal-wrap')?.textContent || ''))), 'host asked «Giulia non è ancora pronto/a»');
+await A.click('.modal-wrap [data-a="close-modal"]');
+await A.waitForTimeout(300);
+ok(await A.evaluate(() => window.__apex.App.cur === 'hub' && !window.__apex.S().weekend), '«Annulla» keeps the host on the hub');
+
 step('saves: only the host writes');
 const gw = await B.evaluate(() => window.__writes.filter((k) => k.startsWith('apexdynasty_save_')));
 ok(gw.length === 0, `guest wrote no save slot (${gw.join(',') || 'none'})`);
 const hostSlot = await A.evaluate(() => window.__apex.S().slot);
 const slotJson = await A.evaluate((s) => localStorage.getItem('apexdynasty_save_' + s), hostSlot);
 ok(!!slotJson, `host career saved in slot ${hostSlot}`);
+
+step('A1: the guest comes back from a new tab (a new id) and keeps its car');
+const seatBefore = await A.evaluate((p) => window.__apexCoop.host.seats[p], gPid);
+ok(seatBefore >= 0, `guest drives car ${seatBefore + 1}`);
+await B.close();
+ok(await eventually(() => A.evaluate(() => ![...window.__apexCoop.host.guests.values()].some((g) => g.online)), 30000, 500), 'the host sees the guest gone');
+B = await newPage('guest2');
+await B.goto(BASE + '?coop=local');
+await waitCur(B, 'coop'); await B.waitForSelector('.coop-join');
+await B.fill('#coop-name', 'Giulia');
+await B.click('[data-a="coop-local"]');
+const nPid = await B.evaluate(() => window.__apexCoop.guest.pid);
+ok(nPid && nPid !== gPid, 'the new tab has a new co-op id');
+ok(await eventually(() => A.evaluate(([p, s]) => window.__apexCoop.host.guests.get(p)?.online && window.__apexCoop.host.seats[p] === s, [nPid, seatBefore])), `the new tab drives car ${seatBefore + 1} again`);
+ok(!(await toastHas(A, /spettatore/)), 'no «guarda da spettatore» on the host');
+ok(await A.evaluate((p) => !window.__apexCoop.host.guests.has(p) && window.__apexCoop.host.seats[p] == null, gPid), 'the old id left the list');
+ok(await eventually(() => B.evaluate(() => window.__apex.App.cur === 'hub'), 10000), 'the guest is back on the hub');
+
+step('A2: «Scambia le auto» skips a guest who left, who can be removed');
+await A.evaluate(() => { const H = window.__apexCoop.host; H.guests.set('ghost001', { pid: 'ghost001', name: 'Vecchio', online: false, offSince: Date.now() }); H.seats.ghost001 = 1; });
+await A.evaluate(() => window.__apex.App.closeModal()); await noOverlays(A);
+await A.click('.tb-coop');
+await A.waitForSelector('.cpn');
+const s0 = await A.evaluate(() => ({ ...window.__apexCoop.host.seats }));
+await A.click('.cpn [data-a="cp-swap"]');
+const s1 = await A.evaluate(() => ({ ...window.__apexCoop.host.seats }));
+const hp = await A.evaluate(() => window.__apexCoop.host.me);
+ok(s1[hp] === s0[nPid] && s1[nPid] === s0[hp] && s1.ghost001 === 1, `host and the online guest swapped (host ${s0[hp]}→${s1[hp]}, guest ${s0[nPid]}→${s1[nPid]})`);
+ok(await A.evaluate(() => !!document.querySelector('.cpn [data-a="cp-remove"][data-pid="ghost001"]')), 'the offline row has «Rimuovi»');
+await shot(A, '20-host-lobby-career');
+await A.click('.cpn [data-a="cp-remove"][data-pid="ghost001"]');
+ok(await A.evaluate(() => !window.__apexCoop.host.guests.has('ghost001') && window.__apexCoop.host.seats.ghost001 == null), '«Rimuovi» drops the guest who left');
+await A.click('.cpn [data-a="cp-swap"]');
+ok(await A.evaluate(([p, s]) => window.__apexCoop.host.seats[p] === s, [nPid, s0[nPid]]), 'swapped back');
+ok(await A.evaluate(() => { const f = document.querySelector('.cpn-foot [data-a="close-modal"]'); if (!f) return false; const r = f.getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; }), 'lobby footer («Fatto») in view');
+await A.click('.cpn-foot [data-a="close-modal"]');
+
+step('A3: the co-op bar stays in Apex');
+ok(await eventually(() => A.evaluate(() => { const b = document.getElementById('coop-bar'); return !!b && !b.hidden; })), 'bar on the Apex hub');
+await A.evaluate(() => window.__apex.App.go('launcher')); await waitCur(A, 'launcher');
+await A.waitForTimeout(1000);
+ok(await A.evaluate(() => { const b = document.getElementById('coop-bar'); return !b || b.hidden || getComputedStyle(b).display === 'none'; }), 'no co-op bar on the Baso Hub launcher');
+ok(await eventually(() => A.evaluate(() => /Co-op ancora attiva/.test(document.querySelector('.modal-wrap')?.textContent || ''))), 'the host is offered to end the co-op');
+await shot(A, '21-host-launcher');
+await A.click('.modal-wrap [data-a="close-modal"]');
+ok(await A.evaluate(() => window.__apexCoop.host.on), 'co-op still on after «Annulla»');
+await A.evaluate(() => window.__apex.App.go('hub')); await waitCur(A, 'hub');
+ok(await eventually(() => A.evaluate(() => { const b = document.getElementById('coop-bar'); return !!b && !b.hidden; })), 'bar back on the Apex hub');
+ok(await eventually(() => B.evaluate(() => window.__apex.App.cur === 'hub'), 10000), 'the guest follows back into management');
 
 // ---------------- 4. host drop ----------------
 step('host drop: the guest gets «Host disconnesso» and saves a copy');
