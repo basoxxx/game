@@ -31,7 +31,7 @@
 .rf-daily-t span { color: var(--text2); font-size: 14px; } .rf-daily-t em { color: var(--a); font-style: normal; font-weight: 700; }
 .rf-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .rf-mode-c { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 14px; background: var(--s1, #14171e); border: 1px solid var(--line2, #2a2f3a); cursor: pointer; transition: transform .12s, border-color .12s; }
-.rf-mode-c:hover { transform: translateY(-2px); border-color: var(--rf); }
+@media (hover: hover) { .rf-mode-c:hover { transform: translateY(-2px); border-color: var(--rf); } .rf-card:hover { transform: translateY(-6px); border-color: var(--c); box-shadow: 0 10px 30px color-mix(in srgb, var(--c) 35%, #0000); } }
 .rf-mode-c > svg { width: 26px; height: 26px; color: var(--rf); } .rf-mode-c b { font-size: 17px; } .rf-mode-c span { color: var(--text2); font-size: 14px; flex: 1; }
 .rf-mode-c em { font-style: normal; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 .rf-bestiary { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
@@ -212,7 +212,7 @@
 .rf-card b { font-size: 18px; } .rf-card span { font: 500 13px/1.35 system-ui; color: #ffffffc0; flex: 1; }
 .rf-card em { font-style: normal; color: var(--c); letter-spacing: 2px; font-size: 12px; } .rf-card em u { text-decoration: none; color: #ffffff2a; }
 .rf-card kbd { position: absolute; top: 8px; left: 8px; }
-.rf-card:hover, .rf-card.cur, .rf-card:focus-visible { transform: translateY(-6px); border-color: var(--c); box-shadow: 0 10px 30px color-mix(in srgb, var(--c) 35%, #0000); outline: none; }
+.rf-card.cur, .rf-card:focus-visible { transform: translateY(-6px); border-color: var(--c); box-shadow: 0 10px 30px color-mix(in srgb, var(--c) 35%, #0000); outline: none; }
 .rf-reroll { padding: 8px 14px; border-radius: 99px; border: 1px solid #ffffff33; background: #0008; color: #fff; font: 600 13px system-ui; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; } .rf-reroll svg { width: 14px; height: 14px; }
 .rf-picked { display: none; font: 600 13px system-ui; color: var(--c); }
 .rf-col.done .rf-cl, .rf-col.done .rf-reroll { display: none; } .rf-col.done .rf-picked { display: block; padding: 30px 10px; }
@@ -244,7 +244,7 @@
   .rf-hud.n3 .rf-pl, .rf-hud.n4 .rf-pl { width: 23%; } .rf-hud.n3 .rf-plw, .rf-hud.n4 .rf-plw { display: none; }
   .rf-cl { flex-direction: column; gap: 8px; } .rf-card { width: min(320px, 80vw); min-height: 0; display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto auto; text-align: left; align-items: center; column-gap: 10px; row-gap: 2px; padding: 10px 12px; }
   .rf-card > i { grid-row: 1 / 4; width: 44px; height: 44px; } .rf-card b { font-size: 16px; } .rf-card span { font-size: 12.5px; } .rf-card kbd { display: none; }
-  .rf-card:hover, .rf-card.cur { transform: translateX(4px); }
+  .rf-card.cur { transform: translateX(4px); }
   .rf-ch b { font-size: 26px; }
   .rf-hud.n2 .rf-card, .rf-hud.n3 .rf-card, .rf-hud.n4 .rf-card { width: 42vw; display: flex; } .rf-hud.n3 .rf-card, .rf-hud.n4 .rf-card { width: 22vw; }
   .rf-hud.n3 .rf-card span, .rf-hud.n4 .rf-card span { display: none; }
