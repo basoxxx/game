@@ -149,7 +149,7 @@ export const ARENA_IDS = Object.keys(ARENA_INFO);
 // lvl = difficulty level fed to the wave composer, par = seconds for the time star, hurt = damage for the
 // damage star
 export const MISSIONS = [
-  { id: 1, arena: 'serra', name: 'Primo turno', waves: 8, lvl: 0, pool: ['rotella', 'sputa'], par: 210, hurt: 60, tip: 'Muoviti e spara: la mira segue il mouse o lo stick destro.' },
+  { id: 1, arena: 'serra', name: 'Primo turno', waves: 8, lvl: 0, pool: ['rotella', 'sputa', 'ariete'], par: 210, hurt: 60, tip: 'Muoviti e spara: la mira segue il mouse o lo stick destro.' },
   { id: 2, arena: 'magazzino', name: 'Inventario', waves: 8, lvl: 1, pool: ['rotella', 'sputa', 'botto'], par: 230, hurt: 70, tip: 'I barili rossi esplodono: usali contro i Guasti.' },
   { id: 3, arena: 'serra', name: 'Erbacce meccaniche', waves: 9, lvl: 2, pool: ['rotella', 'sputa', 'botto', 'nido'], par: 260, hurt: 70, tip: 'I Nidi sfornano Rotelle: distruggili presto.' },
   { id: 4, arena: 'magazzino', name: 'Carico pesante', waves: 9, lvl: 3, pool: ['rotella', 'sputa', 'ariete', 'botto'], par: 270, hurt: 80, tip: 'L’Ariete mostra una linea rossa prima di caricare: scansati o scatta.' },

@@ -161,7 +161,7 @@ export class RafficaView {
       const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
       this.composer = new EffectComposer(r, rt);
       this.composer.addPass(new RenderPass(scene, this.cam));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.3, 0.82);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.36, 0.3, 0.88);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
     }
@@ -325,11 +325,14 @@ export class RafficaView {
     }
     if (!n) { x0 = x1 = F.x; y0 = y1 = F.y; n = 1; }
     let tx = (x0 + x1) / 2 + lx / n, ty = (y0 + y1) / 2 + ly / n;
-    if (S.boss && S.boss.hp > 0 && S.players.length === 1) { tx = tx * 0.8 + S.boss.x * 0.2; ty = ty * 0.8 + S.boss.y * 0.2; }
+    const bossOn = !!(S.boss && S.boss.hp > 0);
+    if (bossOn && S.players.length === 1) { tx = tx * 0.65 + S.boss.x * 0.35; ty = ty * 0.65 + S.boss.y * 0.35; }
     const asp = Math.max(0.3, cam.aspect), vfov = (cam.fov * Math.PI) / 180;
     // visible half-width wanted: 12 units (landscape), at least 7.5 on phones; more when the group spreads
     const spreadX = (x1 - x0) / 2 + 5, spreadY = (y1 - y0) / 2 + 4;
-    let half = Math.max(asp >= 1 ? 12.5 : 8.2, spreadX, spreadY * asp);
+    let half = Math.max(asp >= 1 ? 14 : 8.8, spreadX, spreadY * asp);
+    // boss fights: pull back so the boss, its telegraphs and the player all fit
+    if (bossOn) half = Math.max(half, asp >= 1 ? 16.5 : 11);
     half = Math.min(half, asp >= 1 ? 19 : 13);
     // distance so that `half` units fit horizontally at the focus
     const dist = half / (Math.tan(vfov / 2) * asp);
@@ -485,7 +488,7 @@ export class RafficaView {
       } else if (b.kind === 0) L.put(b.x, 0.9, b.y, -b.ang, b.len, 0.3, b.w * 2, 2, 0.7, 2.1);
       else if (b.kind === 1) {
         if (warn) W.put(b.x, 0.5, b.y, -b.ang, b.len, 0.06, 0.25, 3, 0.8, 0.2);
-        else { L.put(b.x, 0.75, b.y, -b.ang, b.len, 0.35, b.w * 1.9, 1.9, 0.9, 0.15); L.put(b.x, 0.75, b.y, -b.ang, b.len, 0.18, b.w * 0.6, 1.6, 1.5, 1.2); }
+        else { L.put(b.x, 0.75, b.y, -b.ang, b.len, 0.35, b.w * 1.9, 1.4, 0.6, 0.1); L.put(b.x, 0.75, b.y, -b.ang, b.len, 0.18, b.w * 0.6, 1.2, 1, 0.55); }
       } else if (b.kind === 2) {
         if (warn) { const k = b.t / b.warn, fl = Math.sin(t * (18 + k * 50)) > 0 ? 1 : 0.4; W.put(b.x, 0.1, b.y, -b.ang, b.len, 0.03, 0.12 + k * 0.5, 2.6 * fl, 0.6 * fl, 3 * fl); }
         else L.put(b.x, 0.8, b.y, -b.ang, b.len, 0.5, b.w * 2.2, 1.8, 0.5, 2.1);
@@ -521,7 +524,7 @@ export class RafficaView {
       if (B.id === 'trebbia') U.body.rotation.y = -B.ang * 1.0;
       if (B.id === 'alveare') { U.body.rotation.y = -B.ang; if (U.shield) { U.shield.visible = !!B.shielded; U.shield.rotation.y = t * 0.5; U.shield.material.opacity = 0.14 + 0.06 * Math.sin(t * 5); } }
       if (B.id === 'custode') { U.body.rotation.y = -B.ang; U.rings[0].rotation.y = t * 1.3; U.rings[1].rotation.x = t * 1.7; }
-      const f = B.flash > 0 ? 1.35 : B.inv > 0 ? 1.2 + Math.sin(t * 30) * 0.2 : 1;
+      const f = B.flash > 0 ? 1.15 : B.inv > 0 ? 1 + Math.sin(t * 30) * 0.15 : 0.85;
       U.core.scale.setScalar(1 + (B.flash > 0 ? 0.04 : 0));
       U.mat.emissive?.setScalar?.(0);
       U.core.material.color.setScalar(f);

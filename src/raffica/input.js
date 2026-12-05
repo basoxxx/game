@@ -185,7 +185,7 @@ export class TouchSticks {
       this.apply();
     };
     const move = (e) => { const p = this.ptr.get(e.pointerId); if (!p) return; e.preventDefault(); p.x = e.clientX; p.y = e.clientY; const dx = p.x - p.ox, dy = p.y - p.oy, d = Math.hypot(dx, dy); if (d > R * 1.4) { p.ox += dx * (1 - (R * 1.4) / d); p.oy += dy * (1 - (R * 1.4) / d); } this.apply(); };
-    const up = (e) => { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); const st = el.querySelector(`.rf-tz-${p.side} .rf-stick`); st?.classList.remove('on'); this.apply(); };
+    const up = (e) => { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); const st = el.querySelector(`.rf-tz-${p.side} .rf-stick`); st?.classList.remove('on'); if (st) { st.style.left = ''; st.style.top = ''; } this.apply(); };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
     for (const b of el.querySelectorAll('[data-b]')) {
       const k = b.dataset.b, ids = new Set();
