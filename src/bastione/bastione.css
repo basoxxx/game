@@ -312,3 +312,8 @@
   .bs-root .bs-help { display: none; }
 }
 @media (pointer: coarse) { .bs-help .bs-keys { display: none; } }
+/* touch: first tap picks a tower, "Costruisci" confirms */
+.bs-tw.pick { border-color: #ffe27a; background: rgba(255,226,122,.18); }
+.bs-tw.pick span { font-size: 11px; }
+.bs-pop-f .bs-go { margin-top: 6px; width: 100%; }
+.bs-pop-f > span { display: block; }

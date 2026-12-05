@@ -21,6 +21,10 @@ const CASES = [
   { name: 'phone-portrait', tier: 'low', vp: [390, 844], mode: 'sopravvivenza', arena: 'spiaggia', diff: 'facile', touch: true, mobile: true },
   { name: 'phone-landscape', vp: [844, 390], mode: 'duo', arena: 'spazio', diff: 'normale', touch: true, mobile: true },
 ];
+// controller stub: navigator.getGamepads() reads window.__padState (set with padSet)
+const PAD_STUB = () => { window.__padState = null; navigator.getGamepads = () => (window.__padState ? [window.__padState] : []); };
+const padSet = (page, pressed = []) => page.evaluate((b) => { window.__padState = { id: 'stub pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: b.includes(i), value: b.includes(i) ? 1 : 0 })) }; }, pressed);
+const padTap = async (page, btn, ms = 2200) => { await padSet(page, [btn]); await page.waitForTimeout(ms); await padSet(page, []); await page.waitForTimeout(400); };
 const only = process.env.ONLY;
 for (const C of CASES) {
   if (only && !only.split(',').includes(C.name)) continue;
@@ -28,6 +32,7 @@ for (const C of CASES) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => issues.push(`${C.name} pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) issues.push(`${C.name} console: ${m.text()}`); });
+  if (C.name === 'desktop') await page.addInitScript(PAD_STUB);
   await page.addInitScript(([c]) => {
     localStorage.setItem('apexdynasty_settings', JSON.stringify({ gfxTier: c.tier || 'med', gfx: c.tier === 'low' ? 'low' : 'high', sound: false, music: false }));
     localStorage.setItem('baso_serpentone_v1', JSON.stringify({ mode: c.mode, arena: c.arena, diff: c.diff, coins: 900, skin: 'mango', pattern: 'anelli', hat: 'corona', owned: { skin: ['mango'], pattern: ['anelli'], hat: ['corona'] } }));
@@ -50,6 +55,20 @@ for (const C of CASES) {
   await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('baso_serpentone_v1')); p.hat = 'corona'; localStorage.setItem('baso_serpentone_v1', JSON.stringify(p)); });
   await page.click('[data-a=sp-play]');
   await page.waitForFunction(() => window.__serpentone?.sim && window.__serpentone.views, null, { timeout: 60000 });
+  if (C.name === 'desktop') {
+    // controller: the pad bridge must stand aside while playing (A twice used to focus + click the pause button), Start pauses / resumes
+    await page.evaluate(() => { const e = new Event('gamepadconnected'); e.gamepad = { id: 'stub pad' }; window.dispatchEvent(e); });
+    await padSet(page, []); await page.waitForTimeout(300);
+    if (!(await page.evaluate(() => !!document.querySelector('.dz-root canvas')))) issues.push(`${C.name}: dz-root missing while playing`);
+    await padTap(page, 0, 700); await padTap(page, 0, 700);
+    if (await page.evaluate(() => window.__serpentone.paused)) issues.push(`${C.name}: pad A twice paused the game`);
+    await padTap(page, 9, 2200);
+    if (!(await page.evaluate(() => window.__serpentone.paused && !!document.querySelector('.sp-pause')))) issues.push(`${C.name}: pad Start does not pause`);
+    if (await page.evaluate(() => !!document.querySelector('.dz-root canvas'))) issues.push(`${C.name}: dz-root should be off while paused (menu navigation)`);
+    await padTap(page, 9, 2200);
+    if (await page.evaluate(() => window.__serpentone.paused)) issues.push(`${C.name}: pad Start does not resume`);
+    await page.evaluate(() => { window.__padState = null; });
+  }
   const info = await page.evaluate(() => {
     const g = window.__serpentone; g.hold = true;
     for (const p of g.sim.players) g.sim.autopilot(p);
@@ -87,6 +106,23 @@ for (const C of CASES) {
         return { down, left, joy: !!document.querySelector('.sp-joy') };
       });
       if (!near(r.down, Math.PI / 2) || !near(Math.abs(r.left), Math.PI)) issues.push(`${C.name}: touch stick wrong (${JSON.stringify(r)})`);
+    }
+    if (C.name === 'phone-portrait') {
+      // touch boost options: double tap holds boost on the second touch, "push" boosts with the stick all the way out
+      const r = await page.evaluate(() => {
+        const g = window.__serpentone, cv = g.cv, p = g.sim.players[0]; p.ai = false;
+        const ev = (t, id, x, y) => cv.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y, bubbles: true }));
+        const up = (id) => window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: id }));
+        const out = {};
+        g.bm = 'double'; g.tapAt = null;
+        ev('pointerdown', 20, 200, 300); ev('pointermove', 20, 200, 340); g.readInput(); out.single = p.input.boost; up(20);
+        ev('pointerdown', 21, 205, 305); ev('pointermove', 21, 205, 345); g.readInput(); out.doubleTap = p.input.boost; up(21);
+        g.tapAt = null; g.bm = 'push';
+        ev('pointerdown', 22, 200, 300); ev('pointermove', 22, 200, 340); g.readInput(); out.pushShort = p.input.boost;
+        ev('pointermove', 22, 200, 420); g.readInput(); out.pushFar = p.input.boost; up(22);
+        g.bm = 'btn'; return out;
+      });
+      if (r.single || !r.doubleTap || r.pushShort || !r.pushFar) issues.push(`${C.name}: touch boost modes wrong (${JSON.stringify(r)})`);
     }
     await page.evaluate(() => window.__serpentone.sim.autopilot(window.__serpentone.sim.players[0]));
   }

@@ -60,6 +60,8 @@ export class Sim {
     this.seen = new Int32Array(N); this.queue = new Int32Array(N); this.mark = 1;
     if (o.obstacles) for (let c = 0; c < N; c++) if (o.obstacles[c]) this.own[c] = OBST;
     this.free = 0; for (let c = 0; c < N; c++) if (this.own[c] !== OBST) this.free++;
+    // per-land bounding box [x0, y0, x1, y1] (grows with every cell gained, reset when the land is wiped): capture() and kill() scan only this
+    this.box = new Int16Array(256 * 4); for (let l = 0; l < 256; l++) this.resetBox(l);
     this.count = new Int32Array(256); this.count[0] = this.free; this.count[OBST] = N - this.free;
     this.rand = rng(o.seed || 1);
     this.t = 0; this.time = o.time || 0; this.over = false; this.events = [];
@@ -79,7 +81,13 @@ export class Sim {
   idx(i, j) { return j * this.W + i; }
   inside(i, j) { return i >= 0 && j >= 0 && i < this.W && j < this.H; }
   solid(i, j) { return !this.inside(i, j) || this.own[j * this.W + i] === OBST; }
-  setOwn(c, land) { const o = this.own[c]; if (o === land || o === OBST) return; this.count[o]--; this.count[land]++; this.own[c] = land; this.stamp[c] = this.t; }
+  resetBox(l) { const b = this.box, k = l * 4; b[k] = this.W; b[k + 1] = this.H; b[k + 2] = -1; b[k + 3] = -1; }
+  setOwn(c, land) {
+    const o = this.own[c]; if (o === land || o === OBST) return;
+    this.count[o]--; this.count[land]++; this.own[c] = land; this.stamp[c] = this.t;
+    const b = this.box, k = land * 4, W = this.W, i = c % W, j = (c / W) | 0;
+    if (i < b[k]) b[k] = i; if (j < b[k + 1]) b[k + 1] = j; if (i > b[k + 2]) b[k + 2] = i; if (j > b[k + 3]) b[k + 3] = j;
+  }
   share(land) { return this.count[land] / this.free; }
   pctOf(p) { return this.share(p.land) * 100; }
   foe(a, b) { return a !== b && !(this.o.teams && a.team === b.team); }
@@ -245,8 +253,7 @@ export class Sim {
     for (const c of p.trail) { if (this.trail[c] === p.id) this.trail[c] = 0; this.setOwn(c, L); }
     p.trail = []; p.out = false;
     // bounding box of the land: everything outside it can reach the border for sure
-    let x0 = W, y0 = H, x1 = -1, y1 = -1;
-    for (let j = 0; j < H; j++) { const r = j * W; for (let i = 0; i < W; i++) if (own[r + i] === L) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; } }
+    const bk = L * 4, x0 = this.box[bk], y0 = this.box[bk + 1], x1 = this.box[bk + 2], y1 = this.box[bk + 3];
     if (x1 >= 0) {
       const m = ++this.mark, seen = this.seen, q = this.queue; let qh = 0, qt = 0;
       const X0 = x0 - 1, Y0 = y0 - 1, X1 = x1 + 1, Y1 = y1 + 1; // the ring around the box is "outside"
@@ -269,6 +276,11 @@ export class Sim {
     p.captured += gained; p.loops++; p.bigLoop = Math.max(p.bigLoop, gained);
     this.dirty = this.dirtyStamp = true;
     this.events.push({ type: 'capture', p, n: gained, len, pct: (gained / this.free) * 100 });
+    // rivals out in the open whose head is inside the freshly closed area are walled in (shielded ones survive)
+    for (const q of this.players) {
+      if (!q.alive || q === p || !this.foe(p, q) || !q.out || q.shield > 0 || q.cell < 0) continue;
+      if (own[q.cell] === L && this.stamp[q.cell] === Math.fround(this.t)) this.kill(q, p, 'enclosed');
+    }
     // a rival left without land is out
     for (const q of this.players) if (q.alive && q.land !== L && this.count[q.land] <= 0) this.kill(q, p, 'land');
     // power-ups swallowed by the new land are taken
@@ -281,7 +293,11 @@ export class Sim {
     const len = q.trail.length;
     for (const c of q.trail) if (this.trail[c] === q.id) this.trail[c] = 0;
     q.trail = [];
-    if (!this.o.teams) { const L = q.land, own = this.own; for (let c = 0; c < own.length; c++) if (own[c] === L) { this.count[L]--; this.count[0]++; own[c] = 0; this.stamp[c] = this.t; } this.dirtyStamp = true; }
+    if (!this.o.teams) {
+      const L = q.land, own = this.own, W = this.W, b = L * 4;
+      for (let j = Math.max(0, this.box[b + 1]); j <= this.box[b + 3]; j++) for (let i = Math.max(0, this.box[b]); i <= this.box[b + 2]; i++) { const c = j * W + i; if (own[c] === L) { this.count[L]--; this.count[0]++; own[c] = 0; this.stamp[c] = this.t; } }
+      this.resetBox(L); this.dirtyStamp = true;
+    }
     const R = this.o.respawn || {};
     q.respawnT = (q.human ? R.human : R.ai) ? RESPAWN : 0;
     if (by && by !== q) by.kills++;
