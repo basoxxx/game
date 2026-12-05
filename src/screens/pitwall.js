@@ -25,7 +25,10 @@ const ENG = [['low', 'Risparmio'], ['std', 'Standard'], ['high', 'Spinta']];
 const CAMS = [['auto', 'Regia'], ['tv', 'TV'], ['chase', 'Camera car'], ['onboard', 'Onboard'], ['heli', 'Elicottero']];
 
 const V = { link: null, code: null, meta: null, s: null, at: 0, tab: 'timing', sel: null, focus: null, feed: [], status: { state: 'searching' }, map: null, r3d: null, load: null, raf: 0,
-  disp: {}, off: {}, trace: {}, holding: false, gap: 'int', bodyKey: '', decSig: '', cam: 'auto', mode2d: false, sent: {}, lastT: 0, uiT: 0 };
+  disp: {}, off: {}, trace: {}, holding: false, gap: 'int', bodyKey: '', decSig: '', cam: 'auto', mode2d: false, sent: {}, lastT: 0, uiT: 0,
+  // co-op: the guest's pit wall runs on the co-op link (injected, never closed here); coop = s.coop of the
+  // snapshots + our pid: own = { carKey: pid }, names = { pid: name }, want = { pid: speed }, pausedBy, ready
+  injected: false, coopPid: null, coop: null, coopApi: null };
 const TAB_KEY = 'apex_pitwall_tab';
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } };
@@ -40,7 +43,14 @@ const tyre = (id, age) => { const c = COMPOUNDS[id]; if (!c) return id ? `<span 
 const sec = (t) => (t == null ? '' : t.toFixed(3));
 const gapTxt = (g) => (g == null ? '' : typeof g === 'string' ? g : g >= 60 ? `+${Math.floor(g / 60)}:${(g % 60).toFixed(1).padStart(4, '0')}` : `+${g.toFixed(g < 10 ? 3 : 1)}`);
 const mmss = (s) => { s = Math.max(0, Math.ceil(s || 0)); const h = Math.floor(s / 3600); return `${h ? h + ':' : ''}${String(Math.floor((s % 3600) / 60)).padStart(h ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`; };
-const myCars = () => (V.s?.cars || []).filter((c) => c.me);
+// co-op: a team car is "mine" when the host gave me its seat (or the commands are shared); the other one is my partner's
+const ownerOf = (k) => (V.coop && !V.coop.shared ? V.coop.own?.[k] || null : null);
+const mineC = (c) => !!c?.me && (!ownerOf(c.k) || ownerOf(c.k) === V.coopPid);
+const mateC = (c) => !!c?.me && !mineC(c);
+const mateName = (k) => V.coop?.names?.[ownerOf(k)] || 'il tuo compagno';
+const rowCls = (c) => (mineC(c) ? 'me' : mateC(c) ? 'me mate' : '');
+const myCars = () => (V.s?.cars || []).filter(mineC);
+export const coopPartnerName = mateName;
 const can3D = () => { try { const c = document.createElement('canvas'); const ok = !!(c.getContext('webgl2') || c.getContext('webgl')); return ok && gfxTier() !== 'low'; } catch { return false; } };
 
 // ================= SCREEN =================
@@ -48,18 +58,19 @@ registerScreen({
   id: 'pitwall', full: true,
   render(p = {}) {
     const q = new URLSearchParams(location.search).get('pitwall');
-    const code = p.code ?? (q != null ? q : null);
+    const code = p.coop ? 'local' : p.code ?? (q != null ? q : null);
     if (code == null) return connectHTML();
-    V.code = /^local$/i.test(code) || code === '' ? null : normCode(code);
+    V.code = p.coop ? (p.code || null) : /^local$/i.test(code) || code === '' ? null : normCode(code);
     V.tab = TABS.some((t) => t[0] === lsGet(TAB_KEY)) ? lsGet(TAB_KEY) : V.tab;
     return `<div class="pw-screen" data-tab="${V.tab}">
       <header class="pw-top">
         <button class="btn ghost icon-btn" data-a="pw-exit" aria-label="Chiudi il muretto box" data-tip="Chiudi il muretto box">${icon('left')}</button>
-        <div class="pw-brand"><span class="pw-mark">${icon('display')}</span><div><b>Muretto box</b><small>Apex Dynasty</small></div></div>
+        <div class="pw-brand"><span class="pw-mark">${icon(p.coop ? 'users' : 'display')}</span><div><b>${p.coop ? 'Co-op · Muretto' : 'Muretto box'}</b><small>Apex Dynasty</small></div></div>
         <div class="pw-sess" id="pw-sess"></div>
         <div class="pw-flag" id="pw-flag"></div>
         <div class="pw-wx" id="pw-wx"></div>
         <div class="grow"></div>
+        ${p.coop ? '<div class="pw-coop" id="pw-coop"></div>' : ''}
         <div class="pw-speed" id="pw-speed"></div>
         <div class="pw-conn" id="pw-conn"></div>
       </header>
@@ -75,16 +86,20 @@ registerScreen({
     try { disposeStage(); } catch { /* */ }
     if (!document.querySelector('.pw-screen')) { document.getElementById('pw-code')?.focus(); return; }
     teardown(false);
+    V.meta = null; V.s = null; V.feed = []; V.bodyKey = ''; V.decSig = ''; V.disp = {}; V.off = {}; V.trace = {}; V.coop = null;
+    if (p.coop && p.link) { // co-op guest: the link belongs to the co-op session
+      V.link = p.link; V.injected = true; V.coopPid = p.pid || null; V.coopApi = p.api || null; V.status = V.link.status;
+      paintConn(); paintWait(); paintBody(true);
+      try { p.api?.mounted?.(); } catch (e) { console.warn(e); }
+      startLoop();
+      return;
+    }
     // the address carries the room: a reload or a bookmark reconnects by itself
     try { const u = new URL(location.href); if (u.searchParams.get('pitwall') !== (V.code || 'local')) { u.searchParams.set('pitwall', V.code || 'local'); history.replaceState(null, '', u.href); } } catch { /* */ }
-    V.meta = null; V.s = null; V.feed = []; V.bodyKey = ''; V.decSig = ''; V.disp = {}; V.off = {}; V.trace = {};
     V.link = createViewer(V.code, { onMessage, onStatus: (s) => { V.status = s; paintConn(); paintWait(); }, live: () => !!V.s?.live });
     V.status = V.link.status;
     paintConn(); paintWait(); paintBody(true);
-    V.lastT = performance.now();
-    const loop = (t) => { const dt = Math.min(0.1, (t - V.lastT) / 1000); V.lastT = t; frame(dt); V.raf = requestAnimationFrame(loop); };
-    V.raf = requestAnimationFrame(loop);
-    window.addEventListener('resize', onResize);
+    startLoop();
   },
   unmount() { teardown(true); window.removeEventListener('resize', onResize); },
   onKey(e) {
@@ -94,11 +109,13 @@ registerScreen({
     if (e.code === 'Space') { e.preventDefault(); cmd('pause'); }
   },
   actions: {
-    'pw-exit'() { App.confirm('Chiudere il muretto box?', 'Il gioco sul computer continua normalmente.', () => { teardown(true); if (window.opener && new URLSearchParams(location.search).has('pitwall')) { try { window.close(); } catch { /* */ } } try { const u = new URL(location.href); u.searchParams.delete('pitwall'); history.replaceState(null, '', u.href); } catch { /* */ } App.go('launcher'); }); },
+    'pw-ready'() { V.coopApi?.ready?.(); },
+    'pw-exit'() { if (V.injected) { V.coopApi?.leave?.(); return; } App.confirm('Chiudere il muretto box?', 'Il gioco sul computer continua normalmente.', () => { teardown(true); if (window.opener && new URLSearchParams(location.search).has('pitwall')) { try { window.close(); } catch { /* */ } } try { const u = new URL(location.href); u.searchParams.delete('pitwall'); history.replaceState(null, '', u.href); } catch { /* */ } App.go('launcher'); }); },
     'pw-tab'(el) { setTab(el.dataset.t); },
     'pw-join'() { const v = normCode(document.getElementById('pw-code')?.value); if (v.length < 6) { App.toast('Codice incompleto', 'Il codice ha 6 caratteri: lo trovi nel pannello Muretto box del gioco.', 'bad'); return; } App.go('pitwall', { code: v }); },
     'pw-local'() { App.go('pitwall', { code: 'local' }); },
     'pw-retry'() { V.link?.retry(); },
+    'pw-coop'() { V.coopApi?.panel?.(); },
     'pw-gap'() { V.gap = V.gap === 'int' ? 'lead' : 'int'; paintBody(true); },
     'pw-sel'(el) { V.sel = el.dataset.key; V.focus = el.dataset.key; paintBody(true); },
     'pw-focus'(el) { V.focus = el.dataset.key; if (V.r3d) { V.r3d.director = false; V.r3d.camMode = V.cam === 'auto' || V.cam === 'tv' ? 'chase' : V.cam; V.r3d._cut = true; if (V.cam === 'auto') V.cam = 'chase'; paintLiveBtns(); } paintBody(true); },
@@ -128,9 +145,19 @@ function connectHTML() {
   </div>`;
 }
 
+function startLoop() {
+  V.lastT = performance.now();
+  const loop = (t) => { const dt = Math.min(0.1, (t - V.lastT) / 1000); V.lastT = t; frame(dt); V.raf = requestAnimationFrame(loop); };
+  V.raf = requestAnimationFrame(loop);
+  window.removeEventListener('resize', onResize); window.addEventListener('resize', onResize);
+}
+// co-op: the session feeds its link's pit wall messages and status in here
+export function pitwallFeed(m) { if (V.injected && document.querySelector('.pw-screen')) onMessage(m); }
+export function pitwallStatus(st) { if (!V.injected) return; V.status = st; paintConn(); paintWait(); }
 function teardown(closeLink) {
   cancelAnimationFrame(V.raf); V.raf = 0;
   stop3D(); V.map?.destroy(); V.map = null;
+  if (V.injected) { V.link = null; V.injected = false; V.coopApi = null; return; }
   if (closeLink) { V.link?.close(); V.link = null; }
   else { V.link?.close(); V.link = null; }
 }
@@ -163,9 +190,10 @@ function onMessage(m) {
     const now = performance.now();
     if (s?.live) predictReset(s, now);
     V.s = s; V.at = now;
+    if (V.injected) V.coop = s?.coop ? { ...s.coop } : V.coop;
     if (!V.sel || !s?.cars?.some((c) => c.k === V.sel)) V.sel = s?.cars?.find((c) => c.me)?.k || s?.cars?.[0]?.k || null;
     if (!V.focus) V.focus = V.sel;
-    paintTop(); paintWait(); paintDec(); paintBody(false);
+    paintTop(); paintWait(); paintDec(); paintCoop(); paintBody(false);
     return;
   }
   if (m.t === 'evt') { for (const e of m.list || []) { if (!V.feed.some((x) => x.t === e.t && x.text === e.text)) V.feed.push(e); } if (V.feed.length > 160) V.feed.splice(0, V.feed.length - 160); paintTicker(); if (V.tab === 'timing') paintFeed(); return; }
@@ -213,7 +241,7 @@ function tickTimers() {
 // ================= TOP BAR =================
 function paintConn() {
   const el = document.getElementById('pw-conn'); if (!el) return;
-  const st = V.status.state; const via = V.code ? 'WebRTC' : 'Stessa macchina';
+  const st = V.status.state; const via = V.injected ? (V.code ? 'Co-op online' : 'Co-op · stesso computer') : V.code ? 'WebRTC' : 'Stessa macchina';
   const [cls, txt] = st === 'live' ? ['ok', `Collegato · ${via}`] : st === 'connecting' ? ['wait', 'Collegamento…'] : st === 'lost' ? ['wait', 'Riconnessione…'] : st === 'error' ? ['bad', 'Non collegato'] : ['wait', 'In attesa del gioco'];
   el.innerHTML = `<span class="pw-dot ${cls}"></span><span class="pw-ctxt">${txt}${V.code ? ` <b>${esc(V.code)}</b>` : ''}</span>`;
   el.title = V.status.error || txt;
@@ -254,8 +282,23 @@ function paintTop() {
   const wx = document.getElementById('pw-wx');
   if (wx) { const r = s.rain || 0; const h = `${icon(r > 0.2 ? 'rain' : s.night ? 'moon' : 'sun', 'ico')}<div><b>${r < 0.05 ? 'Asciutto' : r < 0.3 ? 'Umido' : r < 0.6 ? 'Pioggia' : 'Diluvio'}</b><span>${s.temp != null ? `Asfalto ${s.temp}°C` : 'Meteo'}${s.rubber != null ? ` · gomma ${Math.round(s.rubber * 100)}%` : ''}</span></div>`; if (wx.innerHTML !== h) wx.innerHTML = h; }
   const sp = document.getElementById('pw-speed');
-  if (sp) { const h = `<button class="btn sm icon-btn ${s.paused ? 'active' : ''}" data-a="pw-cmd" data-cmd="pause" aria-label="Pausa" data-tip="Pausa / riprendi il gioco (Spazio)">${icon(s.paused ? 'play' : 'pause')}</button>${SPEEDS.map((v) => `<button class="btn sm ${!s.paused && s.speed === v ? 'active' : ''}" data-a="pw-cmd" data-cmd="speed" data-v="${v}">${v}x</button>`).join('')}`; if (sp.dataset.sig !== h) { sp.dataset.sig = h; sp.innerHTML = h; } }
+  if (sp) { const h = `<button class="btn sm icon-btn ${s.paused ? 'active' : ''}" data-a="pw-cmd" data-cmd="pause" aria-label="Pausa" data-tip="Pausa / riprendi il gioco (Spazio)">${icon(s.paused ? 'play' : 'pause')}</button>${SPEEDS.map((v) => `<button class="btn sm ${!s.paused && s.speed === v ? 'active' : ''}${V.coop?.want?.[V.coopPid] === v ? ' want' : ''}" data-a="pw-cmd" data-cmd="speed" data-v="${v}"${V.coop ? ` data-tip="In co-op il gioco va alla velocità più bassa scelta dai due"` : ''}>${v}x</button>`).join('')}`; if (sp.dataset.sig !== h) { sp.dataset.sig = h; sp.innerHTML = h; } }
   const pg = document.getElementById('pw-prog'); if (pg) pg.style.width = `${Math.min(100, (s.prog || 0) * 100).toFixed(2)}%`;
+}
+function paintCoop() {
+  const el = document.getElementById('pw-coop'); if (!el || !V.injected) return;
+  const c = V.coop; if (!c) { el.innerHTML = ''; return; }
+  const mates = Object.entries(c.names || {}).filter(([p]) => p !== V.coopPid);
+  const mate = mates[0];
+  const myCar = Object.entries(c.own || {}).find(([, p]) => p === V.coopPid)?.[0];
+  const ready = !!c.ready?.[V.coopPid];
+  const wantMe = c.want?.[V.coopPid], wantMate = mate ? c.want?.[mate[0]] : null;
+  const h = `<button class="pw-cchip" data-a="pw-coop" data-tip="Co-op: chi comanda cosa">${icon('users', 'ico')}<span>${myCar ? `Tu: <b>${esc(nm(myCar))}</b>` : c.shared ? 'Comandi condivisi' : 'Spettatore'}</span>${mate ? `<span class="pw-cmate">· ${esc(mate[1])}${c.online?.[mate[0]] === false ? ' (offline)' : ''}</span>` : ''}</button>
+    ${V.s?.paused && c.pausedBy ? `<span class="pw-cpause">${icon('pause', 'ico')} Pausa: ${esc(c.names?.[c.pausedBy] || c.pausedBy)}</span>` : ''}
+    ${wantMate && wantMe && wantMate < wantMe ? `<span class="pw-cwant" data-tip="Il gioco va alla velocità più bassa scelta dai due">${esc(mate[1])} vuole ${wantMate}x</span>` : ''}
+    ${c.ready && mate && c.ready[mate[0]] ? `<span class="pw-cready">${icon('check', 'ico')} Compagno pronto</span>` : ''}
+    <button class="btn sm ${ready ? 'active' : ''}" data-a="pw-ready" data-tip="Dici all’host che per te si può andare avanti">${icon('check', 'ico')} ${ready ? 'Pronto!' : 'Pronto'}</button>`;
+  if (el.dataset.sig !== h) { el.dataset.sig = h; el.innerHTML = h; }
 }
 function paintTicker() {
   const el = document.getElementById('pw-ticker'); if (!el) return;
@@ -267,15 +310,16 @@ function paintTicker() {
 function paintDec() {
   const el = document.getElementById('pw-dec'); if (!el) return;
   const list = V.s?.live ? V.s.dec || [] : [];
-  const sig = list.map((d) => `${d.id}:${d.modal ? 1 : 0}`).join('|');
+  const sig = list.map((d) => `${d.id}:${d.modal ? 1 : 0}:${ownerOf(d.focus || '') || ''}`).join('|');
   if (sig === V.decSig) return;
   V.decSig = sig;
   el.innerHTML = list.slice(0, 3).map((d) => {
     const col = d.color || (d.prio >= 3 ? '#ff3b5c' : d.prio === 2 ? '#ffb020' : '#3aa0ff');
-    return `<div class="pw-dcard p${d.prio}${d.modal ? ' modal' : ''}" style="--dc:${col}">
+    const mate = d.focus && ownerOf(d.focus) && ownerOf(d.focus) !== V.coopPid ? mateName(d.focus) : null;
+    return `<div class="pw-dcard p${d.prio}${d.modal ? ' modal' : ''}${mate ? ' mate' : ''}" style="--dc:${col}">${mate ? `<div class="pw-mate-dec">${icon('users', 'ico')} Decide ${esc(mate)}</div>` : ''}
       <div class="pw-dh"><div class="grow"><div class="pw-eyebrow">${esc(d.eyebrow || (d.prio >= 3 ? 'Chiamata urgente' : d.prio === 2 ? 'Strategia' : 'Radio'))}${d.who ? ` · ${esc(d.who)}` : ''}${d.modal ? ' · gioco fermo' : ''}</div><b>${esc(d.title)}</b></div><div class="pw-cd" data-pwcd="${d.id}">${d.real == null ? icon('pause', 'ico') : `<b>${d.real}</b><small>s</small>`}</div></div>
       ${d.text ? `<p>${esc(d.text)}</p>` : ''}
-      <div class="pw-dopts n${d.options.length}">${d.options.map((o, i) => `<button class="pw-opt ${i === d.def ? 'rec' : ''}" data-a="pw-dec" data-id="${esc(d.id)}" data-i="${i}"><b>${esc(o.label)}</b>${o.desc ? `<span>${esc(o.desc)}</span>` : ''}${i === d.def ? '<em>Consiglio</em>' : ''}</button>`).join('')}</div>
+      <div class="pw-dopts n${d.options.length}">${d.options.map((o, i) => `<button class="pw-opt ${i === d.def ? 'rec' : ''}" ${mate ? 'disabled' : ''} data-a="pw-dec" data-id="${esc(d.id)}" data-i="${i}"><b>${esc(o.label)}</b>${o.desc ? `<span>${esc(o.desc)}</span>` : ''}${i === d.def ? '<em>Consiglio</em>' : ''}</button>`).join('')}</div>
       ${d.left != null ? `<div class="pw-dbar"><i data-pwbar="${d.id}" style="width:${d.span ? Math.min(100, d.left / d.span * 100).toFixed(1) : 100}%"></i></div>` : ''}
     </div>`;
   }).join('') + (list.length > 3 ? `<div class="tiny muted">+${list.length - 3} in coda</div>` : '');
@@ -349,7 +393,7 @@ function timingRace(s, m) {
     const g = c.p === 1 ? (c.st === 'fin' ? 'Arrivo' : 'Leader') : c.st === 'dnf' ? '' : gapTxt(lead ? c.gap : c.int ?? c.gap);
     const close = !lead && typeof c.int === 'number' && c.p > 1 && c.st === 'run' && c.int < 1;
     const lc = c.last == null ? '' : fk === c.k && Math.abs((s.fast?.t ?? 0) - c.last) < 0.0015 ? 't-purple' : c.best != null && c.last <= c.best + 0.0005 ? 't-green' : 't-yellow';
-    return `<tr class="${c.me ? 'me' : ''} ${c.st} ${c.k === V.focus ? 'focus' : ''}" ${rowStyle(c)} data-a="pw-sel" data-key="${esc(c.k)}">
+    return `<tr class="${rowCls(c)} ${c.st} ${c.k === V.focus ? 'focus' : ''}" ${rowStyle(c)} data-a="pw-sel" data-key="${esc(c.k)}">
       <td class="pw-pos p${c.p}">${c.p}</td><td class="pw-dp">${dp > 0 ? `<span class="up">▲${dp}</span>` : dp < 0 ? `<span class="dn">▼${-dp}</span>` : ''}</td>
       <td>${driverCell(c)}</td>
       <td class="pw-gap ${close ? 'close' : ''}">${c.st === 'dnf' ? `<span class="bad tiny">${esc(c.why || 'Ritirato')}</span>` : g}</td>
@@ -398,7 +442,7 @@ function timingSess(s, m) {
     const tag = c.st === 'dnf' ? '<span class="pw-tag bad">KO</span>' : c.st === 'garage' ? (c.pend ? `<span class="pw-tag warn">MECC ${c.work ? mmss(c.work) : ''}</span>` : '<span class="pw-tag">BOX</span>') : c.lapT === 'out' ? '<span class="pw-tag info">OUT</span>' : c.lapT === 'in' ? '<span class="pw-tag">IN</span>' : c.lapT === 'cool' ? '<span class="pw-tag">LENTO</span>' : '<span class="pw-tag good">LANCIATO</span>';
     const cells = [0, 1, 2].map((k) => { const show = timed ? (k < c.si ? c.s?.[k] : null) : c.s?.[k]; const cls = timed ? (k < c.si ? c.sc?.[k] : '') : c.sc?.[k]; return `<td class="pw-sec ${cls ? 't-' + ({ p: 'purple', g: 'green', y: 'yellow' }[cls] || '') : ''} ${timed ? '' : 'old'}">${sec(show)}</td>`; }).join('');
     const ms = timed ? `<span class="pw-ms">${[0, 1, 2].map((k) => `<i class="${k < c.si && c.sc?.[k] ? 'm' + c.sc[k] : ''}${k === c.si ? ' cur' : ''}"></i>`).join('')}</span>` : '';
-    return `<tr class="${c.me ? 'me' : ''} ${cut && i >= cut ? 'elim' : ''} ${cut && i === cut ? 'cut' : ''} ${c.st !== 'run' ? 'inbox' : ''} ${c.k === V.focus ? 'focus' : ''}" ${rowStyle(c)} data-a="pw-sel" data-key="${esc(c.k)}">
+    return `<tr class="${rowCls(c)} ${cut && i >= cut ? 'elim' : ''} ${cut && i === cut ? 'cut' : ''} ${c.st !== 'run' ? 'inbox' : ''} ${c.k === V.focus ? 'focus' : ''}" ${rowStyle(c)} data-a="pw-sel" data-key="${esc(c.k)}">
       <td class="pw-pos p${i + 1}">${i + 1}</td><td>${driverCell(c)}</td>
       <td class="pw-t ${s.fast?.k === c.k ? 't-purple' : ''}">${c.best != null ? fmtTime(c.best) : '<span class="muted">—</span>'}</td><td class="pw-gap">${c.gap != null ? gapTxt(c.gap) : ''}</td>
       ${cells}<td class="pw-mscell">${ms}</td>
@@ -468,12 +512,17 @@ function stratRace(s, m) {
       ${c.riv?.length ? `<h5>Avversari vicini</h5><table class="pw-mini-t"><tbody>${c.riv.map((r) => `<tr><td>P${r.p}</td><td><b>${esc(code3(r.k))}</b></td><td>${r.gap > 0 ? '+' : ''}${r.gap}s</td><td>${tyre(r.ty, r.age)}</td><td>${r.w != null ? Math.max(0, Math.round((1 - r.w) * 100)) + '%' : ''}</td><td>${r.inL != null ? `box tra ~${r.inL}` : 'fino alla fine?'}</td><td class="${r.pace != null ? (r.pace < 0 ? 'bad' : 'good') : ''}">${r.pace != null ? `${r.pace > 0 ? '+' : ''}${r.pace.toFixed(2)}` : ''}</td></tr>`).join('')}</tbody></table>` : ''}` : `<div class="muted mt8">${c.st === 'dnf' ? `Ritirato: ${esc(c.why || '')}` : 'Al traguardo'}</div>`}
     </section>`;
   }).join('');
+  const mates = s.cars.filter(mateC).map((c) => { const cm = carM(c.k); return `<section class="pw-card pw-car pw-matecard" style="--tc:${cm?.c1};--tc2:${cm?.c2}">
+      <div class="pw-carh"><span class="pw-pos big p${c.p}">P${c.p}</span><div class="grow">${driverCell(c)}</div>${tyre(c.ty, c.age)}</div>
+      <div class="pw-mate-tag">${icon('users', 'ico')} Auto di ${esc(mateName(c.k))} · la comanda dal suo schermo</div>
+      <div class="pw-kpis"><div><span>Gomme</span><b>${c.w != null ? Math.max(0, Math.round((1 - c.w) * 100)) : '—'}%</b>${wearBar(c.w)}</div><div><span>Soste</span><b>${c.stops}</b></div><div><span>Distacco</span><b>${c.p === 1 ? 'Leader' : gapTxt(c.gap) || '—'}</b></div><div><span>Stato</span><b class="small">${c.box ? 'Box chiamato' : c.st === 'pit' ? 'Ai box' : c.st === 'dnf' ? 'Ritirato' : c.st === 'fin' ? 'Al traguardo' : 'In pista'}</b></div></div>
+    </section>`; }).join('');
   const wx = s.wx || [];
   const radar = `<section class="pw-card"><h4>${icon('rain', 'ico')} Radar meteo</h4><div class="pw-radar">${wx.map((r, i) => `<i style="height:${Math.max(3, r * 100)}%;background:${r > 0.6 ? '#1e90ff' : r > 0.25 ? '#28c840' : r > 0.05 ? '#9ad' : 'rgba(255,255,255,.18)'};opacity:${i < curLap - 1 ? 0.35 : 1}" class="${i === curLap - 1 ? 'now' : ''}" title="Giro ${i + 1}: ${Math.round(r * 100)}%"></i>`).join('')}</div><div class="row between tiny muted"><span>Giro 1</span><span>${wxHead(wx, curLap, s.rain)}</span><span>Giro ${s.laps}</span></div></section>`;
   const all = `<section class="pw-card"><h4>Stint di tutte le auto</h4><div class="pw-allst">${s.cars.map((c) => { const str = s.stints?.[c.k] || ''; const segs = []; let i = 0; while (i < str.length) { let j = i; while (j < str.length && str[j] === str[i]) j++; segs.push([str[i], j - i]); i = j; } const col = (sh) => Object.values(COMPOUNDS).find((x) => x.short === sh)?.color || '#888'; return `<div class="pw-asrow ${c.me ? 'me' : ''}"><b>${esc(code3(c.k))}</b><div class="pw-asbar">${segs.map(([t, l]) => `<i style="width:${(l / Math.max(1, s.laps) * 100).toFixed(2)}%;--sc:${col(t)}"></i>`).join('')}${c.st === 'run' ? `<i class="cur" style="width:0;--sc:${COMPOUNDS[c.ty]?.color || '#888'}"></i>` : ''}</div><span>${tyre(c.ty, c.age)}</span></div>`; }).join('')}</div></section>`;
   const orders = mine.length > 1 && mine.every((c) => c.st === 'run') ? `<section class="pw-card"><h4>Ordini di scuderia</h4><div class="pw-seg">${[['free', 'Libera lotta'], ['hold', 'Mantenere'], ['swap', 'Scambio']].map(([k, n]) => `<button class="${(s.orders || 'free') === k ? 'on' : ''}" data-a="pw-cmd" data-cmd="orders" data-o="${k}">${n}</button>`).join('')}</div></section>` : '';
   const radio = (s.radio || []).map((r) => `<section class="pw-card pw-radio"><h4>${icon('radio', 'ico')} Radio · ${esc(nm(r.k))}</h4><p>${esc(r.text)}</p><div class="row gap6"><button class="btn sm good grow" data-a="pw-cmd" data-cmd="radio" data-id="${r.id}" data-y="1">Sì</button><button class="btn sm grow" data-a="pw-cmd" data-cmd="radio" data-id="${r.id}" data-y="0">No</button></div></section>`).join('');
-  return `<div class="pw-strat" data-scroll="strat"><div class="pw-cols">${radio}${cards || '<div class="pw-empty">Nessuna tua auto in gara</div>'}</div><div class="pw-cols side">${orders}${radar}${all}</div></div>`;
+  return `<div class="pw-strat" data-scroll="strat"><div class="pw-cols">${radio}${cards || '<div class="pw-empty">Nessuna tua auto in gara</div>'}${mates}</div><div class="pw-cols side">${orders}${radar}${all}</div></div>`;
 }
 function wxHead(plan, curLap, now) {
   const L = plan.length; const nextRain = plan.findIndex((r, i) => i >= curLap && r > 0.25); const dry = now > 0.25 ? plan.findIndex((r, i) => i >= curLap && r < 0.1) : -1;
@@ -519,7 +568,7 @@ function teleHTML(s, m) {
   const win = m.tyreWin?.[sel.ty]; const temp = sel.temp;
   const tgauge = temp != null && win ? (() => { const lo = win - 25, hi = win + 20; const f = Math.max(0, Math.min(1, (temp - lo) / (hi - lo))); const okLo = (win - 8 - lo) / (hi - lo), okHi = (win + 8 - lo) / (hi - lo); const cls = Math.abs(temp - win) <= 8 ? 'good' : temp < win ? 'info' : 'bad'; return `<div class="pw-gauge"><div class="pw-gtrack"><i class="win" style="left:${(okLo * 100).toFixed(0)}%;width:${((okHi - okLo) * 100).toFixed(0)}%"></i><b style="left:${(f * 100).toFixed(1)}%"></b></div><div class="row between tiny"><span class="muted">${lo}°</span><span class="${cls}">${temp}°C · finestra ${win - 8}-${win + 8}°</span><span class="muted">${hi}°</span></div></div>`; })() : '<div class="tiny muted">Temperatura non disponibile</div>';
   const hist = sel.hist || [];
-  const ctrl = sel.me && m.kind === 'race' && sel.st === 'run' ? `<section class="pw-card"><h4>${icon('sliders', 'ico')} Comandi</h4>
+  const ctrl = mateC(sel) ? `<section class="pw-card pw-matecard"><div class="pw-mate-tag">${icon('users', 'ico')} Auto di ${esc(mateName(sel.k))}: i comandi sono sul suo schermo</div></section>` : sel.me && m.kind === 'race' && sel.st === 'run' ? `<section class="pw-card"><h4>${icon('sliders', 'ico')} Comandi</h4>
       <h5>Ritmo</h5>${seg(MODES, sel.mode, 'mode', sel.k)}
       <h5>Energia ERS · ${sel.ers ?? 0}%</h5><div class="pw-wbar ers"><i style="width:${sel.ers ?? 0}%"></i></div>${seg(ERS, sel.em, 'ers', sel.k)}
       <h5>Mappa motore</h5>${seg(ENG, sel.eng, 'eng', sel.k)}

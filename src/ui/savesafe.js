@@ -3,7 +3,7 @@
 //  - full localStorage (quota) is handled: caches are freed and the write is retried
 //  - every save write pulses the "Salvato" indicator
 //  - rescue copy of the live game when the error boundary trips
-import { SAVE_PREFIX, loadGame, S } from '../engine/state.js';
+import { SAVE_PREFIX, loadGame, S, isRemote } from '../engine/state.js';
 
 export const BACKUP_PREFIX = 'apexdynasty_backup_';
 export const RESCUE_KEY = 'apexdynasty_rescue';
@@ -34,7 +34,7 @@ export function restoreBackup(slot) {
 }
 // copy of the live game, written when something crashes (never over a real slot)
 export function rescueSnapshot() {
-  const g = S(); if (!g) return false;
+  const g = S(); if (!g || isRemote()) return false;
   try { ls()?.setItem(RESCUE_KEY, JSON.stringify({ at: Date.now(), state: g })); return true; } catch { return false; }
 }
 
