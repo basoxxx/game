@@ -123,6 +123,11 @@ for (const C of CASES) {
         if (id === 'porte') { // the real keyboard path: G1 holds D (WASD zone) and its crowd moves right
           await page.keyboard.down('d'); await page.evaluate(() => window.__festa.run(0.6)); await page.keyboard.up('d');
           const x = await page.evaluate(() => window.__festa.sim.x[0]); if (!(x > 1)) issues.push(`${C.name}: keyboard D did not steer (x=${x})`);
+          // pause card from the keyboard: Escape pauses, the focused Riprendi button takes Enter
+          await page.keyboard.press('Escape'); await page.waitForTimeout(80);
+          if (!(await page.evaluate(() => window.__festa.paused))) issues.push(`${C.name}: Escape did not pause`);
+          await page.keyboard.press('Enter'); await page.waitForTimeout(80);
+          if (await page.evaluate(() => window.__festa.paused)) issues.push(`${C.name}: Enter on the pause card did not resume`);
         }
         await page.evaluate((t) => { const f = window.__festa; const v = f.input.virt[0]; for (let k = 0; k < 120; k++) { v.x = Math.sin(k * 0.1); v.y = Math.cos(k * 0.07); v.a = k % 9 < 3; f.step(1 / 30, false); } v.x = v.y = 0; v.a = false; }, 0);
         await shot(page, `${C.name}-mini-${id}`);

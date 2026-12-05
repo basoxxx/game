@@ -32,13 +32,15 @@ export function defaultDevices(n, touch = isTouchDevice()) {
 
 export class PartyInput {
   // devs: device id per seat ('cpu' seats are ignored here)
-  constructor(devs, { onPause, onAny } = {}) {
-    this.devs = devs.slice(); this.keys = new Set(); this.onPause = onPause; this.onAny = onAny;
+  // isPaused: while true the game keys are left alone so the pause card's buttons (Riprendi / Esci) work from the keyboard
+  constructor(devs, { onPause, onAny, isPaused = () => false } = {}) {
+    this.devs = devs.slice(); this.keys = new Set(); this.onPause = onPause; this.onAny = onAny; this.isPaused = isPaused;
     this.prevA = devs.map(() => false); this.prevStart = devs.map(() => false);
     this.virt = devs.map(() => ({ x: 0, y: 0, a: false })); // touch zones and tests write here
     this.kd = (e) => {
       if (!e.isTrusted || e.target?.closest?.('input, textarea, select')) return; // the menu pad bridge sends synthetic keys
       if ((e.code === 'Escape' || e.code === 'KeyP') && e.isTrusted) { if (!e.repeat) this.onPause?.(); e.preventDefault(); e.stopPropagation(); return; }
+      if (this.isPaused()) return;
       if (GAME_KEYS.has(e.code)) { this.keys.add(e.code); e.preventDefault(); e.stopPropagation(); }
     };
     this.ku = (e) => this.keys.delete(e.code);
