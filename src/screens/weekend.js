@@ -206,8 +206,10 @@ function qualiView(st, tr) {
 }
 
 // ---------------- RACE ----------------
-document.addEventListener('mousedown', () => { R.holding = true; });
-document.addEventListener('mouseup', () => { setTimeout(() => { R.holding = false; }, 30); });
+// pointer events cover touch too: the 250ms innerHTML refresh must not eat a tap that is still held
+document.addEventListener('pointerdown', () => { R.holding = true; });
+document.addEventListener('pointerup', () => { setTimeout(() => { R.holding = false; }, 30); });
+document.addEventListener('pointercancel', () => { R.holding = false; });
 const R = window.__race = { sim: null, view: null, raf: 0, speed: 8, paused: false, last: 0, uiT: 0, pitSel: {}, swap: {}, feedN: 0, lastEvt: 0 };
 
 function raceScreen(st) {
@@ -290,11 +292,14 @@ function mountRace() {
   const go = () => startLights(() => { R.paused = false; R.last = performance.now(); updateSpeedUI(); engineStart(st.category); });
   if (R.load && !R.load.done) R.afterLoad = go; else go();
   const loop = (t) => {
-    const dt = Math.min(0.1, (t - R.last) / 1000); R.last = t;
+    const frameMs = t - R.last;
+    const dt = Math.min(0.1, frameMs / 1000); R.last = t;
+    // slow device: after several frames over 40ms, cap the sim time run per frame so the UI keeps up (sim logic unchanged)
+    R.slowN = frameMs > 40 ? (R.slowN || 0) + 1 : Math.max(0, (R.slowN || 0) - 1);
     if (highlightsOpen()) { R.raf = requestAnimationFrame(loop); return; } // the reel owns the GPU while it plays
     if (!R.paused && !R.sim.finished && !R.replay) {
       R.sim.uiSpeed = R.speed;
-      let rem = dt * R.speed; const id0 = R.sim.radioId;
+      let rem = Math.min(dt * R.speed, R.slowN >= 5 ? 0.2 : Infinity); const id0 = R.sim.radioId;
       // a new call that matters stops this frame's fast-forward at once: the hub pauses / slows before more race goes by
       while (rem > 0 && !R.sim.finished) { const d = Math.min(0.5, rem); R.sim.step(d); rem -= d; if (R.sim.radioId !== id0 && R.sim.moments.some((m) => !m.seen && m.prio >= 2)) break; }
     }
@@ -311,7 +316,7 @@ function mountRace() {
   R.raf = requestAnimationFrame(loop);
   updateSpeedUI();
 }
-function stopRace() { R.afterLoad = null; R.load?.cancel(); R.load = null; closeAnalysis(true); R.moment = null; R.hub = null; R.replay = null; R.rpInc = null; R.reel = null; R.hlMeta = null; cancelAnimationFrame(R.raf); R.view?.destroy(); R.view = null; R.ifx?.destroy(); R.ifx = null; R.r3d?.destroy(); R.r3d = null; engineStop(); }
+function stopRace() { R.afterLoad = null; R.load?.cancel(); R.load = null; clearLights(); closeAnalysis(true); R.moment = null; R.hub = null; R.replay = null; R.rpInc = null; R.reel = null; R.hlMeta = null; cancelAnimationFrame(R.raf); R.view?.destroy(); R.view = null; R.ifx?.destroy(); R.ifx = null; R.r3d?.destroy(); R.r3d = null; engineStop(); }
 
 // 2D map: keep a top band (camera buttons, TV graphics, interval tracker) and a subtitle line free;
 // as a 3D minimap the map fills its little box
@@ -418,22 +423,27 @@ function defaultPitTyre(c) {
 function startLights(done) {
   const ov = document.getElementById('finish-overlay'); if (!ov) { done(); return; }
   let n = 0;
+  clearLights();
   document.getElementById('lights')?.remove();
   ov.insertAdjacentHTML('beforeend', `<div class="start-lights" id="lights"><div class="sl-gantry">${[0, 1, 2, 3, 4].map((i) => `<div class="sl-pod" id="l${i}"><i></i><i></i></div>`).join('')}</div><div class="sl-go">Via!</div></div>`);
-  const iv = setInterval(() => {
-    if (!document.getElementById('lights')) { clearInterval(iv); done(); return; }
+  R.lightsIv = setInterval(() => {
+    // the lights were removed (race screen left): stop without starting the race
+    if (!document.getElementById('lights')) { clearLights(); return; }
     if (n < 5) { document.getElementById(`l${n}`)?.classList.add('on'); sfx.beep(); n++; R.r3d?.setStartLights(n, false); }
     else {
-      clearInterval(iv);
-      setTimeout(() => {
+      clearInterval(R.lightsIv); R.lightsIv = 0;
+      R.lightsTo = setTimeout(() => {
+        R.lightsTo = 0;
         const L = document.getElementById('lights');
-        L?.classList.add('out'); sfx.go(); sfx.announce?.(); R.r3d?.setStartLights(0, true);
+        if (!L) return;
+        L.classList.add('out'); sfx.go(); sfx.announce?.(); R.r3d?.setStartLights(0, true);
         setTimeout(() => document.getElementById('lights')?.remove(), 1100);
         done();
       }, 300 + Math.random() * 900);
     }
   }, 520);
 }
+function clearLights() { clearInterval(R.lightsIv); clearTimeout(R.lightsTo); R.lightsIv = R.lightsTo = 0; }
 
 // TV boards: safety car / VSC / red flag / green flag / last lap, one big board on each change
 const TVB = {
