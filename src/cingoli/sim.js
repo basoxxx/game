@@ -16,6 +16,26 @@ const EMPTY = { mx: 0, my: 0, ax: 0, ay: 0, tr: 0, fire: false, mine: false };
 export const blankInput = () => ({ mx: 0, my: 0, ax: 0, ay: 0, tr: 0, fire: false, mine: false });
 const MAX_EV = 600;
 
+// the path a shell would follow (points x,z,x,z...), ricocheting off walls, stopping at crates
+export function rayPath(cells, x, y, a, bounces, maxLen) {
+  const pts = [x, y]; let dx = Math.cos(a) * 0.1, dy = Math.sin(a) * 0.1, len = 0, nb = 0;
+  x += Math.cos(a) * 0.62; y += Math.sin(a) * 0.62; len = 0.62; pts.push(x, y);
+  const cell = (px, py) => { const cx = Math.floor(px), cy = Math.floor(py); return cx < 0 || cy < 0 || cx >= W || cy >= H ? 1 : cells[cy * W + cx]; };
+  if (cell(x, y)) return pts;
+  while (len < maxLen) {
+    let nx = x + dx, ny = y + dy; const c = cell(nx, ny);
+    if (c !== 0) {
+      if (c === 2 || nb >= bounces) { pts.push(x, y); break; }
+      const bx = cell(nx, y) !== 0, by = cell(x, ny) !== 0;
+      if (bx || !by) dx = -dx; if (by || !bx) dy = -dy;
+      nb++; pts.push(x, y); nx = x; ny = y;
+    }
+    x = nx; y = ny; len += 0.1;
+    if (len >= maxLen) pts.push(x, y);
+  }
+  return pts;
+}
+
 export class CingoliSim {
   // o: { seed, mode, room, arena, daily (spec), players: [{ kind: 'human'|'cpu', team, name, aid }], rounds, diff }
   constructor(o = {}) {
@@ -70,7 +90,7 @@ export class CingoliSim {
     const pls = this.tanks.filter((t) => t.pi >= 0), n = pls.length;
     for (const t of this.tanks) {
       const keep = t.pi < 0 ? null : t;
-      t.alive = true; t.hp = t.maxhp; t.cd = t.pi < 0 ? 1 : 0; t.shield = 0; t.tri = 0; t.speedT = 0; t.rimb = 0; t.mineCd = 3; t.vx = t.vy = 0; t.inv = 0; t.autoA = null; t.mineHeld = false;
+      t.alive = true; t.hp = t.maxhp; t.cd = t.pi < 0 ? 1 : 0; t.shield = 0; t.tri = 0; t.speedT = 0; t.rimb = 0; t.mineCd = t.pi < 0 ? 3 : 0; t.vx = t.vy = 0; t.inv = 0; t.autoA = null; t.mineHeld = false;
       if (t.pi >= 0) t.mines = 0; if (t.ai) t.ai = {};
       void keep;
     }
@@ -124,7 +144,6 @@ export class CingoliSim {
         if (nb >= bounces) return { kind: 'wall', t: null, len, nb };
         const bx = this.solid(nx, y), by = this.solid(x, ny);
         if (bx || !by) dx = -dx; if (by || !bx) dy = -dy;
-        if (!bx && !by) { dx = -dx; dy = -dy; }
         nb++; nx = x; ny = y;
       }
       x = nx; y = ny; len += 0.12;
@@ -263,6 +282,11 @@ export class CingoliSim {
     const P = t.P, n = t.tri > 0 ? 3 : 1;
     const max = (t.pi >= 0 && !t.bot ? PLAYER.maxShells : 3) + (t.tri > 0 ? 2 : 0);
     if (this.shellsOf(t) + n > max) return;
+    // computer-driven tanks never fire a shot that would come straight back at them or at a team mate
+    if (!t.human) {
+      const bb = (t.pi >= 0 && !t.bot ? PLAYER.bounce : P.bounce) + (t.rimb > 0 ? 2 : 0) + (this.twist?.bounce || 0);
+      for (let k = 0; k < n; k++) { const r = this.trace(t, t.x, t.y, t.t + (n === 3 ? (k - 1) * 0.2 : 0), bb, 36, 0.6); if (r.kind === 'self' || (r.kind === 'tank' && r.t.team === t.team)) return; }
+    }
     const bounce = (t.pi >= 0 && !t.bot ? PLAYER.bounce : P.bounce) + (t.rimb > 0 ? 2 : 0) + (this.twist?.bounce || 0);
     const speed = (t.pi >= 0 && !t.bot ? PLAYER.shell : P.shell) * (this.twist?.shellMul || 1);
     t.cd = (t.pi >= 0 && !t.bot ? PLAYER.reload : P.reload) * (t.tri > 0 ? 1.15 : 1);
@@ -281,15 +305,14 @@ export class CingoliSim {
     for (let i = S.length - 1; i >= 0; i--) {
       const s = S[i]; if (s.dead) { S.splice(i, 1); continue; }
       s.age += TICK;
-      const sp = Math.hypot(s.vx, s.vy), n = Math.max(1, Math.ceil((sp * TICK) / 0.1)), sx = (s.vx * TICK) / n, sy = (s.vy * TICK) / n;
+      const sp = Math.hypot(s.vx, s.vy), n = Math.max(1, Math.ceil((sp * TICK) / 0.1));
       for (let k = 0; k < n && !s.dead; k++) {
-        const nx = s.x + sx, ny = s.y + sy, c = this.cellAt(nx, ny);
+        const nx = s.x + (s.vx * TICK) / n, ny = s.y + (s.vy * TICK) / n, c = this.cellAt(nx, ny);
         if (c !== 0) {
           if (c === 2) { this.breakCrate(Math.floor(nx), Math.floor(ny), this.tanks.find((t) => t.id === s.owner)); this.killShell(s, nx, ny); break; }
           if (s.nb >= s.b) { this.killShell(s, s.x, s.y); break; }
           const bx = this.solid(nx, s.y), by = this.solid(s.x, ny);
           if (bx || !by) s.vx = -s.vx; if (by || !bx) s.vy = -s.vy;
-          if (!bx && !by) { s.vx = -s.vx; s.vy = -s.vy; }
           s.nb++; this.ev.push({ t: 'bounce', x: s.x, y: s.y, a: Math.atan2(s.vy, s.vx) });
           continue;
         }
@@ -421,9 +444,8 @@ export class CingoliSim {
 
   // ---- networking / persistence
   snapshot() {
-    const q = (n) => Math.round(n * 1000) / 1000;
     return JSON.parse(JSON.stringify({
-      tick: this.tick, time: q(this.time), roundT: q(this.roundT), state: this.state, stateT: q(this.stateT), round: this.round, wins: this.wins, winner: this.winner, rng: this.rand.get(), nextId: this.nextId, pickT: this.pickT, acc: this.acc || 0,
+      tick: this.tick, time: this.time, roundT: this.roundT, state: this.state, stateT: this.stateT, round: this.round, wins: this.wins, winner: this.winner, rng: this.rand.get(), nextId: this.nextId, pickT: this.pickT, acc: this.acc || 0,
       cells: Array.from(this.cells), shells: this.shells, mines: this.mines, picks: this.picks,
       tanks: this.tanks.map((t) => ({ id: t.id, x: t.x, y: t.y, h: t.h, t: t.t, alive: t.alive, hp: t.hp, cd: t.cd, shield: t.shield, tri: t.tri, speedT: t.speedT, rimb: t.rimb, mines: t.mines, mineCd: t.mineCd, vx: t.vx, vy: t.vy, kills: t.kills, deaths: t.deaths, inv: t.inv, ai: t.ai, manT: t.manT, autoA: t.autoA, mineHeld: t.mineHeld, shots: t.shots, team: t.team })),
     }));

@@ -69,14 +69,14 @@ export function aiThink(sim, t, rec) {
   ai.thinkT -= dt;
   if (ai.thinkT <= 0) { ai.thinkT = 0.2; think(sim, t, ai, P); }
   // ---- dodge incoming shells (every 3 ticks)
-  if (P.dodge > 0 && sim.tick % 3 === t.id % 3) {
+  if ((P.dodge > 0 || sim.shells.length) && sim.tick % 3 === t.id % 3) {
     let best = null, bt = 0.7;
     for (const s of sim.shells) {
       if (s.dead || (s.team === t.team && (s.nb === 0 || s.owner !== t.id))) continue;
       const v2 = s.vx * s.vx + s.vy * s.vy, rx = t.x - s.x, ry = t.y - s.y, tca = (rx * s.vx + ry * s.vy) / v2;
       if (tca <= 0 || tca > bt) continue;
       const mx = rx - s.vx * tca, my = ry - s.vy * tca, d = Math.hypot(mx, my);
-      if (d > 0.85 || ((s.id * 2654435761) >>> 0) / 4294967296 > P.dodge) continue;
+      if (d > 0.85 || (s.owner !== t.id && ((s.id * 2654435761) >>> 0) / 4294967296 > P.dodge)) continue;
       const sp = Math.sqrt(v2); let px = -s.vy / sp, py = s.vx / sp;
       if (mx * px + my * py < 0) { px = -px; py = -py; }
       // do not dodge into a wall

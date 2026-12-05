@@ -16,6 +16,7 @@
 // Additions: setAudioScene(screenId), crowdCheer(amount), audioUnlocked(),
 //   AUDIO_BUSES (mixer metadata), audioDebug() (levels for tests).
 //   duck(depth, hold, buses) — dip music/ambience/engines under an important sound
+//   csfx.* — Cingoli tank-arena kit (shot, bounce, crate, boom, die, pick, mine, laser)
 //   vsfx.* — Voragine sound kit (gulp(size, kind), level, rival, rivalGone, lost, beep, tick, end)
 // Mixing / performance: master → limiter → soft safety clipper (ceiling ≈ -0.6 dBFS);
 //   one-shot effect voices are counted and capped (background ones first), every
@@ -539,6 +540,34 @@ export const osfx = {
   lose() { vsfx.lost(); },
 };
 for (const k of Object.keys(osfx)) { const f = osfx[k]; osfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('osfx', k, e); } }; }
+
+// ---------------------------------------------------------------------------
+// CINGOLI — tank arena kit (shots, ricochets, crates, explosions, pickups, mines). Same voice limits as the rest;
+// `p` is the stereo position -1..1 (left to right of the board).
+// ---------------------------------------------------------------------------
+const CS = { shotT: 0, bT: 0, cT: 0 };
+export const csfx = {
+  shot(p = 0, rocket = false) {
+    const t = ctx.currentTime; if (t - CS.shotT < 0.02) return; CS.shotT = t;
+    if (rocket) { nz(0.35, 0.05, { t, f: 500, q: 1.2, sweep: 3200, pan: p, a: 0.05 }); osc('sawtooth', 120, t, 0.3, 0.035, { slide: 2.4, cut: 1800, pan: p }); return; }
+    osc('square', 210, t, 0.09, 0.03, { slide: 0.35, cut: 1500, pan: p }); osc('sine', 85, t, 0.14, 0.07, { slide: 0.5, pan: p }); nz(0.07, 0.05, { t, type: 'lowpass', f: 2200, sweep: 300, pan: p });
+  },
+  bounce(p = 0) { const t = ctx.currentTime; if (t - CS.bT < 0.03) return; CS.bT = t; bell(rnd(1500, 2100), t, 0.2, 0.022, { ratio: 2.7, index: 0.5, pan: p, rev: 0.1 }); nz(0.025, 0.03, { t, type: 'highpass', f: 3500, pan: p }); },
+  crate(p = 0) { const t = ctx.currentTime; if (t - CS.cT < 0.04) return; CS.cT = t; nz(0.2, 0.08, { t, f: 650, q: 0.8, sweep: 180, pan: p }); osc('triangle', 170, t, 0.12, 0.05, { slide: 0.5, pan: p }); debris(t + 0.02, 6, 0.4, 0.03, 700, 3200); },
+  boom(p = 0, big = 1) { const t = ctx.currentTime; osc('sine', 62, t, 0.55 * big, 0.2, { slide: 0.45, pan: p }); nz(0.6 * big, 0.12, { t, type: 'lowpass', f: 900, sweep: 90, a: 0.004, pan: p }); debris(t + 0.04, 7, 0.5, 0.03, 1200, 5000); },
+  die(p = 0) { const t = ctx.currentTime; duck(0.35, 0.6, ['music']); osc('sine', 48, t, 0.9, 0.24, { slide: 0.4, pan: p }); nz(0.9, 0.16, { t, type: 'lowpass', f: 1100, sweep: 70, a: 0.004, pan: p }); debris(t + 0.05, 10, 0.7, 0.035, 900, 5500); },
+  hit(p = 0) { const t = ctx.currentTime; osc('square', 300, t, 0.1, 0.04, { slide: 0.4, cut: 1200, pan: p }); nz(0.08, 0.06, { t, f: 2000, q: 1, pan: p }); },
+  shield(p = 0) { const t = ctx.currentTime; bell(1318, t, 0.4, 0.04, { ratio: 3, index: 1, pan: p, rev: 0.3 }); osc('sine', 660, t, 0.2, 0.03, { slide: 1.8, pan: p }); },
+  pick(p = 0) { const t = ctx.currentTime;[0, 4, 7, 12].forEach((n, i) => bell(mtof(72 + n), t + i * 0.05, 0.3, 0.025, { ratio: 2, index: 0.7, pan: p })); },
+  mine(p = 0) { const t = ctx.currentTime; osc('square', 520, t, 0.04, 0.03, { cut: 2400, pan: p }); osc('square', 380, t + 0.07, 0.05, 0.03, { cut: 2000, pan: p }); },
+  tick(p = 0) { const t = ctx.currentTime; osc('square', 1700, t, 0.02, 0.012, { cut: 3200, pan: p, voice: 'low' }); },
+  laser(p = 0) { const t = ctx.currentTime; osc('sawtooth', 700, t, 0.5, 0.012, { slide: 2.2, cut: 3200, pan: p, a: 0.2, voice: 'low' }); },
+  clash(p = 0) { const t = ctx.currentTime; nz(0.07, 0.05, { t, type: 'highpass', f: 4000, pan: p }); osc('triangle', 1400, t, 0.05, 0.02, { slide: 0.5, pan: p }); },
+  drop() { const t = ctx.currentTime; bell(mtof(84), t, 0.35, 0.02, { ratio: 3, index: 0.6 }); },
+  go() { vsfx.beep(true); },
+  count() { vsfx.beep(false); },
+};
+for (const k of Object.keys(csfx)) { const f = csfx[k]; csfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('csfx', k, e); } }; }
 
 // ---------------------------------------------------------------------------
 // MUSIC — generative but composed: each theme has chords per bar, a section
