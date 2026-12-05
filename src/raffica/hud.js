@@ -12,6 +12,7 @@ const PW = [0, 0];
 export class RafficaHud {
   constructor(root, sim, o = {}) {
     this.sim = sim; this.o = o; this.n = sim.players.length;
+    const tag = this.tag = (i) => esc(o.names?.[i] ? `${o.names[i]}${i === o.me ? ' (tu)' : ''}` : this.n > 1 ? `G${i + 1}` : '');
     const el = this.el = document.createElement('div');
     el.className = `rf-hud n${this.n} ${o.touchUI ? 'touch' : ''}`;
     el.innerHTML = `
@@ -22,7 +23,7 @@ export class RafficaHud {
       </div>
       <div class="rf-boss" data-h="boss"><div class="rf-bn"><b data-h="bname"></b><span data-h="bsub"></span></div><div class="rf-bbar"><i data-h="bhp"></i><em></em><em></em></div></div>
       <div class="rf-pls">${sim.players.map((p, i) => `<div class="rf-pl" data-p="${i}" style="--c:${SEAT_COLORS[i]}">
-        <div class="rf-plh"><b>${this.n > 1 ? `G${i + 1}` : ''}</b><div class="rf-hp"><i></i><span></span></div></div>
+        <div class="rf-plh"><b>${tag(i)}</b><div class="rf-hp"><i></i><span></span></div></div>
         <div class="rf-plw"><span class="rf-wn"></span><em class="rf-lv"></em><span class="rf-w2"></span></div>
         <div class="rf-cds"><i class="rf-cd dash" title="Scatto"><b></b><span>Scatto</span></i><i class="rf-cd gad" title="Gadget"><b></b><span></span></i><i class="rf-sh" title="Scudo"></i></div>
         <div class="rf-down">A terra! Avvicinati per rialzarlo</div></div>`).join('')}</div>
@@ -98,7 +99,7 @@ export class RafficaHud {
   openCards() {
     const S = this.sim; this.cardsOpen = true; this.cursor = S.players.map(() => 0);
     const box = this.$.cards; box.classList.add('on');
-    box.innerHTML = `<div class="rf-ch"><b>Livello ${S.level + 1}!</b><span>${S.players.length > 1 ? 'Ognuno sceglie il suo potenziamento' : 'Scegli un potenziamento'}</span></div><div class="rf-cols">${S.players.map((p, i) => `<div class="rf-col" data-p="${i}" style="--c:${SEAT_COLORS[i]}">${S.players.length > 1 ? `<div class="rf-colh">G${i + 1}${p.bot ? ' · CPU' : ''}</div>` : ''}<div class="rf-cl">${p.offer.map((k, j) => { const C = CARDS[k], lv = p.cards[k] || 0; return `<button class="rf-card" data-a="rf-card" data-p="${i}" data-k="${j}"><i>${icon(C.icon)}</i><b>${esc(C.name)}</b><span>${esc(C.desc)}</span><em>${'●'.repeat(lv)}<u>${'●'.repeat(C.max - lv)}</u></em>${S.players.length === 1 && j < 4 ? `<kbd>${j + 1}</kbd>` : ''}</button>`; }).join('')}</div>${p.rerolls > 0 ? `<button class="rf-reroll" data-a="rf-reroll" data-p="${i}">${icon('replay')} Rimescola (${p.rerolls})</button>` : ''}<div class="rf-picked">Scelto! In attesa degli altri…</div></div>`).join('')}</div>`;
+    box.innerHTML = `<div class="rf-ch"><b>Livello ${S.level + 1}!</b><span>${S.players.length > 1 ? 'Ognuno sceglie il suo potenziamento' : 'Scegli un potenziamento'}</span></div><div class="rf-cols">${S.players.map((p, i) => `<div class="rf-col" data-p="${i}" style="--c:${SEAT_COLORS[i]}">${S.players.length > 1 ? `<div class="rf-colh">${this.tag(i)}${p.bot ? ' · CPU' : ''}</div>` : ''}<div class="rf-cl">${p.offer.map((k, j) => { const C = CARDS[k], lv = p.cards[k] || 0; return `<button class="rf-card" data-a="rf-card" data-p="${i}" data-k="${j}"><i>${icon(C.icon)}</i><b>${esc(C.name)}</b><span>${esc(C.desc)}</span><em>${'●'.repeat(lv)}<u>${'●'.repeat(C.max - lv)}</u></em>${S.players.length === 1 && j < 4 ? `<kbd>${j + 1}</kbd>` : ''}</button>`; }).join('')}</div>${p.rerolls > 0 ? `<button class="rf-reroll" data-a="rf-reroll" data-p="${i}">${icon('replay')} Rimescola (${p.rerolls})</button>` : ''}<div class="rf-picked">Scelto! In attesa degli altri…</div></div>`).join('')}</div>`;
     this.markCursor();
   }
   markCursor() {
@@ -106,6 +107,7 @@ export class RafficaHud {
     S.players.forEach((p, i) => {
       const col = this.$.cards.querySelector(`.rf-col[data-p="${i}"]`); if (!col) return;
       col.classList.toggle('done', !!p.picked);
+      col.classList.toggle('other', this.o.me >= 0 && this.o.me != null && i !== this.o.me);
       col.querySelectorAll('.rf-card').forEach((b, j) => b.classList.toggle('cur', j === this.cursor[i] && !p.picked));
     });
   }

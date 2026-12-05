@@ -1,5 +1,7 @@
-// Raffica — menu (Gioca: campaign, survival, daily, local co-op · Officina: perks, weapons, gadgets ·
-// Aspetto: shells, trails, shot colours · Comandi), the live run, pause, level-up cards and results.
+// Raffica — menu (Gioca: campaign, survival, daily, local co-op, online co-op · Officina: perks, weapons,
+// gadgets · Aspetto: shells, trails, shot colours · Comandi), the live run, pause, level-up cards and results.
+// Online (src/net/lobby.js + src/raffica/online.js): the host picks the run, every player brings its own
+// loadout and look (sent as 'look' once seated); ?join=CODE&g=raffica opens the lobby straight away.
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc, pageHead } from '../ui/dom.js';
@@ -11,7 +13,7 @@ import { WEAPONS, WEAPON_IDS, GADGETS, GADGET_IDS, MISSIONS, ARENA_INFO, ARENA_I
 import { DEVICES, devName, defaultSeats, isTouch } from '../raffica/input.js';
 import '../raffica/raffica.css';
 
-const V = { playing: false, game: null, from: 'launcher', tab: 'gioca', mode: 'home', run: null, quickDone: false, result: null };
+const V = { playing: false, game: null, from: 'launcher', tab: 'gioca', mode: 'home', run: null, quickDone: false, result: null, room: null, roomOff: [], looks: {}, join: null };
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const touchUI = () => isTouch();
@@ -48,6 +50,7 @@ function gioca(p) {
   if (V.mode === 'campagna') return campagna(p);
   if (V.mode === 'sopravvivenza') return sopravvivenza(p);
   if (V.mode === 'coop') return coop(p);
+  if (V.mode === 'online') return online(p);
   const nm = nextMission(p), d = dailySpec(), dd = p.daily?.key === d.key ? p.daily : null;
   return `<section class="rf-hero">
       <div class="rf-hero-art">${botSvg(p.shell, 220)}</div>
@@ -62,6 +65,7 @@ function gioca(p) {
       <div class="rf-mode-c" data-a="rf-mode" data-id="campagna" tabindex="0">${icon('flag')}<b>Campagna</b><span>18 missioni in 6 arene, 3 boss, 3 stelle per missione.</span><em>${Object.values(p.stars).filter(Boolean).length}/18 completate</em></div>
       <div class="rf-mode-c" data-a="rf-mode" data-id="sopravvivenza" tabindex="0">${icon('shield')}<b>Sopravvivenza</b><span>Ondate infinite e sempre più cattive. Record per arena.</span><em>${(() => { const b = Math.max(0, ...Object.values(p.best).map((x) => x.waves || 0)); return b ? `Record: ${b} ondate` : 'Nessun record'; })()}</em></div>
       <div class="rf-mode-c" data-a="rf-mode" data-id="coop" tabindex="0">${icon('users')}<b>Co-op locale</b><span>Da 2 a 4 sullo stesso schermo: tastiera, mouse, controller o robot alleati.</span><em>Locale</em></div>
+      <div class="rf-mode-c" data-a="rf-mode" data-id="online" tabindex="0">${icon('globe')}<b>Co-op online</b><span>Da 2 a 4, ognuno sul suo dispositivo: codice, QR o link.</span><em>Online</em></div>
       <div class="rf-mode-c" data-a="rf-tab" data-id="officina" tabindex="0">${icon('wrench')}<b>Officina</b><span>Potenziamenti permanenti, armi e gadget sbloccati.</span><em>${p.perks.length}/${PERKS.length} potenziamenti</em></div>
     </div>
     <h3 class="rf-h">I Guasti</h3>
@@ -115,6 +119,88 @@ function coop(p) {
     <div class="rf-go"><span class="muted">Tutti partono con l’arma e il gadget scelti; ognuno sceglie le sue carte ai livelli.</span><button class="btn primary big" data-a="rf-go-coop">${icon('play')} Gioca in ${n}</button></div>`;
 }
 
+// ───────── Online
+const ONLINE_MODES = [['sopravvivenza', 'Sopravvivenza'], ['campagna', 'Missione della campagna'], ['giornaliera', 'Sfida del giorno']];
+function online(p) {
+  const O = p.online, d = dailySpec();
+  const owned = (k, list) => list.filter((x) => p.owned[k].includes(x.id));
+  const pick = O.mode === 'campagna' ? `<div class="rf-chips">${MISSIONS.map((m, i) => (missionOpen(p, i) ? `<button class="rf-chip small ${p.mission === m.id ? 'on' : ''}" data-a="rf-mission" data-id="${m.id}"><b>${m.id}. ${esc(m.name)}</b><span>${esc(ARENA_INFO[m.arena].name)}</span></button>` : '')).join('')}</div>`
+    : O.mode === 'giornaliera' ? `<p class="rf-lead">${esc(ARENA_INFO[d.arena].name)} · ${esc(WEAPONS[d.weapon].name)} per tutti · variante <em>${esc(d.twist.name)}</em> (${esc(d.twist.desc)}). ${d.waves} ondate.</p>`
+      : arenaCards(p, p.arena, 'rf-arena');
+  const sw = (k, list, bg) => `<div class="rf-sw">${owned(k, list).map((s) => `<button class="${p[k] === s.id ? 'on' : ''}" data-a="rf-buy" data-k="${k}" data-id="${s.id}" title="${esc(s.name)}" style="background:${bg(s)}"></button>`).join('')}</div>`;
+  return `${backBar('Co-op online')}<p class="rf-lead">Da 2 a 4 giocatori, ognuno sul suo dispositivo. Chi crea la stanza sceglie la partita; ognuno porta la sua arma, il suo gadget, i suoi potenziamenti e il suo aspetto. Chi si disconnette viene guidato dal robot finché non rientra.</p>
+    <h3 class="rf-h">Partita <small class="muted">(la sceglie chi crea la stanza)</small></h3><div class="rf-seg">${ONLINE_MODES.map(([id, nm]) => `<button class="${O.mode === id ? 'on' : ''}" data-a="rf-net-mode" data-id="${id}">${nm}</button>`).join('')}</div>
+    ${pick}
+    <h3 class="rf-h">Il tuo robot</h3><div class="rf-netlook">${botSvg(p.shell, 120, SHOTS.find((x) => x.id === p.shot)?.c || '#ff7a2f')}<div><label class="tiny muted">Scocca</label>${sw('shell', SHELLS, (s) => `linear-gradient(90deg,${s.c[0]} 55%,${s.c[1]} 55%)`)}<label class="tiny muted">Colpi</label>${sw('shot', SHOTS, (s) => (s.c ? s.c : 'conic-gradient(#ffd23f, #ff7a2f, #ff4f8b, #3dffb0, #7d8cff, #36e0ff, #ffd23f)'))}</div></div>
+    ${loadout(p)}
+    <div class="rf-go"><button class="btn" data-a="rf-net-join">${icon('right')} Entra con un codice</button><button class="btn primary big" data-a="rf-net-host">${icon('globe')} Crea una stanza</button></div>`;
+}
+const pickId = (list, id, def) => (list.some((x) => (x.id ?? x) === id) ? id : def);
+function myLook(p = rfLoad()) {
+  return { weapon: weaponOpen(p, p.weapon) ? p.weapon : 'chiodi', gadget: gadgetOpen(p, p.gadget) ? p.gadget : 'torretta', perks: p.perks.slice(), shell: p.shell, trail: p.trail, shot: p.shot };
+}
+// a guest's look as the host accepts it (anything unknown falls back to the defaults)
+function cleanLook(d = {}, seat = 1) {
+  return {
+    weapon: pickId(WEAPON_IDS, d?.weapon, 'chiodi'), gadget: pickId(GADGET_IDS, d?.gadget, 'torretta'),
+    perks: Array.isArray(d?.perks) ? d.perks.filter((k) => PERKS.some((x) => x.id === k)).slice(0, PERKS.length) : [],
+    shell: pickId(SHELLS, d?.shell, SHELLS[seat % SHELLS.length].id), trail: pickId(TRAILS, d?.trail, 'scintille'), shot: pickId(SHOTS, d?.shot, 'auto'),
+  };
+}
+// host: the run every device starts (players in seat order)
+function onlineCfg(room, extra = {}) {
+  const p = rfLoad(), O = p.online, seats = room.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat);
+  const order = seats.map((s) => s.seat), names = seats.map((s) => s.name);
+  const players = order.map((seat) => (seat === 0 ? myLook(p) : V.looks[seat] || cleanLook({}, seat)));
+  const base = { order, names, players, diff: p.diff, weapons: WEAPON_IDS.filter((id) => weaponOpen(p, id)), seed: (Date.now() & 0xffffff) + 17 };
+  const mode = extra.mode || O.mode;
+  if (mode === 'campagna') { const id = extra.mission || p.mission; return { ...base, mode, mission: id, seed: 1000 + id }; }
+  if (mode === 'giornaliera') { const d = dailySpec(); return { ...base, mode, daily: d, seed: d.seed }; }
+  return { ...base, mode: 'sopravvivenza', arena: p.arena };
+}
+function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; try { V.room?.close(); } catch (e) { console.warn(e); } V.room = null; }
+function startOnline(room, cfg) {
+  const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1;
+  if (me < 0 || !Array.isArray(cfg.players) || cfg.players.length !== cfg.order.length) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Raffica.', 'bad'); closeRoom(); V.playing = false; App.refresh(); return; }
+  stopGame();
+  const seats = cfg.players.map((pl, i) => ({ device: i === me ? 'auto' : 'remote', weapon: pl.weapon, gadget: pl.gadget, shell: pl.shell, trail: pl.trail, shot: pl.shot, perks: cfg.daily ? [] : pl.perks || [] }));
+  V.run = { mode: cfg.mode, mission: cfg.mission ?? null, arena: cfg.arena, daily: cfg.daily || null, diff: cfg.diff, weapons: cfg.weapons, seed: cfg.seed, seats, cfg, net: { role: room.isHost ? 'host' : 'guest', room, me, order: cfg.order, names: cfg.names } };
+  V.playing = true; V.result = null; V.tab = 'gioca'; V.mode = 'online';
+  try { sfx.ok?.(); } catch {}
+  if (App.cur === 'raffica') App.refresh();
+}
+function playOnline(room, cfg) {
+  if (V.room !== room) {
+    closeRoom(); V.room = room;
+    // rematches: the host starts the room again, everybody restarts
+    V.roomOff.push(room.on('start', (c) => { if (V.room === room) startOnline(room, c); }));
+    V.roomOff.push(room.on('closed', (why) => {
+      if (V.room !== room) return;
+      V.room = null;
+      if (V.playing && !V.result) {
+        V.game?.togglePause?.(true);
+        const ov = document.getElementById('rf-over');
+        if (ov) ov.innerHTML = `<div class="rf-pause" role="dialog" aria-label="Stanza chiusa"><h2>Partita interrotta</h2><p>${esc(why === 'host-left' ? 'L’host ha chiuso la stanza.' : why === 'lost' ? 'Collegamento con l’host perso.' : 'La stanza è stata chiusa.')}</p><button class="btn primary" data-a="rf-net-leave">${icon('left')} Menu Raffica</button></div>`;
+      } else App.toast('Stanza chiusa', 'La stanza online non è più aperta.', 'bad');
+    }));
+  }
+  startOnline(room, cfg);
+}
+async function lobby(mode, extra = {}) {
+  const { openLobby } = await import('../net/lobby.js');
+  const p = rfLoad(), O = p.online;
+  const what = O.mode === 'campagna' ? `Missione ${p.mission}` : O.mode === 'giornaliera' ? 'Sfida del giorno' : `Sopravvivenza · ${ARENA_INFO[p.arena]?.name || ''}`;
+  openLobby({
+    game: 'raffica', title: 'Raffica online', sub: mode === 'host' ? `${what} · da 2 a 4 giocatori, ognuno sul suo dispositivo.` : 'Co-op da 2 a 4 giocatori, ognuno sul suo dispositivo.',
+    max: 4, min: 2, fast: true, meta: { what }, mode, ...extra,
+    onRoom(room) {
+      if (room.isHost) { V.looks = {}; room.on('msg', (k, d, seat) => { if (k === 'look') V.looks[seat] = cleanLook(d, seat); }); }
+      else room.on('welcome', () => room.send('look', myLook()));
+    },
+    startCfg: (room) => onlineCfg(room), onStart: (room, cfg) => playOnline(room, cfg),
+  });
+}
+
 // ───────── Officina
 function officina(p) {
   const ts = totalStars(p);
@@ -159,15 +245,24 @@ function results(r, p, x) {
     ${x.record ? '<div class="rf-res-big">Nuovo record!</div>' : ''}
     ${x.dailyBonus ? `<div class="rf-res-big">Bonus sfida del giorno: +${x.dailyBonus} gettoni</div>` : ''}
     ${x.unlocks.length ? `<ul class="rf-unl">${x.unlocks.map((u) => `<li>${icon('star')} ${esc(u)}</li>`).join('')}</ul>` : ''}
-    ${r.n > 1 ? `<div class="rf-res-pl">${r.players.map((q, i) => `<div style="--c:${SEAT_COLORS[i]}"><b>G${i + 1}</b><span>${q.kills} Guasti · ${q.hurt} danni · ${esc(WEAPONS[q.weapon].short)} ${q.lv}</span></div>`).join('')}</div>` : ''}
-    <div class="rf-res-btns">${next ? `<button class="btn primary" data-a="rf-next" data-id="${next.id}">${icon('right')} Missione ${next.id}</button>` : ''}<button class="btn ${next ? '' : 'primary'}" data-a="rf-again">${icon('replay')} ${r.won ? 'Rigioca' : 'Riprova'}</button><button class="btn" data-a="rf-back">${icon('left')} Menu Raffica</button><button class="btn ghost" data-a="rf-hall">${icon('gamepad')} Baso Hub</button></div>
+    ${r.n > 1 ? `<div class="rf-res-pl">${r.players.map((q, i) => `<div style="--c:${SEAT_COLORS[i]}"><b>${esc(r.names?.[i] || `G${i + 1}`)}</b><span>${q.kills} Guasti · ${q.hurt} danni · ${esc(WEAPONS[q.weapon].short)} ${q.lv}</span></div>`).join('')}</div>` : ''}
+    ${r.online ? netButtons(r, next) : `<div class="rf-res-btns">${next ? `<button class="btn primary" data-a="rf-next" data-id="${next.id}">${icon('right')} Missione ${next.id}</button>` : ''}<button class="btn ${next ? '' : 'primary'}" data-a="rf-again">${icon('replay')} ${r.won ? 'Rigioca' : 'Riprova'}</button><button class="btn" data-a="rf-back">${icon('left')} Menu Raffica</button><button class="btn ghost" data-a="rf-hall">${icon('gamepad')} Baso Hub</button></div>`}
     <div class="rf-wallet-s">${icon('coin')} ${fmt(p.gettoni)} gettoni: spendili in Officina e Aspetto.</div>
   </div></div>`;
 }
 
+function netButtons(r, next) {
+  if (!V.room?.isHost) return `<div class="rf-res-btns"><span class="muted rf-wait">${V.room ? 'L’host può far ripartire la partita per tutti…' : 'La stanza è chiusa.'}</span><button class="btn" data-a="rf-net-leave">${icon('left')} Esci dalla stanza</button></div>`;
+  return `<div class="rf-res-btns">${next ? `<button class="btn primary" data-a="rf-net-next" data-id="${next.id}">${icon('right')} Missione ${next.id}</button>` : ''}<button class="btn ${next ? '' : 'primary'}" data-a="rf-net-again">${icon('replay')} Rigioca tutti insieme</button><button class="btn ghost" data-a="rf-net-leave">${icon('left')} Chiudi la stanza</button></div>`;
+}
 // store bookkeeping at the end of a run
 function record(r) {
   const p = rfLoad(), x = { unlocks: [], record: false, dailyBonus: 0 };
+  // an online guest: gettoni and totals only (stars, records and the daily stay with each one's own runs)
+  if (r.online && V.run?.net?.role === 'guest') {
+    p.gettoni += r.gettoni || 0; p.games++; p.kills += r.players?.[V.run.net.me]?.kills || 0; p.playT += r.time || 0;
+    rfSave(p); return { p, x };
+  }
   const starsBefore = totalStars(p), wOpen = WEAPON_IDS.filter((id) => weaponOpen(p, id)), gOpen = GADGET_IDS.filter((id) => gadgetOpen(p, id));
   let first = false;
   if (r.mode === 'campagna' && r.mission) {
@@ -217,12 +312,14 @@ registerScreen({
   render(params) {
     if (params?.from) V.from = params.from;
     if (params?.tab) { V.tab = params.tab; delete params.tab; }
+    if (params?.join) { V.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); V.playing = false; V.tab = 'gioca'; V.mode = 'online'; }
     if (params?.mode && !V.playing) { V.tab = 'gioca'; V.mode = params.mode === 'daily' ? 'home' : params.mode; if (params.mode === 'daily' && !V.quickDone) { V.quickDone = true; setTimeout(() => play({ mode: 'giornaliera', daily: dailySpec() })); } delete params.mode; }
     if (params?.quick && !V.playing && !V.quickDone) { V.quickDone = true; const p = rfLoad(); setTimeout(() => play({ mode: 'campagna', mission: nextMission(p).id, seed: 1000 + nextMission(p).id })); }
     if (V.playing) return `<div class="rf-stage dz-root" id="rf-root"><div class="rf-loading"><b>Raffica</b><span>Il robottino si accende…</span></div></div><div class="rf-over" id="rf-over"></div>`;
     return menu(rfLoad());
   },
   async mount() {
+    if (V.join && !V.playing) { const j = V.join; V.join = null; lobby('join', { code: j.code, local: j.local }); return; }
     if (!V.playing) { requestAnimationFrame(() => document.querySelector('.rf-go .btn.primary, .rf-hero .btn.primary')?.focus({ preventScroll: true })); return; }
     const root = document.getElementById('rf-root');
     const run = V.run;
@@ -236,6 +333,7 @@ registerScreen({
       onPause: (on) => {
         const ov = document.getElementById('rf-over'); if (!ov) return;
         const M = run.mission ? MISSIONS.find((m) => m.id === run.mission) : null;
+        if (run.net) { ov.innerHTML = on ? `<div class="rf-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>Online la partita non si ferma: il tuo robot resta fermo finché non riprendi.</p><button class="btn primary" data-a="rf-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="rf-net-leave">${icon('left')} ${run.net.role === 'host' ? 'Chiudi la stanza' : 'Esci dalla stanza'}</button></div>` : ''; if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus()); return; }
         ov.innerHTML = on ? `<div class="rf-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>${M ? `Missione ${M.id} · ${esc(M.name)}` : run.daily ? 'Sfida del giorno' : `Sopravvivenza · ${esc(ARENA_INFO[run.arena]?.name || '')}`}</p>${M ? `<p class="rf-tip">${icon('bulb')} ${esc(M.tip)}</p>` : ''}<button class="btn primary" data-a="rf-resume">${icon('play')} Riprendi</button><button class="btn" data-a="rf-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="rf-quit">${icon('left')} Esci</button></div>` : '';
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
@@ -251,7 +349,7 @@ registerScreen({
     window.__raffica = { game: g, get sim() { return g.sim; }, step: (dt = 1 / 60) => g.step(dt), render: () => g.render(), set hold(v) { g.hold = v; }, get hold() { return g.hold; } };
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="rf-loading"><b>Impossibile avviare la partita</b><span>${esc(e.message || String(e))}</span><button class="btn mt16" data-a="rf-back">Indietro</button></div>`; }
   },
-  unmount() { stopGame(); V.playing = false; V.quickDone = false; },
+  unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; },
   actions: {
     'rf-tab'(el) { V.tab = el.dataset.id; if (V.tab === 'gioca') V.mode = 'home'; App.refresh(); },
     'rf-mode'(el) { V.tab = 'gioca'; V.mode = el.dataset.id; App.refresh(); document.querySelector('.full-screen')?.scrollTo?.(0, 0); },
@@ -289,8 +387,14 @@ registerScreen({
     'rf-again'() { const run = V.run; stopGame(); V.playing = true; V.run = { ...run, seed: run.mode === 'sopravvivenza' ? undefined : run.seed }; App.refresh(); },
     'rf-next'(el) { const id = +el.dataset.id, run = V.run; stopGame(); play({ mode: 'campagna', mission: id, seed: 1000 + id, seats: run.seats.map((s) => s.device) }); },
     'rf-quit'() { stopGame(); V.playing = false; App.refresh(); },
-    'rf-back'() { stopGame(); V.playing = false; App.refresh(); },
-    'rf-hall'() { stopGame(); V.playing = false; App.go('launcher'); },
+    'rf-net-mode'(el) { const p = rfLoad(); p.online.mode = el.dataset.id; rfSave(p); App.refresh(); },
+    'rf-net-host'() { lobby('host'); },
+    'rf-net-join'() { lobby('choose', { canHost: false }); },
+    'rf-net-again'() { if (V.room?.isHost) V.room.start(onlineCfg(V.room, { mode: V.run?.mode, mission: V.run?.mission })); },
+    'rf-net-next'(el) { if (!V.room?.isHost) return; const id = +el.dataset.id, p = rfLoad(); p.mission = id; rfSave(p); V.room.start(onlineCfg(V.room, { mode: 'campagna', mission: id })); },
+    'rf-net-leave'() { stopGame(); closeRoom(); V.playing = false; V.result = null; V.tab = 'gioca'; V.mode = 'online'; App.refresh(); },
+    'rf-back'() { stopGame(); closeRoom(); V.playing = false; App.refresh(); },
+    'rf-hall'() { stopGame(); closeRoom(); V.playing = false; App.go('launcher'); },
   },
 });
 // tests and tools can start any configuration directly

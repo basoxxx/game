@@ -8,6 +8,7 @@ const DEF = () => ({
   shell: 'arancio', trail: 'scintille', shot: 'auto',
   owned: { shell: ['arancio', 'menta'], trail: ['nessuna', 'scintille'], shot: ['auto'] },
   coop: { n: 2, seats: null, mode: 'sopravvivenza', shells: ['arancio', 'menta', 'cobalto', 'fragola'] },
+  online: { mode: 'sopravvivenza' },
   opt: { autoAim: null, shake: true },
   seen: { intro: false },
 });
@@ -22,7 +23,7 @@ export function rfLoad() {
         stars: { ...(s.stars || {}) }, mbest: { ...(s.mbest || {}) }, best: { ...(s.best || {}) }, daily: { ...(s.daily || {}) },
         perks: Array.isArray(s.perks) ? s.perks.slice() : [],
         owned: { shell: [...new Set([...d.owned.shell, ...(o.shell || [])])], trail: [...new Set([...d.owned.trail, ...(o.trail || [])])], shot: [...new Set([...d.owned.shot, ...(o.shot || [])])] },
-        coop: { ...d.coop, ...(s.coop || {}) }, opt: { ...d.opt, ...(s.opt || {}) }, seen: { ...d.seen, ...(s.seen || {}) },
+        coop: { ...d.coop, ...(s.coop || {}) }, online: { ...d.online, ...(s.online || {}) }, opt: { ...d.opt, ...(s.opt || {}) }, seen: { ...d.seen, ...(s.seen || {}) },
       };
     }
   } catch {}
