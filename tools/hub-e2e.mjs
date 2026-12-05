@@ -100,7 +100,7 @@ const sectionIds = (p, label) => p.$$eval(`section[aria-label="${label}"] .hb-ca
   await p.selectOption('#hb-jg', 'tavolo');
   await p.click('[data-a="hb-join"]');
   await p.waitForFunction(() => window.__apex.App.cur === 'tavolo', null, { timeout: 20000 });
-  ok(await p.evaluate(() => window.__apex.App.params.join) === 'ABC12', 'join code routed to the game screen params');
+  ok(await p.waitForSelector('#nl-name', { timeout: 15000 }).then(() => true, () => false), 'join code opens the online lobby (consumed by the game screen)');
   ok(await p.evaluate(() => window.__wakeWanted) === true, 'wake lock requested inside a game');
   const st = (await prof(p)).stats.tavolo;
   ok(st?.plays >= 1 && (await prof(p)).recent[0] === 'tavolo', 'entering a game reports a play (recent + stats)');
@@ -109,6 +109,13 @@ const sectionIds = (p, label) => p.$$eval(`section[aria-label="${label}"] .hb-ca
   ok(await p.evaluate(() => window.__wakeWanted) === false, 'wake lock released on the launcher');
   ok(await sectionIds(p, 'Continua').then((x) => x[0] === 'tavolo'), 'Continua lists the last game');
 
+  await p.evaluate(() => window.__apex.App.go('launcher')); await home(p);
+  const opts = await p.$$eval('#hb-jg option', (o) => o.map((x) => x.value));
+  ok(['apex', 'tavolo', 'carte', 'raffica'].every((g) => opts.includes(g)), `online games in the code box (${opts})`);
+  await p.fill('#hb-code', 'ABC123'); await p.selectOption('#hb-jg', 'apex'); await p.click('[data-a="hb-join"]');
+  await p.waitForFunction(() => window.__apex.App.cur === 'coop', null, { timeout: 15000 });
+  ok(await p.inputValue('#coop-code') === 'ABC123', 'Apex code routed to the co-op join screen');
+  await p.evaluate(() => window.__apex.App.go('launcher')); await home(p);
   // profile editor
   await p.click('.pf-chip');
   await p.waitForSelector('#pf-name');
@@ -128,7 +135,7 @@ const sectionIds = (p, label) => p.$$eval(`section[aria-label="${label}"] .hb-ca
   // ?join=CODE&g=game at boot
   const p2 = await open(1280, 800, { url: '?join=KLM789&g=tavolo' });
   await p2.waitForFunction(() => window.__apex?.App?.cur === 'tavolo', null, { timeout: 30000 });
-  ok(await p2.evaluate(() => window.__apex.App.params.join) === 'KLM789', '?join=CODE&g=tavolo opens the game with the code');
+  ok(await p2.waitForSelector('#nl-name', { timeout: 15000 }).then(() => true, () => false), '?join=CODE&g=tavolo opens the lobby');
   const p3 = await open(1280, 800, { url: '?game=tavolo' });
   await p3.waitForFunction(() => window.__apex?.App?.cur === 'tavolo', null, { timeout: 30000 });
   ok(true, '?game=tavolo deep link still works');
