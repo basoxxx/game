@@ -1,4 +1,5 @@
 // Challenge scenarios: single events with a goal and medals
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { flagSVG, teamBadge } from '../ui/art.js';

@@ -12,6 +12,7 @@ import { LEVELS, levelById, bonusLevel, MAIN_LEVELS } from '../orda/levels.js';
 import { UPGRADES, upCost, upEffects, CHAMPIONS, CHAMP_MAX, champCost, champById, SKINS, CANNONS, WORLDS, WORLD_STARS, CHEST_EVERY, LOGIN_REWARDS, rollChest, openChest, catchUp } from '../orda/meta.js';
 import '../orda/orda.css';
 import '../orda/hooks.css';
+import '../orda/modes.css'; // (used by the compact Missioni panel; no longer pulled in by modes-entries.js)
 import { registerOrdaModes } from '../orda/modes-entries.js';
 import { baseDesc, baseSummary } from '../orda/base/badge.js';
 

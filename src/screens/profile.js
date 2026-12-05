@@ -1,4 +1,5 @@
 // Baso Hub profile: name + procedural avatar editor, level/XP, stats and achievements (src/platform).
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc } from '../ui/dom.js';

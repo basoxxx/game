@@ -1,4 +1,5 @@
 // Circuit race weekend: Practice (setup) → Qualifying → Race → Results
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen, coach } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { helmetSVG, flagSVG, teamBadge, carSVG, trackSVG } from '../ui/art.js';

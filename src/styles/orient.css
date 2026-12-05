@@ -85,23 +85,9 @@
   .page-head h1 { font-size: 30px; }
   .page-head .ph-sub { font-size: 13px; margin-top: 4px; }
   .cat-card { min-height: 0; }
-  .cat-card .art, .cat-card .art.art3d { min-height: 0; max-height: 120px; }
-  .qr-list { max-height: calc(100dvh - 120px); }
+  .cat-card .art { min-height: 0; max-height: 120px; }
 
   /* -- Apex main menu: the left column scrolls, the car and the ticker step back -- */
-  .menu-screen .menu-left { width: min(470px, 58vw); padding: 14px 0 66px 28px; gap: 12px; justify-content: flex-start; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
-  .menu-screen .menu-logo .mark { width: 36px; height: 36px; }
-  .menu-screen .menu-logo .logo-big { font-size: 40px; }
-  .menu-screen .menu-logo .logo-sub { font-size: 10.5px; margin-top: 4px; }
-  .menu-screen .menu-list { width: 100%; }
-  .menu-screen .menu-item { height: 38px; font-size: 22px; padding: 0 16px; }
-  .menu-screen .menu-item.sm { height: 32px; font-size: 17px; }
-  .menu-screen .menu-sep { margin: 4px 0 4px 16px; }
-  .menu-screen .menu-desc { display: none; }
-  .menu-screen .menu-ticker, .menu-screen .menu-feature { display: none; }
-  .menu-screen .menu-foot { height: 48px; padding: 0 16px 0 28px; }
-  .menu-screen .menu-foot .menu-hint > span { display: none; }
-  .menu-screen .menu-continue { top: 12px; right: 14px; width: min(300px, 38vw); padding: 8px 12px 10px; }
 
   /* -- Baso Hub: cover beside the text instead of above it -- */
   html body .lg-screen { padding: 14px 20px; gap: 12px; }
@@ -123,14 +109,12 @@
   html body .bh-mode { padding: 10px 12px; min-height: 48px; }
 
   /* -- race weekend pre-session pages -- */
-  .wk-body .grid2:not(.keep) { gap: 12px; }
 }
 
 /* very short and narrow (small Android landscape, 360px tall): squeeze the last bits */
 @media (orientation: landscape) and (max-height: 380px) {
   .shell .tb-stat:nth-child(n+3) { display: none; }
   .shell .tb-team b { max-width: 110px; }
-  .menu-screen .menu-continue { display: none; }
 }
 
 /* ---------- tablets in portrait (iPad 768–1024 wide, tall): keep the two-column dashboards
@@ -156,7 +140,7 @@
 
 /* ---------- live race / stage end card on phones: above the side column, scrolls when taller than the screen ---------- */
 @media (max-width: 760px), (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
-  .race-screen > .race-view, .rally-screen > .race-view { z-index: 20; }
+  .race-screen > .race-view { z-index: 20; }
   html .race-view .ss-end { overflow-y: auto; overscroll-behavior: contain; align-items: flex-start; padding: 8px; }
   html .race-view .ss-end > * { margin: auto; max-width: 100%; }
   html .race-view .ss-end .finish-card { overflow: visible; }

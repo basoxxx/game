@@ -1,3 +1,4 @@
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { helmet3D } from '../ui/stage3d.js';
 // Drivers, Market, Staff & Facilities, Finance & Sponsors
 import { App, registerScreen } from '../app.js';

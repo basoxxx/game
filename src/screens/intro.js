@@ -1,6 +1,7 @@
 // Title / attract screen: logo reveal over a circuit being traced, "press any key".
 // It also provides the user gesture browsers require before audio can start.
 // First-time players then get a short welcome with the recommended path.
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { logoMark, trackSVG } from '../ui/art.js';

@@ -1,3 +1,4 @@
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { carImg } from '../ui/stage3d.js';
 import { App, registerScreen, coach } from '../app.js';
 import { icon } from '../ui/icons.js';

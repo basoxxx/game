@@ -1,0 +1,22 @@
+/* Apex-only rules split out of ../orient.css (every selector has a class only Apex screens use; order preserved) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .cat-card .art.art3d { min-height: 0; max-height: 120px; }
+  .qr-list { max-height: calc(100dvh - 120px); }
+  .menu-screen .menu-left { width: min(470px, 58vw); padding: 14px 0 66px 28px; gap: 12px; justify-content: flex-start; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+  .menu-screen .menu-logo .mark { width: 36px; height: 36px; }
+  .menu-screen .menu-logo .logo-big { font-size: 40px; }
+  .menu-screen .menu-logo .logo-sub { font-size: 10.5px; margin-top: 4px; }
+  .menu-screen .menu-list { width: 100%; }
+  .menu-screen .menu-item { height: 38px; font-size: 22px; padding: 0 16px; }
+  .menu-screen .menu-item.sm { height: 32px; font-size: 17px; }
+  .menu-screen .menu-sep { margin: 4px 0 4px 16px; }
+  .menu-screen .menu-desc { display: none; }
+  .menu-screen .menu-ticker, .menu-screen .menu-feature { display: none; }
+  .menu-screen .menu-foot { height: 48px; padding: 0 16px 0 28px; }
+  .menu-screen .menu-foot .menu-hint > span { display: none; }
+  .menu-screen .menu-continue { top: 12px; right: 14px; width: min(300px, 38vw); padding: 8px 12px 10px; }
+  .wk-body .grid2:not(.keep) { gap: 12px; } }
+@media (orientation: landscape) and (max-height: 380px) {
+  .menu-screen .menu-continue { display: none; } }
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .rally-screen > .race-view { z-index: 20; } }

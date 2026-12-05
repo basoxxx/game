@@ -1,5 +1,6 @@
 // Apex co-op · the guest's screen: join a friend's game (code, link or "Stesso computer"), then the waiting
 // room while the host is somewhere the guest cannot follow (menus, weekend set-up, season end).
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen, trackName } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc } from '../ui/dom.js';

@@ -1,4 +1,5 @@
 // Inbox, Standings, Calendar, Career, Settings
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen, trackName } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { flagSVG, teamBadge, carSVG, helmetSVG, trackSVG, weatherIcon } from '../ui/art.js';

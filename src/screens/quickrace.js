@@ -1,5 +1,6 @@
 // Quick race ("Weekend singolo"): jump straight into a single event with any team and track.
 // Presets, last-used settings (own localStorage key) and a one-click rematch.
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { flagSVG, teamBadge, trackSVG, carSVG } from '../ui/art.js';
