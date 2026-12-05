@@ -9,6 +9,7 @@
 //     startCfg: (room) => cfg,    host: the cfg passed to room.start
 //     onStart(room, cfg),         both sides, when the host starts: the lobby closes and hands the room over
 //     fast: false,                rooms with the unreliable side channel (real-time games)
+//     canHost: false              'choose' shows only "Entra con un codice"
 //   }) -> { close() }
 import { App } from '../app.js';
 import { icon } from '../ui/icons.js';
@@ -45,8 +46,8 @@ export function openLobby(o) {
   // ── choose
   function choose() {
     teardown(); L.room?.close(); L.room = null;
-    App.modal(wrap(`<div class="nl-grid">
-      <section class="nl-card"><h3>${icon('plus')} Crea una stanza</h3><p class="small muted">Ricevi un codice da dare all’altro giocatore (anche con QR o link).</p><button class="btn primary" data-a="nl-host">${icon('globe')} Crea stanza</button></section>
+    App.modal(wrap(`<div class="nl-grid ${o.canHost === false ? 'one' : ''}">
+      ${o.canHost === false ? '' : `<section class="nl-card"><h3>${icon('plus')} Crea una stanza</h3><p class="small muted">Ricevi un codice da dare all’altro giocatore (anche con QR o link).</p><button class="btn primary" data-a="nl-host">${icon('globe')} Crea stanza</button></section>`}
       <section class="nl-card"><h3>${icon('right')} Entra con un codice</h3>
         <input id="nl-code" class="nl-codein" maxlength="8" placeholder="ABC 123" autocomplete="off" autocapitalize="characters" value="${esc(o.code || '')}" aria-label="Codice della stanza">
         <label class="nl-chk"><input type="checkbox" id="nl-local" ${o.local ? 'checked' : ''}> Stesso computer (stanza aperta in un’altra finestra di questo browser)</label>

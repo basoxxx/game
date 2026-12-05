@@ -200,10 +200,16 @@ registerScreen({
 // Deep links: ?game=apex|derby|voragine|orda skips the hub (handy for shortcuts and tests)
 export function launchTarget() {
   if (new URLSearchParams(location.search).has('pitwall')) return 'pitwall'; // ?pitwall=CODE|local: the pit wall second screen
-  const g = new URLSearchParams(location.search).get('game');
+  const q = new URLSearchParams(location.search);
+  const g = q.has('join') ? q.get('g') : q.get('game'); // ?join=CODE&g=<game>: an online room link (src/net/lobby.js)
   if (g === 'apex') return 'menu';
   if (g === 'derby' || g === 'voragine' || g === 'orda') return g;
   const h = g && HUB_GAMES.find((x) => x.id === g);
   if (h) return h.deepLink || Object.keys(h.screens || {})[0] || null;
   return null;
+}
+// params for the launch screen: { join: CODE, local } for ?join=CODE&g=<game>[&local=1]
+export function launchParams() {
+  const q = new URLSearchParams(location.search);
+  return q.has('join') && launchTarget() ? { join: q.get('join'), local: q.get('local') === '1' } : {};
 }

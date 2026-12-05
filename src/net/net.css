@@ -6,6 +6,7 @@
 .nl-ic { width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--team, #3d7fd9) 22%, var(--s2)); color: #fff; }
 .nl-ic .ico, .nl-ic svg { width: 28px; height: 28px; }
 .nl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+.nl-grid.one { grid-template-columns: 1fr; }
 .nl-card { background: var(--s2); border: 1px solid var(--line2); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .nl-card h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .nl-card h3 .ico, .nl-card h3 svg { width: 18px; height: 18px; }
