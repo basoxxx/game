@@ -341,9 +341,9 @@ export function offlineEarnings(s, now = Date.now()) {
   const secs = Math.min(away, D.offCap);
   return { away, secs, capped: away > D.offCap, coins: Math.floor(baseIncome(s, D) * secs * D.offEff), rp: Math.floor(rpRate(s, D) * secs * D.offEff), eff: D.offEff, cap: D.offCap };
 }
-export function applyOffline(s, now = Date.now()) {
+export function applyOffline(s, now = Date.now(), minAway = 60) {
   const o = offlineEarnings(s, now);
-  if (o.away < 60) { s.lastSeen = now; return null; }
+  if (o.away < minAway) { s.lastSeen = now; return null; }
   s.coins += o.coins; s.rp += o.rp; s.seasonEarned += o.coins; s.stats.earned += o.coins;
   s.deliverT = Math.min(s.deliverT, 1);
   s.lastSeen = now;

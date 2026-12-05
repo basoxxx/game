@@ -70,6 +70,8 @@ export const CLASSES = [
   { id: 'facile', name: 'Facile', cc: '50 cc', mult: 0.88, ai: 0.35, rubber: 0.08, pace: 0.86, catchup: 1 },
   { id: 'normale', name: 'Normale', cc: '100 cc', mult: 1, ai: 0.62, rubber: 0.05, pace: 0.92, catchup: 1 },
   { id: 'esperto', name: 'Esperto', cc: '150 cc', mult: 1.1, ai: 0.9, rubber: 0.03, pace: 0.96, catchup: 1 },
+  // unlocked by winning every cup in the top class: same speed as 150 cc but every track is mirrored
+  { id: 'specchio', name: 'Specchio', cc: '150 cc', mult: 1.1, ai: 0.9, rubber: 0.03, pace: 0.96, catchup: 1, mirror: true },
 ];
 
 // Items. `w` = roulette weights by race standing: [front, middle, back]; `bw` = battle weight
@@ -194,19 +196,31 @@ export const CUPS = [
   { id: 'cometa', name: 'Coppa Cometa', color: '#b28bff', races: ['vulcano', 'cometa', 'vulcano:r', 'cometa:r'] },
 ];
 
-// "prato:r" → the track definition run backwards
+// "prato:r" → the track definition run backwards; "prato:m" → mirrored left/right (class Specchio);
+// "prato:rm" → both
+export function mirrorKey(key) { const [id, f = ''] = String(key).split(':'); return f.includes('m') ? String(key) : `${id}:${f}m`; }
 export function trackDef(key) {
-  const [id, r] = String(key).split(':');
+  const [id, f = ''] = String(key).split(':');
   const t = TRACKS.find((x) => x.id === id) || TRACKS[0];
-  if (r !== 'r') return { ...t, key: t.id };
+  const rv = f.includes('r'), mr = f.includes('m');
+  if (!rv && !mr) return { ...t, key: t.id };
   const n = t.pts.length, U = (u) => (n - u + n) % n;
-  return {
-    ...t, key: t.id + ':r', rev: true, name: t.name + ' (rovescio)',
+  let d = { ...t, key: t.id + ':' + (rv ? 'r' : '') + (mr ? 'm' : '') };
+  if (rv) d = {
+    ...d, rev: true, name: t.name + ' (rovescio)',
     pts: [t.pts[0], ...t.pts.slice(1).reverse()],
     feats: t.feats.map((f) => ({ ...f, u: U(f.u), lat: f.lat != null ? -f.lat : f.lat })),
     cuts: (t.cuts || []).map((c) => ({ ...c, from: U(c.to), to: U(c.from), via: [...c.via].reverse() })),
     rails: t.rails?.map(([a, b]) => { const x = U(b), y = a === 0 ? n : U(a); return [x, y]; }),
   };
+  if (mr) d = {
+    ...d, mirror: true, name: d.name + ' (specchio)',
+    pts: d.pts.map((p) => [-p[0], ...p.slice(1)]),
+    feats: d.feats.map((f) => ({ ...f, lat: f.lat != null ? -f.lat : f.lat })),
+    cuts: (d.cuts || []).map((c) => ({ ...c, via: c.via.map(([x, z]) => [-x, z]) })),
+    sea: d.sea && (d.sea.side === 'east' ? { side: 'west', x: -d.sea.x } : d.sea),
+  };
+  return d;
 }
 export const trackName = (key) => trackDef(key).name;
 

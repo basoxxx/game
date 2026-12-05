@@ -168,5 +168,12 @@ t('number formatting', () => {
   eq(C.fmtN(950), '950'); eq(C.fmtN(12345), '12,3 K'); eq(C.fmtN(2.5e9), '2,50 Mld'); eq(C.fmtTime(3725), '1h 02m');
 });
 
+t('applyOffline pays gaps over the minimum at offline efficiency (no boosts), shorter gaps are ignored', () => {
+  const s = fresh(); s.boostUntil = T0 + 1e9; s.lastSeen = T0;
+  eq(C.applyOffline(s, T0 + 30e3, 60), null);
+  s.lastSeen = T0; const c0 = s.coins, o = C.applyOffline(s, T0 + 30e3, 5);
+  yes(o && o.away === 30 && Math.abs(s.coins - c0 - o.coins) < 1e-9, 'paid');
+  yes(o.coins <= Math.floor(C.baseIncome(s, C.derived(s)) * 30), 'no more than online base rate');
+});
 console.log(`\n${n - fails}/${n} ok`);
 process.exit(fails ? 1 : 0);

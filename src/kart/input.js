@@ -31,7 +31,16 @@ export class Inputs {
     this.touch = null;
   }
   any(list) { for (const c of list) if (this.keys.has(c)) return true; return false; }
-  pads() { try { return [...(navigator.getGamepads?.() || [])].filter(Boolean); } catch { return []; } }
+  // connected pads, polled once per rendered frame (beginFrame) instead of once per player per fixed step
+  beginFrame() { this._padsOk = false; }
+  pads() {
+    if (this._padsOk) return this._pl;
+    const L = this._pl || (this._pl = []); L.length = 0;
+    try { const g = navigator.getGamepads?.(); if (g) for (let i = 0; i < g.length; i++) if (g[i]) L.push(g[i]); } catch {}
+    this._padsOk = true;
+    return L;
+  }
+  padFor(idx) { const L = this.pads(); for (let i = 0; i < L.length; i++) if (L[i].index === idx) return L[i]; return idx === 0 ? L[0] : undefined; }
   read(i, out) {
     const P = this.players[i], v = this.virt[i];
     let steer = 0, thr = 0, brk = 0, drift = 0, item = 0, back = 0, fwdAim = 0;
@@ -42,7 +51,7 @@ export class Inputs {
       back = brk;
     }
     if (P.pad != null) {
-      const gp = this.pads().find((p) => p.index === P.pad) || (P.pad === 0 && this.pads()[0]);
+      const gp = this.padFor(P.pad);
       if (gp) {
         const b = (n) => !!gp.buttons[n]?.pressed, val = (n) => gp.buttons[n]?.value || 0;
         let ax = gp.axes[0] || 0; if (Math.abs(ax) < 0.15) ax = 0;

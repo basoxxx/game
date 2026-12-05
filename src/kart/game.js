@@ -110,7 +110,7 @@ export class KartGame {
   // one rendered frame: fixed steps, then view / HUD / sound
   frame(dt) {
     if (this.paused) { this.render(0); return; }
-    this.acc += dt;
+    this.acc += dt; this.inputs.beginFrame();
     let n = 0;
     while (this.acc >= STEP && n < 6) { this.tick(); this.acc -= STEP; n++; }
     if (n === 6) this.acc = 0;
@@ -144,6 +144,7 @@ export class KartGame {
     switch (e.t) {
       case 'go': break;
       case 'boost': if (e.start) H.msg(pi, 'Partenza a razzo!', 'good', 1.2); else if (e.tier) H.msg(pi, ['', 'Mini-turbo!', 'Super turbo!', 'Ultra turbo!'][e.tier], 't' + e.tier, 0.8); else if (e.trick) H.msg(pi, 'Acrobazia!', 'good', 0.8); this.view.kick(pi, 0.15); break;
+      case 'slip': H.msg(pi, 'Scia!', 'good', 0.8); break;
       case 'stall': H.msg(pi, 'Motore ingolfato!', 'bad', 1.2); break;
       case 'hit': H.flash(pi, 'rgba(255,60,60,.45)'); this.view.kick(pi, e.kind === 'blast' ? 0.9 : 0.5); if (e.kind !== 'bump') H.msg(pi, e.kind === 'blast' ? 'Kaboom!' : 'Che botta!', 'bad', 0.9); try { navigator.vibrate?.(60); } catch {} break;
       case 'shield': H.msg(pi, 'Scudo!', 'good', 0.8); H.flash(pi, 'rgba(74,214,255,.4)'); break;
@@ -191,7 +192,7 @@ export class KartGame {
     this.last = performance.now();
   }
   // test hook: n fixed steps without rendering
-  step(n = 1) { for (let i = 0; i < n && !this.over; i++) { this.tick(); if (this.sim.state === 'done') { this.end(); break; } } return this.sim.summary(); }
+  step(n = 1) { this.inputs.beginFrame(); for (let i = 0; i < n && !this.over; i++) { this.tick(); if (this.sim.state === 'done') { this.end(); break; } } return this.sim.summary(); }
   end() {
     if (this.over) return;
     this.over = true;
