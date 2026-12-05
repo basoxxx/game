@@ -189,7 +189,7 @@ async function startMatch() {
     level, mode: P.kind === 'daily' ? 'daily' : 'endless', label: P.kind === 'daily' ? `Sfida #${dailyStatus().info.num}` : 'Infinita', // the level is already named «Ondata n»
     seed: (level.gen?.seed ?? 1) + (P.kind === 'endless' ? P.run.wave : 0), players: 1,
     upgrades: lo.up, upBonus: lo.upBonus, champion: lo.champ, champLvl: lo.champLvl,
-    skin: prof.skin, cannon: prof.cannon, tier: gfxTier(), volume: getSettings().sound === false ? 0 : 0.6 * (getSettings().volume ?? 0.5) / 0.5, autofire: prof.autofire, shake: prof.shake, numbers: prof.numbers,
+    skin: prof.skin, cannon: prof.cannon, tier: gfxTier(), volume: getSettings().sound === false ? 0 : 0.6 * (getSettings().volume ?? 0.5) / 0.5, autofire: prof.autofire, touchSens: prof.touchSens, shake: prof.shake, numbers: prof.numbers,
     onPause: (on) => setOver(on ? pauseHtml() : ''),
     onEnd: (r) => { if (V.game === g) onEnd(r, level); },
     // biggest crowd on the field (missions "Moltiplica la tua orda…")
