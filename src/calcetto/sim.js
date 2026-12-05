@@ -25,6 +25,7 @@ const hyp = Math.hypot;
 function rnd(s) { s.v = (s.v + 0x6D2B79F5) | 0; let t = Math.imul(s.v ^ (s.v >>> 15), 1 | s.v); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 const q2 = (v) => Math.round(v * 100) / 100;
 
+const IDLE_T = 1.5; // seconds without any input before the AI plays for a controlled player (ball carrier at once, otherwise twice as long)
 export class Sim {
   constructor(o = {}) {
     this.o = { variant: 'calcio', seed: 1, seats: [], skill: [0.7, 0.7], per: 1, duration: null, golden: true, ...o };
@@ -36,7 +37,7 @@ export class Sim {
     this.score = [0, 0]; this.kickTeam = 0; this.result = null; this.overT = 0; this.goalInfo = null; this.pendingEnd = 0; this.lastCount = -1;
     this.events = []; this.log = []; this.stats = [{ shots: 0, passes: 0, tackles: 0, poss: 0 }, { shots: 0, passes: 0, tackles: 0, poss: 0 }];
     this.players = []; this.ball = { x: 0, y: 0, vx: 0, vy: 0, r: this.cfg.ballR, owner: -1, last: -1, lastTeam: -1 };
-    this.seats = this.o.seats.map((s) => ({ team: s.team, ctrl: -1, lock: 0 }));
+    this.seats = this.o.seats.map((s) => ({ team: s.team, ctrl: -1, lock: 0, idle: 0, pb: false }));
     this.seatIn = this.seats.map(() => ({ x: 0, y: 0, a: false, b: false }));
     this.build();
     this.reset(0, true);
@@ -179,14 +180,28 @@ export class Sim {
         const d = dist(p);
         if (!cur || (d < bd - 1.6 && s.lock <= 0)) { best = p; bd = d; }
       }
-      if (best && best !== cur) { if (cur) cur.ctrl = -1; best.ctrl = i; s.ctrl = best.id; s.lock = 0.3; this.emit({ k: 'switch', seat: i, p: best.id }); }
+      // manual switch (gk variants): a tap on B while the controlled player is not on the ball hands control to the
+      // teammate closest to it, but only when that teammate is clearly better placed (so sprinting after the ball never swaps)
+      const si = this.seatIn[i], tap = !!si.b && !s.pb; s.pb = !!si.b;
+      if (tap && cur && this.cfg.gk && best === cur && b.owner !== cur.id) {
+        let alt = null, ad = hyp(cur.x - b.x, cur.y - b.y) - 2.5;
+        for (const p of this.fieldOf[s.team]) { if (p === cur || (p.ctrl >= 0 && p.ctrl !== i)) continue; const d = hyp(p.x - b.x, p.y - b.y); if (d < ad) { ad = d; alt = p; } }
+        if (alt) { best = alt; s.lock = 0.9; alt.pb = true; }
+      }
+      if (best && best !== cur) { if (cur) cur.ctrl = -1; best.ctrl = i; s.ctrl = best.id; s.lock = Math.max(s.lock, 0.3); this.emit({ k: 'switch', seat: i, p: best.id }); }
     });
   }
   // ───────── controllers (humans read seatIn, the rest are AI)
   control(dt) {
-    const ctx = this.ctx = this.context();
+    const c = this.cfg, ctx = this.ctx = this.context();
     for (const p of this.players) {
-      if (p.ctrl >= 0) { const s = this.seatIn[p.ctrl]; p.inp.x = s.x; p.inp.y = s.y; p.inp.a = s.a; p.inp.b = s.b; }
+      if (p.ctrl >= 0) {
+        const s = this.seatIn[p.ctrl], seat = this.seats[p.ctrl];
+        seat.idle = (hyp(s.x, s.y) > 0.12 || s.a || s.b) ? 0 : (seat.idle || 0) + dt;
+        // a human who lets go of everything while holding the ball for a moment gets the AI to play it for them
+        if (c.gk && p.role === 'f' && seat.idle > (ctx.owner === p ? IDLE_T : IDLE_T * 2)) this.aiField(p, dt, ctx);
+        else { p.inp.x = s.x; p.inp.y = s.y; p.inp.a = s.a; p.inp.b = s.b; }
+      }
       else if (p.role === 'gk') this.aiKeeper(p, dt, ctx);
       else this.aiField(p, dt, ctx);
     }

@@ -85,7 +85,7 @@ export class CalcettoGame {
   }
   showHint() {
     const el = this.$('cc-hint'); if (!el) return;
-    const rows = this.seatInfo.map((s, i) => { const k = KEYHELP[s.dev] || KEYHELP[(s.dev || '').startsWith('pad') ? 'pad' : 'touch'] || ['', '', '']; return s.dev === 'touch' && this.seatInfo.length === 1 ? '' : `<span style="--c:${s.color}"><i></i>${this.seatInfo.length > 1 ? `G${i + 1} ` : ''}<b>${k[0]}</b> muovi · <b>${k[1]}</b> ${this.o.variant === 'rigori' ? 'tira' : 'passa / tira'} · <b>${k[2]}</b> ${this.o.variant === 'rigori' ? 'tuffo' : this.o.variant === 'dischetto' ? 'scatto' : 'scatto / contrasto'}</span>`; }).filter(Boolean);
+    const rows = this.seatInfo.map((s, i) => { const k = KEYHELP[s.dev] || KEYHELP[(s.dev || '').startsWith('pad') ? 'pad' : 'touch'] || ['', '', '']; return s.dev === 'touch' && this.seatInfo.length === 1 ? '' : `<span style="--c:${s.color}"><i></i>${this.seatInfo.length > 1 ? `G${i + 1} ` : ''}<b>${k[0]}</b> muovi · <b>${k[1]}</b> ${this.o.variant === 'rigori' ? 'tira' : 'passa / tira'} · <b>${k[2]}</b> ${this.o.variant === 'rigori' ? 'tuffo' : this.o.variant === 'dischetto' ? 'scatto' : 'scatto · contrasto · cambia'}</span>`; }).filter(Boolean);
     el.innerHTML = rows.join('');
     el.classList.toggle('on', rows.length > 0); this.hintT = 6.5;
   }

@@ -66,7 +66,7 @@ export class CalcettoView {
     this.r = renderer; this.sim = sim; this.cfg = sim.cfg; this.kits = kits; this.tier = opts.tier || 'high';
     this.seatCols = (opts.seats || []).map((s) => s.color); this.seatLabels = (opts.seats || []).map((s) => s.label);
     this.orient = opts.orient || 'land'; this.puck = sim.o.variant === 'dischetto'; this.rigori = sim.o.variant === 'rigori';
-    this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#0b1426'); this.scene.fog = new THREE.Fog('#0b1426', 140, 320);
+    this.scene = new THREE.Scene(); const bgc = this.puck ? '#060a16' : '#0b1426'; this.scene.background = new THREE.Color(bgc); this.scene.fog = new THREE.Fog(bgc, 140, 320);
     this.cam = new THREE.PerspectiveCamera(36, 1, 1, 600);
     this.clock = 0; this.excite = 0; this.shake = 0; this.flash = 0; this.zoomPunch = 0; this.hop = { h: 0, v: 0 }; this.ballQ = new THREE.Quaternion();
     this.kick = []; this.celebrate = -1; this.rigoriFocus = 0; this.lastCtrl = [];
@@ -98,6 +98,7 @@ export class CalcettoView {
     const w = hi ? 2048 : 1024, h = Math.round((w * c.H) / (2 * X0)), sc = w / (2 * X0);
     const tex = canvasTex(w, h, (g) => {
       const X = (x) => (x + X0) * sc, Z = (z) => (z + hy) * sc;
+      if (this.puck) return this.tableTex(g, w, h, X, Z, sc);
       g.fillStyle = '#1b5e2a'; g.fillRect(0, 0, w, h);
       // mown stripes
       const n = this.puck ? 8 : 10, sw = (2 * hx) / n;
@@ -125,8 +126,28 @@ export class CalcettoView {
     tex.anisotropy = this.maxAniso;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * X0, c.H), new THREE.MeshBasicMaterial({ map: tex }));
     m.rotation.x = -Math.PI / 2; this.scene.add(m);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshLambertMaterial({ color: '#16213a' }));
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; this.scene.add(ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshLambertMaterial({ color: this.puck ? '#060c1a' : '#16213a' }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = this.puck ? -2.6 : -0.05; this.scene.add(ground);
+  }
+  // Dischetto: an arcade air-hockey table instead of a grass pitch (dark glossy surface, neon lines)
+  tableTex(g, w, h, X, Z, sc) {
+    const c = this.cfg, hx = c.W / 2, hy = c.H / 2, X0 = hx + c.gd;
+    g.fillStyle = '#071a2e'; g.fillRect(0, 0, w, h);
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.55); gr.addColorStop(0, '#12456b'); gr.addColorStop(0.6, '#0b2c4a'); gr.addColorStop(1, '#061626'); g.fillStyle = gr; g.fillRect(X(-hx), Z(-hy), 2 * hx * sc, 2 * hy * sc);
+    // air-hole dot grid
+    g.fillStyle = 'rgba(150,220,255,.13)';
+    for (let x = -hx + 1.5; x < hx; x += 3) for (let z = -hy + 1.5; z < hy; z += 3) { g.beginPath(); g.arc(X(x), Z(z), 0.16 * sc, 0, 7); g.fill(); }
+    const neon = (col, lw, draw) => { g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineJoin = 'round'; g.shadowColor = col; g.shadowBlur = 0.9 * sc; g.lineWidth = lw * sc; draw(); g.restore(); };
+    neon('#38e1ff', 0.28, () => { g.beginPath(); g.roundRect(X(-hx), Z(-hy), 2 * hx * sc, 2 * hy * sc, c.cr * sc); g.stroke(); g.beginPath(); g.moveTo(X(0), Z(-hy)); g.lineTo(X(0), Z(hy)); g.stroke(); g.beginPath(); g.arc(X(0), Z(0), 5 * sc, 0, 7); g.stroke(); });
+    neon('#ffd23f', 0.3, () => { g.beginPath(); g.arc(X(0), Z(0), 0.7 * sc, 0, 7); g.fill(); });
+    for (const s of [-1, 1]) neon(s < 0 ? '#ff4d8d' : '#46f0ff', 0.3, () => { g.beginPath(); g.arc(X(s * hx), Z(0), (c.gh + 2.2) * sc, s > 0 ? Math.PI / 2 : -Math.PI / 2, s > 0 ? Math.PI * 1.5 : Math.PI / 2, false); g.stroke(); });
+    for (const s of [-1, 1]) { const gg = g.createLinearGradient(X(s * hx), 0, X(s * (hx + c.gd)), 0); gg.addColorStop(0, s < 0 ? 'rgba(255,77,141,.55)' : 'rgba(70,240,255,.55)'); gg.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = gg; g.fillRect(Math.min(X(s * hx), X(s * (hx + c.gd))), Z(-c.gh), c.gd * sc, 2 * c.gh * sc); }
+    void X0;
+  }
+  buildTable() {
+    const c = this.cfg, hx = c.W / 2, hy = c.H / 2;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(2 * (hx + c.gd + 3.5), 2.4, 2 * hy + 7), new THREE.MeshLambertMaterial({ color: '#0d1b33' })); slab.position.y = -1.3; this.scene.add(slab);
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(2 * (hx + c.gd + 3.6), 0.25, 2 * hy + 7.2), new THREE.MeshBasicMaterial({ color: '#2b7bff' })); glow.position.y = -2.2; this.scene.add(glow);
   }
   buildBoards() {
     const c = this.cfg, hx = c.W / 2, hy = c.H / 2, cr = c.cr, H = 1.5, T = 0.9, hi = this.tier !== 'low';
@@ -136,7 +157,7 @@ export class CalcettoView {
       ADS.forEach(([t, fg, bg], i) => { g.fillStyle = bg; g.fillRect(i * seg + 4, 6, seg - 8, h - 12); g.fillStyle = fg; g.font = '900 34px "Barlow Condensed", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, i * seg + seg / 2, h / 2 + 2, seg - 24); });
     }, true);
     adTex.anisotropy = this.maxAniso;
-    const base = new THREE.MeshLambertMaterial({ color: '#1b2a4a' }), rail = new THREE.MeshLambertMaterial({ color: '#f1f5f9' });
+    const base = new THREE.MeshLambertMaterial({ color: this.puck ? '#0c1830' : '#1b2a4a' }), rail = this.puck ? new THREE.MeshBasicMaterial({ color: '#38e1ff' }) : new THREE.MeshLambertMaterial({ color: '#f1f5f9' });
     const wallBox = (len, inner, cx, cz, rotY) => {
       const t = adTex.clone(); t.needsUpdate = true; t.repeat.set(len / 11, 1);
       const ad = new THREE.MeshBasicMaterial({ map: t, color: '#dfe6f5' });
@@ -228,6 +249,7 @@ export class CalcettoView {
     });
     bodies.frustumCulled = heads.frustumCulled = false; g.add(bodies, heads);
     this.updateCrowd(0, true);
+    if (this.puck) { g.visible = false; this.buildTable(); return; }
     // floodlights
     const lampMat = new THREE.MeshBasicMaterial({ color: '#fffbe6' }), pole = new THREE.MeshLambertMaterial({ color: '#2a3550' });
     const halo = canvasTex(128, 128, (gg) => { const gr = gg.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(255,250,225,1)'); gr.addColorStop(0.25, 'rgba(255,240,200,.55)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); gg.fillStyle = gr; gg.fillRect(0, 0, 128, 128); });
@@ -256,7 +278,7 @@ export class CalcettoView {
     this.pl = this.sim.players.map((p, i) => this.makePlayer(p, i));
     this.ringMats = this.seatCols.map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
     this.seatMarks = this.seatCols.map((c, i) => {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.15, 28), this.ringMats[i]); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.renderOrder = 2; ring.visible = false; this.scene.add(ring);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.3, 32), this.ringMats[i]); ring.rotation.x = -Math.PI / 2; { const disc = new THREE.Mesh(new THREE.CircleGeometry(1.6, 24), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide })); ring.add(disc); } ring.position.y = 0.06; ring.renderOrder = 2; ring.visible = false; this.scene.add(ring);
       const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.1, 4), new THREE.MeshBasicMaterial({ color: c })); arrow.rotation.x = Math.PI; arrow.rotation.y = Math.PI / 4; arrow.visible = false; this.scene.add(arrow);
       let tag = null;
       if (this.seatCols.length > 1) {
@@ -295,7 +317,7 @@ export class CalcettoView {
     const c = this.cfg, R = c.ballR;
     if (this.puck) {
       this.ballMesh = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.45, 24), new THREE.MeshLambertMaterial({ color: '#1b1f2a', emissive: '#101524' }));
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.45, 24), new THREE.MeshLambertMaterial({ color: '#f1f6ff', emissive: '#6a7a90' }));
       const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 0.98, 0.1, 6, 24), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); rim.rotation.x = Math.PI / 2;
       this.ballMesh.add(body, rim); this.ballRoll = false;
     } else {
@@ -364,6 +386,7 @@ export class CalcettoView {
     const c = this.cfg;
     const burst = (n, x, z, y, vmin, vmax, col, size, life, sys = this.spark, up = 2) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = vmin + Math.random() * (vmax - vmin); sys.emit(x, y, z, Math.cos(a) * s, up * Math.random() + 1, Math.sin(a) * s, col[0], col[1], col[2], size, life * (0.6 + Math.random() * 0.6)); } };
     switch (e.k) {
+      case 'switch': { const o = this.pl[e.p]; if (o) burst(8, o.g.position.x, o.g.position.z, 0.2, 3, 7, this.seatCols[e.seat] ? hexRGB(this.seatCols[e.seat]) : [1, 1, 1], 0.6, 0.3); this.swPulse = this.swPulse || []; this.swPulse[e.seat] = 0.35; break; }
       case 'kick': {
         const o = this.pl[e.p]; if (o) { o.kick = 0.22; o.kickLeg = Math.random() < 0.5 ? 0 : 1; }
         this.hop.v = Math.min(8, 1.2 + e.s * 0.13) * (e.pass ? 0.45 : 1);
@@ -442,7 +465,7 @@ export class CalcettoView {
       this.arrows[i].visible = false; this.bars[i].visible = false;
       if (!p) return;
       m.ring.position.x = p.x; m.ring.position.z = p.y;
-      const pulse = 1 + Math.sin(this.clock * 6) * 0.06; m.ring.scale.setScalar(pulse * (p.role === 'gk' ? 1.1 : 1));
+      const sw = Math.max(0, this.swPulse?.[i] || 0); if (sw > 0) this.swPulse[i] = sw - 1 / 60; const pulse = 1 + Math.sin(this.clock * 6) * 0.06 + sw * 1.1; m.ring.scale.setScalar(pulse * (p.role === 'gk' ? 1.1 : 1));
       m.arrow.position.set(p.x, 5.4 + Math.sin(this.clock * 6) * 0.25, p.y);
       if (m.tag) m.tag.position.set(p.x, 6.9, p.y);
       if (p.charge > 0.04 && S.phase === 'play') {

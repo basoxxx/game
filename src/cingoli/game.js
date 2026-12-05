@@ -107,9 +107,10 @@ export class CingoliGame {
     const maxC = 90;
     this.crateBody = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: th.crate, flatShading: true }), maxC);
     this.crateBand = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: th.crateBand, flatShading: true }), maxC * 2);
-    for (const mm of [this.crateBody, this.crateBand]) { mm.castShadow = true; mm.receiveShadow = true; mm.frustumCulled = false; scene.add(mm); }
+    this.crateLid = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: th.crateEdge || '#ffd23f', emissive: th.crateEdge || '#ffd23f', emissiveIntensity: 0.35, flatShading: true }), maxC);
+    for (const mm of [this.crateBody, this.crateBand, this.crateLid]) { mm.castShadow = true; mm.receiveShadow = true; mm.frustumCulled = false; scene.add(mm); }
     // shells, rockets, mines
-    this.shellMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 80); this.shellMesh.frustumCulled = false;
+    this.shellMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.075, 0.075, 0.5, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 80); this.shellMesh.frustumCulled = false;
     this.rocketMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 20); this.rocketMesh.frustumCulled = false;
     this.mineBase = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.34, 0.1, 12), lam('#3a3d46'), 24); this.mineLed = new THREE.InstancedMesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 24);
     for (const mm of [this.shellMesh, this.rocketMesh, this.mineBase, this.mineLed]) { mm.frustumCulled = false; scene.add(mm); }
@@ -130,12 +131,14 @@ export class CingoliGame {
     for (const t of sim.tanks) {
       const A = t.arche, color = t.color || '#3d8bff', accent = t.accent || '#1c4fb3';
       const mk = makeTank(A && t.pi < 0 ? A : A === 'D' ? 'D' : null, color, accent, t.elite);
-      const grp = new THREE.Group(); grp.add(mk.g);
+      const grp = new THREE.Group(); grp.add(mk.g); grp.scale.setScalar(1.18);
       mk.g.traverse((c) => { if (c.isMesh) c.castShadow = true; });
-      const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); blob.position.y = 0.02; blob.visible = !this.shadows; scene.add(blob);
+      const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); blob.position.y = 0.02; blob.visible = !this.shadows; blob.scale.setScalar(1.2); scene.add(blob);
+      let ring = null;
+      if (t.pi >= 0) { ring = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.9, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: t.human ? 0.95 : 0.55, depthWrite: false, side: THREE.DoubleSide })); ring.position.y = 0.03; ring.renderOrder = 2; scene.add(ring); }
       const shield = new THREE.Mesh(new THREE.SphereGeometry(0.66, 14, 10), new THREE.MeshBasicMaterial({ color: '#7de8ff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); shield.position.y = 0.3; shield.visible = false; grp.add(shield);
       scene.add(grp);
-      this.tv.set(t.id, { t, g: grp, body: mk.g, tur: mk.tur, mats: mk.mats, blob, shield, recoil: 0, flash: 0, dead: false, deadT: 0, lastX: t.x, lastY: t.y, trail: 0, laser: false, popped: null, speed: 0 });
+      this.tv.set(t.id, { t, g: grp, body: mk.g, tur: mk.tur, mats: mk.mats, blob, ring, shield, recoil: 0, flash: 0, dead: false, deadT: 0, lastX: t.x, lastY: t.y, trail: 0, laser: false, popped: null, speed: 0 });
     }
     // camera
     this.cam = new THREE.PerspectiveCamera(34, 1, 1, 200);
@@ -156,21 +159,26 @@ export class CingoliGame {
     this.fitCamera();
   }
   fitCamera() {
-    const el = (this.rot ? 66 : 58) * Math.PI / 180, cam = this.cam, c = this.center;
-    // space for the HUD: top bar and bottom bar in pixels
-    const top = (this.Hpx < 520 ? 34 : 52) + 4, bot = this.seatBarH();
+    const el = (this.rot ? 78 : 58) * Math.PI / 180, cam = this.cam, c = this.center;
+    // space for the HUD in pixels: the measured top bar (portrait wraps it to two rows) and the bottom bar
+    const hud = this.root.querySelector('.cg-hud'), topEl = hud?.querySelector('.cg-top');
+    const top = Math.max(this.Hpx < 520 ? 34 : 52, topEl ? topEl.offsetHeight : 0) + 4, bot = this.seatBarH();
+    hud?.style.setProperty('--cg-top', `${top}px`);
     const cp = [[0, 0], [W, 0], [0, H], [W, H]], hs = [0, 0.8];
+    const shift = -(top - bot) / this.Hpx; // NDC shift that re-centres the board between the two bars (view offset below)
+    cam.clearViewOffset();
     let lo = 8, hi = 120;
     const place = (d) => { cam.position.set(c.x + this.sy[0] * d * Math.cos(el), d * Math.sin(el), c.z + this.sy[1] * d * Math.cos(el)); cam.up.set(0, 1, 0); cam.lookAt(c); cam.updateMatrixWorld(); };
     const v = new THREE.Vector3();
     const fits = (d) => {
       place(d); let mnx = 9, mxx = -9, mny = 9, mxy = -9;
       for (const [x, z] of cp) for (const y of hs) { v.set(x, y, z).project(cam); mnx = Math.min(mnx, v.x); mxx = Math.max(mxx, v.x); mny = Math.min(mny, v.y); mxy = Math.max(mxy, v.y); }
-      const px = (n) => n; void px;
-      return mnx > -0.97 && mxx < 0.97 && mxy < 1 - (top / this.Hpx) * 2 && mny > -1 + (bot / this.Hpx) * 2;
+      return mnx > -0.97 && mxx < 0.97 && mxy + shift < 1 - (top / this.Hpx) * 2 && mny + shift > -1 + (bot / this.Hpx) * 2;
     };
     for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
     this.camD = hi; this.camEl = el; place(hi);
+    const dy = (top - bot) / 2; // board moves down by dy px
+    cam.setViewOffset(this.Wpx, this.Hpx, 0, -dy, this.Wpx, this.Hpx);
     this.base = cam.position.clone();
   }
   seatBarH() { const n = this.humans?.length || 1; return this.battle ? (this.Hpx < 520 ? 34 : 46) : this.o.touchUI ? 8 : (this.Hpx < 520 ? 30 : 42) + (n > 1 ? 0 : 0); }
@@ -235,7 +243,7 @@ export class CingoliGame {
           const dx = Math.cos(e.a), dz = Math.sin(e.a);
           for (let k = 0; k < Math.ceil(6 * fx); k++) { const s = 4 + Math.random() * 7, sp = (Math.random() - 0.5) * 0.9; this.sparks.emit(e.x, 0.5, e.y, Math.cos(e.a + sp) * s, Math.random() * 1.5, Math.sin(e.a + sp) * s, 1, 0.78, 0.3, 0.22, 0.18); }
           for (let k = 0; k < Math.ceil(3 * fx); k++) this.smoke.emit(e.x + dx * 0.1, 0.5, e.y + dz * 0.1, dx * 1.6 + (Math.random() - 0.5), 0.4, dz * 1.6 + (Math.random() - 0.5), 0.9, 0.9, 0.88, 0.2, 0.6, 0.5);
-          this.sparks.emit(e.x, 0.5, e.y, 0, 0, 0, 1, 0.9, 0.5, e.rocket ? 0.9 : 0.6, 0.07);
+          this.sparks.emit(e.x, 0.5, e.y, 0, 0, 0, 1, 0.95, 0.6, e.rocket ? 1.5 : 1.15, 0.1); this.sparks.emit(e.x + dx * 0.25, 0.5, e.y + dz * 0.25, dx * 2, 0, dz * 2, 1, 0.8, 0.3, 0.8, 0.09); this.rings.add(e.x, e.y, 0.55, '#ffe9a0', 0.14, 0.5);
           this.S('shot', this.pan(e.x), e.rocket); if (v && v.t.pi >= 0) this.shake = Math.max(this.shake, 0.05 * sh);
           break;
         }
@@ -323,13 +331,14 @@ export class CingoliGame {
     } else {
       mid.innerHTML = `<div class="cg-foes"><b>${alive}</b><span>/ ${total} nemici</span></div>`;
     }
+    const topEl = this.root.querySelector('.cg-top'); if (topEl && this.topH !== topEl.offsetHeight) { this.topH = topEl.offsetHeight; this.fitCamera(); }
     const tEl = this.$('cg-time');
     if (this.battle) tEl.textContent = '';
     else { const par = sim.par || 0; tEl.textContent = mmss(sim.time); tEl.className = `cg-time ${par && sim.time > par ? 'late' : ''}`; tEl.title = par ? `Tempo par ${mmss(par)}` : ''; }
     const seatsEl = this.$('cg-seats');
     const chip = (t) => { const c = []; if (t.tri > 0) c.push(['tri', t.tri]); if (t.shield > 0) c.push(['scudo', t.shield < 90 ? t.shield : 0]); if (t.speedT > 0) c.push(['turbo', t.speedT]); if (t.rimb > 0) c.push(['rimb', t.rimb]); if (t.mines > 0) c.push(['mina', 0, t.mines]); return c.map(([k, s, n]) => `<em style="--c:${PICKS[k].color}">${PICKS[k].name}${n ? ` ×${n}` : s ? ` ${Math.ceil(s)}` : ''}</em>`).join(''); };
     const hs = sim.tanks.filter((t) => t.pi >= 0 && (!this.battle ? true : true));
-    seatsEl.innerHTML = (this.toastT > 0 ? `<div class="cg-toast" style="--c:${this.toastColor}">${esc(this.toastText)}</div>` : '') + hs.map((t) => { const s = this.seatInfo[t.pi]; return `<div class="cg-seat ${t.alive ? '' : 'dead'}" style="--c:${s.color}"><i></i><b>${esc(s.name)}${s.cpu ? ' · CPU' : ''}</b>${chip(t)}</div>`; }).join('');
+    seatsEl.innerHTML = (this.toastT > 0 ? `<div class="cg-toast" style="--c:${this.toastColor}">${esc(this.toastText)}</div>` : '') + hs.map((t) => { const s = this.seatInfo[t.pi]; const ch = chip(t); return `<div class="cg-seat ${t.alive ? '' : 'dead'} ${ch ? '' : 'idle'}" style="--c:${s.color}"><i></i><b>${esc(s.name)}${s.cpu ? ' · CPU' : ''}</b>${ch}</div>`; }).join('');
   }
 
   // ---------- visuals follow the sim
@@ -342,10 +351,11 @@ export class CingoliGame {
       const x = i % W, y = (i / W) | 0, j = ((x * 7 + y * 13) % 5 - 2) * 0.012;
       this.crateBody.setMatrixAt(k, m.compose(pv.set(x + 0.5, 0.42, y + 0.5), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), j), sv.set(0.86, 0.84, 0.86)));
       this.crateBand.setMatrixAt(b++, m.compose(pv.set(x + 0.5, 0.43, y + 0.5), q, sv.set(0.9, 0.16, 0.9)));
-      this.crateBand.setMatrixAt(b++, m.compose(pv.set(x + 0.5, 0.86, y + 0.5), q, sv.set(0.74, 0.05, 0.74)));
+      this.crateLid.setMatrixAt(k, m.compose(pv.set(x + 0.5, 0.865, y + 0.5), q, sv.set(0.93, 0.07, 0.93)));
+      this.crateBand.setMatrixAt(b++, m.compose(pv.set(x + 0.5, 0.9, y + 0.5), q, sv.set(0.7, 0.05, 0.7)));
       k++;
     }
-    this.crateBody.count = k; this.crateBand.count = b; this.crateBody.instanceMatrix.needsUpdate = this.crateBand.instanceMatrix.needsUpdate = true;
+    this.crateBody.count = this.crateLid.count = k; this.crateBand.count = b; this.crateBody.instanceMatrix.needsUpdate = this.crateBand.instanceMatrix.needsUpdate = this.crateLid.instanceMatrix.needsUpdate = true;
     void n;
   }
   sync(dt) {
@@ -373,8 +383,9 @@ export class CingoliGame {
         if (t.speedT > 0 && Math.random() < 0.5 * this.fxScale) this.sparks.emit(t.x - Math.cos(t.h) * 0.5, 0.2, t.y - Math.sin(t.h) * 0.5, 0, 0.4, 0, 0.4, 1, 0.5, 0.18, 0.3);
         if (t.tri > 0 && Math.random() < 0.15) this.sparks.emit(t.x, 0.9, t.y, (Math.random() - 0.5), 1, (Math.random() - 0.5), 1, 0.85, 0.2, 0.14, 0.4);
         v.blob.position.set(t.x, 0.02, t.y); v.blob.visible = !this.shadows;
+        if (v.ring) { v.ring.visible = true; v.ring.position.set(t.x, 0.03, t.y); }
       } else {
-        if (!v.dead) { v.dead = true; v.deadT = 0; for (const m of v.mats) m.color.set('#2a2a2e'); v.popped = { vy: 5, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, ry: (Math.random() - 0.5) * 8, y: 0.46, x: 0, z: 0 }; v.shield.visible = false; v.blob.visible = false; }
+        if (!v.dead) { v.dead = true; v.deadT = 0; for (const m of v.mats) m.color.set('#2a2a2e'); v.popped = { vy: 5, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, ry: (Math.random() - 0.5) * 8, y: 0.46, x: 0, z: 0 }; v.shield.visible = false; v.blob.visible = false; if (v.ring) v.ring.visible = false; }
         v.deadT += dt; const p = v.popped;
         if (p && v.deadT < 1.4) { p.vy -= 16 * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt; if (p.y < 0.2) { p.y = 0.2; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6; p.ry *= 0.6; } v.tur.position.set(p.x, p.y, p.z); v.tur.rotation.y += p.ry * dt; v.tur.rotation.z = 0.15; }
         if (v.deadT < 4.5 && Math.random() < 0.25 * this.fxScale) this.smoke.emit(t.x + (Math.random() - 0.5) * 0.3, 0.5, t.y + (Math.random() - 0.5) * 0.3, 0, 1.2, 0, 0.16, 0.16, 0.16, 0.3, 1.2, 0.5);
@@ -390,7 +401,7 @@ export class CingoliGame {
       if (s.dead) continue;
       const o = this.tv.get(s.owner); col.set(o?.t.color || '#ffffff');
       if (s.rocket) { if (nr >= 20) continue; q.setFromAxisAngle(up, -Math.atan2(s.vy, s.vx)); this.rocketMesh.setMatrixAt(nr, m4.compose(p3.set(s.x, 0.42, s.y), q, s3.set(1, 1, 1))); this.rocketMesh.setColorAt(nr, col.set('#ffb36b')); nr++; if (Math.random() < 0.7 * this.fxScale) { this.sparks.emit(s.x - s.vx * 0.012, 0.42, s.y - s.vy * 0.012, -s.vx * 0.1, 0.1, -s.vy * 0.1, 1, 0.55, 0.15, 0.3, 0.22); this.smoke.emit(s.x, 0.42, s.y, 0, 0.2, 0, 0.8, 0.8, 0.8, 0.2, 0.5, 0.7); } }
-      else { if (ns >= 80) continue; this.shellMesh.setMatrixAt(ns, m4.compose(p3.set(s.x, 0.4, s.y), q.identity(), s3.setScalar(1 + (s.nb > 0 ? 0.15 : 0)))); this.shellMesh.setColorAt(ns, col.lerp(this.white || (this.white = new THREE.Color('#fff')), 0.55)); ns++; if (Math.random() < 0.35 * this.fxScale) this.smoke.emit(s.x, 0.4, s.y, 0, 0.1, 0, 0.9, 0.9, 0.9, 0.1, 0.28, 0.15); }
+      else { if (ns >= 80) continue; q.setFromAxisAngle(up, -Math.atan2(s.vy, s.vx)); this.shellMesh.setMatrixAt(ns, m4.compose(p3.set(s.x, 0.4, s.y), q, s3.setScalar(1 + (s.nb > 0 ? 0.15 : 0)))); this.shellMesh.setColorAt(ns, col.lerp(this.white || (this.white = new THREE.Color('#fff')), 0.3)); ns++; if (Math.random() < 0.9 * this.fxScale) { const c = col; this.sparks.emit(s.x - s.vx * 0.02, 0.4, s.y - s.vy * 0.02, 0, 0, 0, c.r, c.g, c.b, 0.2, 0.22); } if (Math.random() < 0.3 * this.fxScale) this.smoke.emit(s.x, 0.4, s.y, 0, 0.1, 0, 0.9, 0.9, 0.9, 0.1, 0.28, 0.15); }
     }
     this.shellMesh.count = ns; this.rocketMesh.count = nr; this.shellMesh.instanceMatrix.needsUpdate = this.rocketMesh.instanceMatrix.needsUpdate = true;
     if (this.shellMesh.instanceColor) this.shellMesh.instanceColor.needsUpdate = true; if (this.rocketMesh.instanceColor) this.rocketMesh.instanceColor.needsUpdate = true;
