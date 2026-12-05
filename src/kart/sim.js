@@ -2,7 +2,7 @@
 // items and projectiles, track hazards, laps and standings, AI drivers, battle balloons.
 // Fixed step (1/60 s) and a seeded RNG: the same inputs give the same race, so it runs headless in
 // Node or in tests (window.__kart.step) exactly as on screen.
-import { kartStats, CLASSES, ITEMS, ITEM_IDS, charById } from './data.js';
+import { kartStats, CLASSES, ITEMS, ITEM_IDS, charById, mirrorKey } from './data.js';
 import { makeWorld, rng, hashStr } from './track.js';
 
 const G = 24;               // cartoon gravity
@@ -12,6 +12,7 @@ const wrapA = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += T
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const DRIFT_TIERS = [0.85, 1.85, 2.9];
 const DRIFT_BOOST = [0, 0.75, 1.15, 1.6];
+const SLIP_RANGE = 12, SLIP_CONE = 15 * Math.PI / 180, SLIP_NEED = 1.2, SLIP_BONUS = 1.06;
 const SURF = { road: 1, dirt: 0.8, grass: 0.55, sand: 0.58, snow: 0.6, choco: 0.55, lava: 0.5, void: 1, mud: 0.45 };
 
 export class Sim {
@@ -20,8 +21,8 @@ export class Sim {
     this.o = o;
     this.mode = o.mode || 'race';
     this.battle = this.mode === 'battle';
-    this.world = makeWorld(o.track, this.battle);
     this.cls = CLASSES.find((c) => c.id === o.cls) || CLASSES[1];
+    this.world = makeWorld(this.cls.mirror && !this.battle ? mirrorKey(o.track) : o.track, this.battle);
     this.laps = o.laps || 3;
     this.rand = rng(o.seed ?? hashStr(String(o.track)));
     this.t = 0; this.countT = o.countdown ?? 3.6; this.state = 'count';
@@ -49,7 +50,7 @@ export class Sim {
       i, id: d.char, name: d.name || ch.name, human: d.human ?? -1, char: d.char, body: d.body || 'classico', wheels: d.wheels || 'standard', paint: d.paint || 'auto', color: d.color || ch.color,
       st, x: s.x, y: s.y, z: s.z, h: s.h, vx: 0, vz: 0, vy: 0, fwd: 0, air: false, airT: 0, vyG: 0, gy: s.y,
       drift: 0, dCharge: 0, dTier: 0, hopT: 0, trick: false, trickT: 0,
-      boostT: 0, spinT: 0, tumbleT: 0, invT: 0, shieldT: 0, mokaT: 0, magT: 0, respawnT: 0, padT: 0, mudT: 0,
+      boostT: 0, spinT: 0, tumbleT: 0, invT: 0, shieldT: 0, mokaT: 0, magT: 0, respawnT: 0, padT: 0, mudT: 0, slipT: 0, slip: false,
       item: null, uses: 0, roul: 0, coins: this.battle ? 0 : 0, coinsGot: 0, hits: 0, balloons: this.battle ? 3 : 0, out: false,
       dist: s.prog || 0, lastP: null, maxLap: 0, lap: 1, lapStart: 0, lapTimes: [], finished: false, finishT: 0, place: i + 1,
       ni: -1, surf: 'road', offT: 0, wrongT: 0, lavaT: 0, stuckT: 0, revT: 0, thrAt: -1,
@@ -88,7 +89,7 @@ export class Sim {
     if (this.state === 'done') { this.t += dt; for (const k of this.karts) { if (k.auto || k.finished) this.ai(k, dt); this.kart(k, dt); } this.updateProj(dt); return; }
     this.t += dt;
     this.updateWorld(dt);
-    if (!this.battle) this.rubberBand();
+    if (!this.battle) { this.rubberBand(); this.slipstream(dt); }
     for (const k of this.karts) {
       if (k.out) continue;
       if (k.auto || k.finished) this.ai(k, dt);
@@ -122,6 +123,7 @@ export class Sim {
     if (k.boostT > 0) { top *= 1.3; sf = Math.max(sf, 0.92); }
     if (k.mokaT > 0) { top *= 1.16; sf = 1; }
     if (k.magT > 0) top *= 1.2;
+    if (k.slip) top *= SLIP_BONUS;
     top *= sf;
     if (control) {
       if (k.boostT > 0 || k.mokaT > 0) fwd = Math.min(top, fwd + 34 * dt);
@@ -308,6 +310,13 @@ export class Sim {
       const n = this.karts.length, r = n > 1 ? (k.place - 1) / (n - 1) : 0;
       const band = r < 0.3 ? 0 : r < 0.7 ? 1 : 2;
       wts = ITEM_IDS.map((id) => ITEMS[id].w[band]);
+      // several humans: a human trailing the leading human drifts towards the "back" weights with the gap
+      // (the AI rubber band only follows the leader, so a lagging friend would otherwise get no help)
+      if (k.human >= 0 && this.humans.length > 1) {
+        const lead = Math.max(...this.humans.filter((h) => !h.finished).map((h) => h.dist));
+        const t = clamp((lead - k.dist) / 120, 0, 1) * 0.8;
+        if (t > 0) wts = ITEM_IDS.map((id, i) => wts[i] * (1 - t) + ITEMS[id].w[2] * t);
+      }
       // one Super Moka on the track at a time
       if (this.karts.some((x) => x.mokaT > 0 || x.item === 'moka')) wts[ITEM_IDS.indexOf('moka')] = 0;
     }
@@ -507,6 +516,27 @@ export class Sim {
         if (A.boostT > 0 && B.boostT <= 0 && B.invT <= 0 && this.hit(B, 'spin', A.i)) { if (A.balloons < 5) { A.balloons++; this.ev({ t: 'steal', k: A.i, from: B.i, balloon: true }); } }
         else if (B.boostT > 0 && A.boostT <= 0 && A.invT <= 0 && this.hit(A, 'spin', B.i)) { if (B.balloons < 5) { B.balloons++; this.ev({ t: 'steal', k: B.i, from: A.i, balloon: true }); } }
       }
+    }
+  }
+  // Slipstream: ~1.2 s within SLIP_RANGE m and SLIP_CONE of the tail of another kart gives +6% top speed
+  // until you leave the draft for good (hysteresis). Uses positions of the previous step only, so the
+  // result does not depend on kart order.
+  slipstream(dt) {
+    const K = this.karts, cosC = Math.cos(SLIP_CONE);
+    for (const k of K) {
+      let inZone = false;
+      if (!k.out && !k.finished && k.respawnT <= 0 && !k.air && k.fwd > 10 && k.spinT <= 0 && k.tumbleT <= 0) {
+        const fx = Math.sin(k.h), fz = Math.cos(k.h);
+        for (const o of K) {
+          if (o === k || o.out || o.respawnT > 0 || o.fwd < 6) continue;
+          const dx = o.x - k.x, dz = o.z - k.z, d2 = dx * dx + dz * dz;
+          if (d2 > SLIP_RANGE * SLIP_RANGE || d2 < 1) continue;
+          if (dx * fx + dz * fz >= Math.sqrt(d2) * cosC) { inZone = true; break; }
+        }
+      }
+      k.slipT = inZone ? Math.min(SLIP_NEED + 0.6, k.slipT + dt) : Math.max(0, k.slipT - dt * 1.5);
+      if (!k.slip && k.slipT >= SLIP_NEED) { k.slip = true; this.ev({ t: 'slip', k: k.i }); }
+      else if (k.slip && k.slipT < 0.3) k.slip = false;
     }
   }
   rubberBand() {

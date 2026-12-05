@@ -9,7 +9,7 @@ const OUT = process.argv[2] || 'kart-tracks';
 mkdirSync(OUT, { recursive: true });
 let bad = 0;
 const svgs = [];
-for (const def of TRACKS) for (const key of [def.id, def.id + ':r']) {
+for (const def of TRACKS) for (const key of [def.id, def.id + ':r', def.id + ':m', def.id + ':rm']) {
   const t = new Track(key), m = t.main;
   // clearance: nodes far apart along the loop must be further apart in space than both roads + shoulders
   let worst = Infinity, wi = null;
@@ -44,7 +44,7 @@ for (const def of TRACKS) for (const key of [def.id, def.id + ':r']) {
       console.log(`${good ? 'ok' : '!!'} ${key.padEnd(12)} shortcut ${p.len.toFixed(0)} m: ground step ${step.toFixed(2)} m / 0.5 m, buried ${bury.toFixed(2)} m`);
     }
   }
-  if (key.endsWith(':r')) continue;
+  if (key.includes(':')) continue;
   // plan
   let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
   for (let i = 0; i < m.n; i++) { minx = Math.min(minx, m.x[i]); maxx = Math.max(maxx, m.x[i]); minz = Math.min(minz, m.z[i]); maxz = Math.max(maxz, m.z[i]); }

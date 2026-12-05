@@ -298,3 +298,4 @@
 .kt-q4-h { position: absolute; left: 14px; top: 10px; font-style: italic; font-size: 20px; text-transform: uppercase; opacity: .6; }
 .kt-q4 .kt-map.q4 { position: relative; left: auto; top: auto; bottom: auto; right: auto; transform: none; }
 .kt-q4 .kt-board { position: relative; left: auto; top: auto; display: grid !important; }
+.kt-seg button.locked { opacity: .55; cursor: not-allowed; }
