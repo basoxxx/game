@@ -96,6 +96,11 @@ registerScreen({
     if (sessionKey(e)) return;
     if (!R.sim) return;
     if (R.replay && (e.code === 'Escape' || e.code === 'KeyR')) { e.preventDefault(); stopReplay(); return; }
+    if (R.sim.finished && document.getElementById('finish-overlay')) {
+      const open = document.querySelector('#finish-overlay .why-wrap');
+      if (open && e.key === 'Escape') { e.preventDefault(); open.remove(); return; }
+      if (!open && !R.an && e.code === 'KeyW') { e.preventDefault(); openWhy(); return; }
+    }
     if (R.an) { if (e.key === 'Escape' || e.code === 'KeyA') { e.preventDefault(); closeAnalysis(); } return; }
     // space and the speed keys stay live while a decision card is open; 1-3 / Enter answer it
     if (e.code === 'Space') { e.preventDefault(); if (document.activeElement?.matches?.('button, [data-a]')) document.activeElement.blur(); R.paused = !R.paused; R.last = performance.now(); updateSpeedUI(); return; }
@@ -136,7 +141,7 @@ registerScreen({
     view2d() { disable3D(); renderViewBtns(); },
     replay() { if (R.replay) stopReplay(); else startReplay(); },
     'rp-inc'() { document.getElementById('rp-prompt')?.remove(); if (!R.replay) startReplay({ inc: R.rpInc }); },
-    'why-open'() { const ov = document.getElementById('finish-overlay'); if (!ov || !R.sim || ov.querySelector('.why-wrap')) return; ov.insertAdjacentHTML('beforeend', whyHTML(R.sim)); },
+    'why-open'() { openWhy(); },
     'why-close'() { document.querySelector('#finish-overlay .why-wrap')?.remove(); },
     'race-hl'() { const reel = raceReel(); if (reel) openHighlights(reel); },
     focus(el) { R.focus = el.dataset.key; updateBoard(); },
@@ -803,6 +808,7 @@ function updateSpeedUI() {
 
 // engine sound filter per camera: the on-car cameras hear the car, everything else is a TV mic
 function audioView(m) { return m === 'onboard' || m === 'cockpit' ? 'onboard' : m === 'chase' ? 'chase' : 'tv'; }
+function openWhy() { const ov = document.getElementById('finish-overlay'); if (!ov || !R.sim || ov.querySelector('.why-wrap')) return; ov.insertAdjacentHTML('beforeend', whyHTML(R.sim)); }
 function onRaceFinished() {
   engineStop();
   sfx.announce?.();
