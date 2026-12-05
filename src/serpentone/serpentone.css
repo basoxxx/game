@@ -201,3 +201,5 @@
 .sp-wallet-s { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .sp-wallet-s .ico { width: 14px; height: 14px; color: var(--gold); }
 @media (max-width: 560px) { .sp-res-stats { grid-template-columns: repeat(3, 1fr); } .sp-res-rank { grid-template-columns: 1fr; } .sp-res-card { padding: 16px 14px; } .sp-res-card h2 { font-size: 32px; } }
+/* touch boost without the button: double tap / push the stick all the way */
+.sp-hud.touch.bm-double .sp-boost, .sp-hud.touch.bm-push .sp-boost { display: none; }

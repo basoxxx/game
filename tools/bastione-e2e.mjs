@@ -16,6 +16,12 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
 const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
 const SET = JSON.stringify({ gfxTier: 'high', gfx: 'high', sound: false, music: false });
 
+
+// controller stub: navigator.getGamepads() reads window.__padState (set with padSet)
+const PAD_STUB = () => { window.__padState = null; navigator.getGamepads = () => (window.__padState ? [window.__padState] : []); };
+const padSet = (page, pressed = []) => page.evaluate((b) => { window.__padState = { id: 'stub pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: b.includes(i), value: b.includes(i) ? 1 : 0 })) }; }, pressed);
+const padConnect = (page) => page.evaluate(() => { const e = new Event('gamepadconnected'); e.gamepad = { id: 'stub pad' }; window.dispatchEvent(e); });
+const padTap = async (page, btn, ms = 2200) => { await padSet(page, [btn]); await page.waitForTimeout(ms); await padSet(page, []); await page.waitForTimeout(400); };
 async function newPage(w, h, mobile = false, store = null) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
   const page = await ctx.newPage();
@@ -124,6 +130,52 @@ for (const [w, h, mobile, lvl] of [[1440, 900, false, 18], [1024, 768, true, 12]
   ok(r.win || r.wave >= 4, `${w}x${h} level ${lvl}: ${r.win ? `won ★${r.stars}` : `lost at wave ${r.wave}`} (lives ${r.lives})`);
   await page.waitForTimeout(600);
   await shot(page, `${w}x${h}-results`);
+  await page.close();
+}
+// ── 3. touch: the first tap on a tower previews range + stats, the second tap (or "Costruisci") pays; selling right after building is free
+{
+  const page = await newPage(390, 844, true);
+  await page.goto(BASE + '?game=bastione'); await page.waitForSelector('.bs-menu'); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__bastione.play(1)); await waitGame(page); await page.waitForTimeout(800);
+  const g0 = await page.evaluate(() => { const g = window.__bastione.game; g.openSlot(0); return g.sim.gold; });
+  await page.waitForTimeout(300);
+  await page.tap('#bs-pop [data-t=balestra]'); await page.waitForTimeout(250);
+  let s1 = await page.evaluate(() => { const g = window.__bastione.game; return { towers: g.sim.towers.length, gold: g.sim.gold, pick: document.querySelectorAll('#bs-pop .bs-tw.pick').length, range: g.range.visible, go: !!document.querySelector('#bs-pop .bs-go') }; });
+  ok(s1.towers === 0 && s1.gold === g0 && s1.pick === 1 && s1.range, `touch: first tap only previews (range ${s1.range}, towers ${s1.towers})`);
+  await page.tap('#bs-pop [data-t=cannone]'); await page.waitForTimeout(250);
+  s1 = await page.evaluate(() => ({ towers: window.__bastione.game.sim.towers.length, pick: document.querySelector('#bs-pop .bs-tw.pick')?.dataset.t }));
+  ok(s1.towers === 0 && s1.pick === 'cannone', 'touch: tapping another tower moves the selection');
+  await page.tap('#bs-pop [data-t=cannone]'); await page.waitForTimeout(250);
+  ok(await page.evaluate(() => window.__bastione.game.sim.towers.map((t) => t.def.id).join()) === 'cannone', 'touch: second tap builds');
+  // the confirm button path
+  const g1 = await page.evaluate(() => { const g = window.__bastione.game; g.openSlot(1); return g.sim.gold; });
+  await page.waitForTimeout(250);
+  await page.tap('#bs-pop [data-t=balestra]'); await page.waitForTimeout(200);
+  await page.tap('#bs-pop .bs-go'); await page.waitForTimeout(250);
+  ok(await page.evaluate(() => window.__bastione.game.sim.towers.length) === 2, 'touch: the "Costruisci" button builds');
+  // refund: sell right after building returns everything
+  const gold = await page.evaluate(() => window.__bastione.game.sim.gold);
+  await page.evaluate(() => window.__bastione.game.openSlot(1)); await page.waitForTimeout(250);
+  await page.tap('#bs-pop [data-g=sell]'); await page.waitForTimeout(150); await page.tap('#bs-pop [data-g=sell]'); await page.waitForTimeout(250);
+  const gold2 = await page.evaluate(() => window.__bastione.game.sim.gold);
+  ok(gold2 === g1, `a tower sold before the first wave is refunded in full (${g1} -> ${gold} -> ${gold2})`);
+  await page.close();
+}
+// ── 4. controller stub: A twice must not pause (the pad bridge stands aside while playing), Start opens the pause menu and resumes
+{
+  const page = await newPage(1440, 900);
+  await page.addInitScript(PAD_STUB);
+  await page.goto(BASE + '?game=bastione'); await page.waitForSelector('.bs-menu'); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__bastione.play(1)); await waitGame(page); await page.waitForTimeout(800);
+  await padConnect(page); await padSet(page, []); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => !!document.querySelector('.dz-root canvas')), 'pad: dz-root is on the game root while playing');
+  await padTap(page, 0, 700); await padTap(page, 0, 700);
+  ok(await page.evaluate(() => !window.__bastione.game.paused), 'pad: A twice does not pause the game');
+  await padTap(page, 9, 2200);
+  ok(await page.evaluate(() => window.__bastione.game.paused && document.querySelector('#bs-modal.on')), 'pad: Start opens the pause menu');
+  ok(await page.evaluate(() => !!document.querySelector('.dz-root canvas')), 'pad: dz-root stays for the whole game life');
+  await padTap(page, 9, 2200);
+  ok(await page.evaluate(() => !window.__bastione.game.paused), 'pad: Start resumes');
   await page.close();
 }
 ok(errors.length === 0, `no console errors${errors.length ? ':\n  ' + errors.slice(0, 12).join('\n  ') : ''}`);

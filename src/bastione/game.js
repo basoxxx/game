@@ -20,6 +20,7 @@ import { towerModel, keepModel, gateModel, padModel, ACC, mat, disposeMats } fro
 import { TOWER_ICON, ENEMY_ICON, HERO_ICON, SPELL_ICON, ABILITY_ICON, ICON_COIN, ICON_HEART, ICON_WAVE } from './icons.js';
 
 const STEP = 1 / 60;
+const _v2 = new THREE.Vector2(), _v3 = new THREE.Vector3(), _v3b = new THREE.Vector3(); // scratch vectors (ground3 / toScreen run per frame)
 const FIG = 1.25;
 const TC = new THREE.Color();
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -110,6 +111,7 @@ export class BastioneGame {
     const tier = this.tier = o.tier || 'high';
     this.sim = new Sim(L, { diff: o.diff, tree: o.tree, hero: o.hero, heroLvl: o.heroLvl, spells: o.spells, seed: o.seed, aid: o.aid, aidBoss: o.aidBoss });
     root.innerHTML = this.hudHtml();
+    root.classList.add('dz-root'); // the pad bridge (src/ui/gamepad.js) stands aside: pollPad() drives the cursor and menus itself, paused or not
     this.cv = root.querySelector('.bs-cv');
     this.$ = (id) => root.querySelector('#' + id);
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.cv, antialias: tier !== 'low', powerPreference: 'high-performance' });
@@ -365,6 +367,7 @@ export class BastioneGame {
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     // keyboard (capture: the app's global shortcuts do not see the game keys)
     this.onKD = (e) => {
+      this.lastPT = null;
       if (e.target?.closest?.('input, textarea, select')) return;
       const k = e.code, menu = this.$('bs-pop').classList.contains('on'), modal = this.$('bs-modal').classList.contains('on');
       const eat = () => { e.preventDefault(); e.stopPropagation(); };
@@ -388,9 +391,10 @@ export class BastioneGame {
     document.addEventListener('visibilitychange', this.onVis);
     // HUD buttons
     root.querySelector('.bs-hud').addEventListener('click', (e) => this.hudClick(e));
-    root.querySelector('.bs-hud').addEventListener('pointerover', (e) => { const b = e.target.closest?.('[data-prev]'); this.preview(b ? b.dataset.prev : null); });
-    root.querySelector('.bs-hud').addEventListener('pointerout', (e) => { if (e.target.closest?.('[data-prev]')) this.preview(null); });
-    root.querySelector('.bs-hud').addEventListener('focusin', (e) => { const b = e.target.closest?.('[data-prev]'); this.preview(b ? b.dataset.prev : null); });
+    root.querySelector('.bs-hud').addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const b = e.target.closest?.('[data-prev]'); this.preview(b ? b.dataset.prev : null); });
+    root.querySelector('.bs-hud').addEventListener('pointerout', (e) => { if (e.pointerType !== 'touch' && e.target.closest?.('[data-prev]')) this.preview(null); });
+    root.querySelector('.bs-hud').addEventListener('pointerdown', (e) => { this.lastPT = e.pointerType; }, true);
+    root.querySelector('.bs-hud').addEventListener('focusin', (e) => { if (this.lastPT === 'touch') return; const b = e.target.closest?.('[data-prev]'); this.preview(b ? b.dataset.prev : null); });
   }
   hudClick(e) {
     const b = e.target.closest('button, [data-g]'); if (!b) return;
@@ -410,20 +414,39 @@ export class BastioneGame {
     else if (g === 'quit') { this.closeModal(); this.o.onQuit?.(); }
     else if (g === 'close') this.closeModal();
     else if (g === 'opt-ranges') { this.o.ranges = !this.o.ranges; b.classList.toggle('on', this.o.ranges); }
-    else if (g === 'build') { if (S.build(si, d.t)) { this.deselect(); } else this.nope(b); }
+    else if (g === 'build') {
+      // touch: the first tap picks the tower (range + stats), the second tap or "Costruisci" pays; mouse/keyboard/pad build at once
+      if (e.pointerType === 'touch' && !d.go && this.tapPick !== d.t) { this.pickTower(b); return; }
+      if (S.build(si, d.t)) { this.deselect(); } else this.nope(b);
+    }
     else if (g === 'up') { if (S.upgrade(si)) this.openSlot(si); else this.nope(b); }
     else if (g === 'spec') { if (S.specialize(si, +d.k)) this.openSlot(si); else this.nope(b); }
-    else if (g === 'sell') { if (b.classList.contains('sure')) { S.sell(si); this.deselect(); } else { b.classList.add('sure'); b.querySelector('span').textContent = 'Conferma vendita'; } }
+    else if (g === 'sell') { if (b.classList.contains('sure')) { S.sell(si); this.deselect(); } else { b.classList.add('sure'); b.querySelector('span').textContent = S.sellValue(S.slots[si].tower) > Math.round(S.slots[si].tower.invest * SELL_BACK) ? 'Conferma (rimborso pieno)' : 'Conferma vendita'; } }
     else if (g === 'mode') { this.cycleMode(); }
+  }
+  pickTower(b) {
+    const d = b.dataset, S = this.sim, def = towerById(d.t), st = def.tiers[0], fx = S.fx, pop = this.$('bs-pop');
+    this.tapPick = d.t;
+    for (const x of pop.querySelectorAll('.bs-tw.pick')) { x.classList.remove('pick'); x.querySelector('span').innerHTML = x.dataset.cost; }
+    b.dataset.cost = b.querySelector('span').innerHTML;
+    b.classList.add('pick'); b.querySelector('span').innerHTML = `Costruisci ${ICON_COIN}${S.towerCost(def, 0)}`;
+    this.preview(d.prev);
+    const bits = [];
+    if (st.dmg && !def.barracks) bits.push(`Danni ${fmt(st.dmg * (fx.dmg[def.id] || 1))}`);
+    if (st.rate) bits.push(`${st.rate.toFixed(1)} colpi/s`);
+    if (st.range) bits.push(`Gittata ${(st.range * (fx.range[def.id] || 1)).toFixed(1)} m`);
+    const f = this.$('bs-pop-f');
+    if (f) f.innerHTML = `<span>${esc(def.name)}: ${esc(def.short)}${bits.length ? ' · ' + bits.join(' · ') : ''}</span><button class="bs-act up bs-go" data-g="build" data-go="1" data-t="${def.id}"><span>Costruisci</span><em>${ICON_COIN}${S.towerCost(def, 0)}</em></button>`;
+    this.snd('open', 60, () => sfx.select?.());
   }
   nope(b) { b.classList.add('nope'); setTimeout(() => b.classList.remove('nope'), 350); this.snd('bad', 120, () => sfx.bad?.()); }
   ground3(cx, cy) {
     const r = this.cv.getBoundingClientRect();
-    const v = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    const v = _v2.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(v, this.cam);
-    const p = new THREE.Vector3(); return this.ray.ray.intersectPlane(this.plane, p) ? { x: p.x, z: p.z } : null;
+    const p = _v3; return this.ray.ray.intersectPlane(this.plane, p) ? { x: p.x, z: p.z } : null;
   }
-  toScreen(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * this.cv.clientWidth, y: (-v.y * 0.5 + 0.5) * this.cv.clientHeight }; }
+  toScreen(x, y, z) { const v = _v3b.set(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * this.cv.clientWidth, y: (-v.y * 0.5 + 0.5) * this.cv.clientHeight }; }
   hover(cx, cy) {
     const w = this.ground3(cx, cy); if (!w) return;
     this.lastHover = w;
@@ -450,7 +473,7 @@ export class BastioneGame {
   markAt(x, z) { this.marker.position.set(x, 0.07, z); this.marker.visible = true; this.markT = 1.2; }
   selectHero() { const h = this.sim.hero; if (!h || h.dead) return; this.closePop(); this.sel = { kind: 'hero' }; this.arm = 'hero'; this.syncHud(true); this.banner('Tocca la mappa dove mandare l’eroe', 'hint', 2.2); }
   deselect() { this.sel = null; this.arm = null; this.closePop(); this.range.visible = false; this.syncHud(true); }
-  closePop() { const p = this.$('bs-pop'); p.classList.remove('on'); p.innerHTML = ''; this.menuKey = ''; this.preview(null); }
+  closePop() { const p = this.$('bs-pop'); p.classList.remove('on'); p.innerHTML = ''; this.tapPick = null; this.menuKey = ''; this.preview(null); }
   armSpell(i) {
     const s = this.sim.spells[i]; if (!s || this.over) return;
     if (s.cd > 0 || this.sim.state === 'ready') { this.nope(this.$('bs-sp-' + s.def.id)); if (this.sim.state === 'ready') this.banner('Gli incantesimi si usano durante le ondate', 'hint', 2); return; }
@@ -486,7 +509,7 @@ export class BastioneGame {
     const S = this.sim, sl = S.slots[i], t = sl.tower;
     this.sel = { kind: 'slot', i }; this.arm = null;
     this.kbSlot = i; this.kbCursor = { x: sl.x, z: sl.z };
-    const pop = this.$('bs-pop');
+    const pop = this.$('bs-pop'); this.tapPick = null;
     let html;
     if (!t) {
       html = `<div class="bs-pop-h">Costruisci <small>${ICON_COIN} ${fmt(S.gold)}</small></div><div class="bs-grid">${TOWERS.map((d, k) => {
@@ -500,7 +523,7 @@ export class BastioneGame {
       else if (d.mine) rows.push(['Oro', `+${st.gold} ogni ${st.every}s`], ...(st.interest ? [['Interesse', `${st.interest * 100}% a ondata`]] : []), ...(st.buff ? [['Bonus vicine', '+20% danni']] : []));
       else rows.push(['Danni', st.poison ? `${fmt(st.dmg)} + ${fmt(st.poison.dps)}/s` : fmt(st.dmg)], ['Cadenza', `${st.rate.toFixed(2)}/s`], ['Gittata', `${st.range.toFixed(1)} m`], ...(st.splash ? [['Area', `${st.splash.toFixed(1)} m`]] : []), ['Abbattuti', fmt(t.kills)]);
       const next = t.tier < 2 ? { cost: S.towerCost(d, t.tier + 1), st: d.tiers[t.tier + 1] } : null;
-      const sell = Math.round(t.invest * SELL_BACK);
+      const sell = S.sellValue(t);
       html = `<div class="bs-pop-h">${TOWER_ICON[d.id]}<div><b>${esc(t.spec >= 0 ? d.spec[t.spec].name : d.name)}</b><small>Livello ${lv}${t.spec >= 0 ? ' · specializzata' : ''}</small></div></div>
         <ul class="bs-st">${rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('')}</ul>
         ${next ? `<button class="bs-act up ${S.gold < next.cost ? 'poor' : ''}" data-g="up" data-prev="${d.id}:${t.tier + 1}"><span>Potenzia al livello ${t.tier + 2}</span><em>${ICON_COIN}${next.cost}</em><kbd>U</kbd></button>` : ''}
@@ -636,12 +659,13 @@ export class BastioneGame {
     if (this.paused && live) return;
     this.clock += dt; this.uTime.value = this.clock;
     this.acc += dt;
-    let n = 0;
-    while (this.acc >= STEP && n < (live ? 12 : 1e9)) {
+    let n = 0; const t0 = live ? performance.now() : 0;
+    // live: x3 at the 0.1 s frame clamp needs 18 steps; stop early only if the frame budget (~10 ms) is spent
+    while (this.acc >= STEP && n < (live ? 18 : 1e9) && (!live || n < 6 || performance.now() - t0 < 10)) {
       this.acc -= STEP; n++;
       if (!this.sim.over()) { this.auto?.tick(STEP); this.sim.step(STEP); this.drain(); }
     }
-    if (live && this.acc > STEP * 12) this.acc = 0;
+    if (live && this.acc > STEP * 18) this.acc = 0;
     this.fx.update(dt);
     this.syncHud(false);
   }
@@ -918,7 +942,7 @@ export class BastioneGame {
     const edge = (i) => now[i] && !prev[i];
     const ax = p.axes[0] || 0, ay = p.axes[1] || 0, rx = p.axes[2] || 0, ry = p.axes[3] || 0;
     const any = Object.values(now).some(Boolean) || Math.hypot(ax, ay) > 0.3 || Math.hypot(rx, ry) > 0.3 || (p.buttons[6]?.value || 0) > 0.3 || (p.buttons[7]?.value || 0) > 0.3;
-    if (any && !P.on) { P.on = true; P.x = this.view.tx; P.z = this.view.tz; this.cursor.visible = true; }
+    if (any && !P.on) { P.on = true; this.lastPT = null; P.x = this.view.tx; P.z = this.view.tz; this.cursor.visible = true; }
     P.prev = now;
     if (!P.on) return;
     const modal = this.$('bs-modal').classList.contains('on'), menu = this.$('bs-pop').classList.contains('on');
@@ -978,6 +1002,7 @@ export class BastioneGame {
     this.scene?.traverse((x) => { x.geometry?.dispose?.(); const m = x.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((y) => { y.map?.dispose?.(); y.dispose?.(); }); });
     disposeMats();
     this.renderer?.dispose(); this.renderer?.forceContextLoss?.();
+    this.root.classList.remove('dz-root');
     this.root.innerHTML = '';
     this.fx = null;
   }

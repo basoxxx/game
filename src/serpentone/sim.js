@@ -14,6 +14,7 @@ export const radiusOf = (m) => Math.min(3.4, 0.55 + 0.07 * Math.sqrt(Math.max(0,
 export const lengthOf = (m) => Math.min((CAP - 16) * HS, 5 + Math.max(0, m) * 0.18);
 export const turnOf = (r) => 4.6 / (0.55 + r * 0.45);
 const CELL = 8;
+const NEAR_K = 1.5, NEAR_BONUS = 1.5; // near miss: head within r*1.5 of a rival body, length refunded
 const FOODCAP = 8000, SEGCAP = 40000;
 const TAU = Math.PI * 2;
 const wrap = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; };
@@ -25,7 +26,7 @@ export class Snake {
     this.skin = o.skin || 'lime'; this.pattern = o.pattern || 'tinta'; this.hat = o.hat || 'nessuno';
     this.pers = o.pers || 'goloso';
     this.hx = new Float32Array(CAP); this.hz = new Float32Array(CAP); this.hn = 0;
-    this.alive = false; this.kills = 0; this.eaten = 0; this.best = 0; this.deaths = 0; this.powers = 0; this.boostT = 0;
+    this.alive = false; this.kills = 0; this.eaten = 0; this.best = 0; this.deaths = 0; this.powers = 0; this.boostT = 0; this.near = 0; this.nearAt = -9;
     this.thinkT = 0; this.boostHold = 0; this.respawnT = 0; this.power = null; this.placed = 0; this.aliveT = 0;
     this.input = { ta: null, turn: 0, boost: false };
     this.color = hexNum((SKINS.find((s) => s.id === this.skin) || SKINS[0]).c[0]);
@@ -325,12 +326,13 @@ export class Sim {
       if (Math.hypot(s.x, s.z) > this.R - s.r * 0.6) { this.kill(s, null, 'wall'); continue; }
       const ghost = s.power?.type === 'ghost';
       if (ghost) continue;
-      let by = -1;
+      let by = -1, near = -1;
       this.eachSeg(s.x, s.z, s.r + 3.5, (i) => {
         const o = this.so[i]; if (o === s.id) return;
         const os = S[o]; if (os.spawnT > 0) return;
-        const dx = this.sx[i] - s.x, dz = this.sz[i] - s.z, rr = this.sr[i] + s.r * 0.78;
-        if (dx * dx + dz * dz < rr * rr) { by = o; return true; }
+        const dx = this.sx[i] - s.x, dz = this.sz[i] - s.z, rr = this.sr[i] + s.r * 0.78, d2 = dx * dx + dz * dz;
+        if (d2 < rr * rr) { by = o; return true; }
+        if (near < 0 && s.player >= 0) { const nr = this.sr[i] + s.r * NEAR_K; if (d2 < nr * nr) near = o; }
       });
       if (by >= 0) { this.kill(s, S[by], 'body'); continue; }
       // head to head: the smaller one loses (both if equal)
@@ -341,6 +343,11 @@ export class Sim {
           if (s.m < o.m) this.kill(s, o, 'head'); else if (s.m > o.m) this.kill(o, s, 'head'); else { this.kill(s, o, 'head'); this.kill(o, s, 'head'); }
           break;
         }
+      }
+      // near miss: the head grazed a rival's body without dying (small length refund, counts for the missions)
+      if (near >= 0 && s.alive && this.time - s.nearAt > 1.2) {
+        s.nearAt = this.time; s.near++; s.m += NEAR_BONUS;
+        this.events.push({ t: 'near', s: s.id, by: near, x: s.x, z: s.z });
       }
     }
   }
@@ -454,6 +461,7 @@ export class Sim {
         case 'mass': m.have = Math.floor(p.best); break;
         case 'kill': m.have = p.kills; break;
         case 'power': m.have = p.powers; break;
+        case 'near': m.have = p.near; break;
         case 'boost': m.have = Math.floor(p.boostT); break;
         case 'survive': m.have = Math.floor(p.alive ? this.time : m.have); break;
         case 'top': if (final) m.have = this.ranking().indexOf(p) + 1; break;

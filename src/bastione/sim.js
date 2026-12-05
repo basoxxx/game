@@ -12,6 +12,7 @@ import { buildLevel, waveHp, endlessWave, rng, samplePath } from './levels.js';
 
 const WAVE_GAP = 16;          // seconds between the end of a wave's spawning and the next wave
 const FIRST_WAIT = 1e9;       // the first wave waits for the player
+const REFUND_GRACE = 5;       // seconds after building during which selling returns the full price
 const MODES = ['first', 'strong', 'last', 'near'];
 export const TARGET_MODES = { first: 'Il primo', strong: 'Il più forte', last: 'L’ultimo', near: 'Il più vicino' };
 
@@ -84,7 +85,7 @@ export class Sim {
     if (!s || s.tower || !def || !this.canBuild(type) || this.over()) return false;
     const c = this.towerCost(def, 0); if (this.gold < c) return false;
     this.gold -= c; this.stats.spent += c; this.stats.built++;
-    const t = { id: this.nid++, slot: si, x: s.x, z: s.z, def, tier: 0, spec: -1, cd: 0.3, mode: def.target || 'first', invest: c, kills: 0, dmg: 0, men: [], mineT: 0, aim: 0, fireT: 0, buff: 1 };
+    const t = { id: this.nid++, slot: si, x: s.x, z: s.z, def, tier: 0, spec: -1, builtT: this.t, cd: 0.3, mode: def.target || 'first', invest: c, kills: 0, dmg: 0, men: [], mineT: 0, aim: 0, fireT: 0, buff: 1 };
     s.tower = t; this.towers.push(t);
     if (def.barracks) this.rally(t);
     this.refreshBuffs();
@@ -109,9 +110,11 @@ export class Sim {
     this.emit({ k: 'upgrade', t, spec: true });
     return true;
   }
+  // full refund for a tower sold within 5 s of being built, or while the next wave has not started (misclicks are free)
+  sellValue(t) { return this.state === 'ready' || this.t - t.builtT <= REFUND_GRACE ? t.invest : Math.round(t.invest * SELL_BACK); }
   sell(si) {
     const s = this.slots[si], t = s?.tower; if (!t || this.over()) return false;
-    const back = Math.round(t.invest * SELL_BACK);
+    const back = this.sellValue(t);
     this.gold += back; s.tower = null; this.towers.splice(this.towers.indexOf(t), 1);
     for (const m of t.men) { this.dropSoldier(m); }
     this.soldiers = this.soldiers.filter((m) => m.tower !== t);

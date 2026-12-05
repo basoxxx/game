@@ -3,7 +3,7 @@
 const KEY = 'baso_serpentone_v1';
 const DEF = () => ({
   coins: 0, games: 0, wins: 0, kills: 0, eaten: 0, bestLen: 0, bestSurvive: 0, best: {},
-  mode: 'classica', arena: 'giardino', diff: 'normale', touch: 'joy',
+  mode: 'classica', arena: 'giardino', diff: 'normale', touch: 'joy', boost: 'btn',
   skin: 'lime', pattern: 'strisce', hat: 'nessuno', skin2: 'fragola',
   owned: { skin: ['lime', 'fragola'], pattern: ['tinta', 'strisce'], hat: ['nessuno'] },
   daily: {},
