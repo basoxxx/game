@@ -1,6 +1,7 @@
 // Stewards: superlicence penalty points, race bans, reserve drivers and fines.
 // In-race penalties are decided by CircuitSim (track limits, collisions, unsafe release,
 // pit-lane speeding, jump starts) and arrive here in results.penalties.
+import { rnd } from './rng.js';
 import { generateRookie, salaryFor, driverOverall } from './world.js';
 
 export const BAN_POINTS = 12;
@@ -17,8 +18,8 @@ export function reserveFor(state, team) {
   if (!r) {
     const taken = new Set(Object.values(state.teams).map((t) => t.reserve).filter(Boolean));
     const pool = Object.values(state.drivers).filter((d) => !d.teamId && !d.retired && !taken.has(d.id) && !d.nextTeam).sort((a, b) => driverOverall(b, state.category) - driverOverall(a, state.category));
-    r = pool[Math.min(pool.length - 1, 2 + Math.floor(Math.random() * 4))];
-    if (!r) { r = generateRookie(state.category); r.salary = salaryFor(r, state.category); r.number = 40 + Math.floor(Math.random() * 59); state.drivers[r.id] = r; }
+    r = pool[Math.min(pool.length - 1, 2 + Math.floor(rnd() * 4))];
+    if (!r) { r = generateRookie(state.category); r.salary = salaryFor(r, state.category); r.number = 40 + Math.floor(rnd() * 59); state.drivers[r.id] = r; }
     team.reserve = r.id;
   }
   r.reserveFor = team.id;

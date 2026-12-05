@@ -600,6 +600,17 @@ function initTooltips() {
     hide(); cur = el;
     timer = setTimeout(show, wasOn ? 40 : 380);
   });
+  // touch screens have no hover: a long press (about half a second) shows the tooltip and swallows the tap that ends it
+  let lp = 0, lpEl = null, lpX = 0, lpY = 0, swallow = 0;
+  document.addEventListener('touchstart', (e) => {
+    clearTimeout(lp); const t = e.touches[0]; lpX = t.clientX; lpY = t.clientY;
+    lpEl = e.target.closest?.('[data-tip]'); if (!lpEl) return;
+    lp = setTimeout(() => { hide(); cur = lpEl; mx = lpX; my = lpY; show(); swallow = Date.now() + 1500; clearTimeout(lp); setTimeout(hide, 3500); }, 520);
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (Math.hypot(t.clientX - lpX, t.clientY - lpY) > 10) clearTimeout(lp); }, { passive: true });
+  document.addEventListener('touchend', () => clearTimeout(lp), { passive: true });
+  document.addEventListener('touchcancel', () => clearTimeout(lp), { passive: true });
+  document.addEventListener('click', (e) => { if (swallow > Date.now()) { swallow = 0; e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('mousedown', hide, true);
   document.addEventListener('wheel', hide, { passive: true, capture: true });
   document.addEventListener('keydown', hide, true);
