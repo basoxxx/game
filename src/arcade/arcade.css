@@ -17,7 +17,7 @@
 .ar-daily-t b { font-family: var(--display); font-size: 26px; font-style: italic; text-transform: uppercase; }
 .ar-daily-t span { color: var(--text2); font-size: 14px; }
 .ar-daily-t em { font-style: normal; color: var(--gold); }
-.ar-games { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.ar-games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .ar-card { display: flex; flex-direction: column; background: var(--s1); border: 1px solid var(--line2); cursor: pointer; transition: transform .15s, border-color .15s, box-shadow .15s; overflow: hidden; min-width: 0; }
 .ar-card:hover, .ar-card:focus-visible { transform: translateY(-3px); border-color: var(--g); box-shadow: 0 10px 30px -12px var(--g); }
 .ar-art { line-height: 0; border-bottom: 2px solid var(--g); }
