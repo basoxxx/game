@@ -11,6 +11,8 @@ const fresh = () => ({
   parola: { played: 0, won: 0, streak: 0, maxStreak: 0, dist: [0, 0, 0, 0, 0, 0], lastWinKey: null, day: null, free: null },
   hang: { played: 0, won: 0, streak: 0, best: 0 },
   ana: { played: 0, best: 0, words: 0, pangrams: 0, day: null },
+  vf: { played: 0, best: 0, answered: 0, correct: 0, bestStreak: 0 },
+  par: { played: 0, best: 0, words: 0, longest: 0, day: null },
 });
 let cache = null;
 export function qzLoad() {
@@ -19,7 +21,7 @@ export function qzLoad() {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     const f = fresh();
     if (!d || d.v !== 1) return (cache = f);
-    cache = { ...f, ...d, opts: { ...f.opts, ...d.opts }, quiz: { ...f.quiz, ...d.quiz }, daily: { ...f.daily, ...d.daily }, parola: { ...f.parola, ...d.parola }, hang: { ...f.hang, ...d.hang }, ana: { ...f.ana, ...d.ana }, seen: d.seen || {}, owned: d.owned?.length ? d.owned : f.owned };
+    cache = { ...f, ...d, opts: { ...f.opts, ...d.opts }, quiz: { ...f.quiz, ...d.quiz }, daily: { ...f.daily, ...d.daily }, parola: { ...f.parola, ...d.parola }, hang: { ...f.hang, ...d.hang }, ana: { ...f.ana, ...d.ana }, vf: { ...f.vf, ...d.vf }, par: { ...f.par, ...d.par }, seen: d.seen || {}, owned: d.owned?.length ? d.owned : f.owned };
     return cache;
   } catch { return (cache = fresh()); }
 }

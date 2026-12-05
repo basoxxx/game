@@ -5,6 +5,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dailyWord, dailyQuestions, dailyPick, dayNumber, dateKey, scoreGuess, fold, canBuild, hash, rng, shuffle } from '../src/quiz/daily.js';
 import { HANGMAN } from '../src/quiz/data/hangman.js';
+import { VF } from '../src/quiz/data/vf.js';
+import * as PL from '../src/quiz/paroliere.js';
 
 let fails = 0, checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { fails++; console.error('✗ ' + msg); } };
@@ -99,6 +101,51 @@ for (const c of HANGMAN) {
     ok(w.h && w.h.length >= 6 && !w.h.toUpperCase().includes(w.w), `impiccato: indizio di ${w.w}`);
     ok(!hw.has(`${c.id}:${w.w}`), `impiccato duplicato ${w.w}`); hw.add(`${c.id}:${w.w}`);
   }
+}
+
+
+// ── Vero o falso lampo: the statement set
+ok(VF.length >= 150, `vero o falso: solo ${VF.length} frasi`);
+{
+  const seen = new Set(); let t = 0;
+  for (const [text, truth, why] of VF) {
+    ok(typeof text === 'string' && text.length >= 12 && text.length <= 130 && /[.»)]$/.test(text.trim()), `vero/falso: testo «${text}»`);
+    ok(typeof truth === 'boolean', `vero/falso: valore di «${text}»`);
+    ok(typeof why === 'string' && why.length >= 8 && why.length <= 200, `vero/falso: spiegazione di «${text}»`);
+    const k = norm(text); ok(!seen.has(k), `vero/falso: duplicato «${text}»`); seen.add(k);
+    ok(!/[|]/.test(text + why), 'vero/falso: separatore nel testo');
+    if (truth) t++;
+  }
+  const share = t / VF.length;
+  ok(share >= 0.4 && share <= 0.6, `vero/falso: equilibrio ${(share * 100).toFixed(0)}% di vere`);
+}
+
+// ── Paroliere: adjacency, solver, path finder, seeded grids
+ok(PL.NEIGHBOURS[0].length === 3 && PL.NEIGHBOURS[5].length === 8 && PL.NEIGHBOURS[1].length === 5, 'paroliere: vicini di angolo, centro, bordo');
+ok(PL.adjacent(0, 5) && PL.adjacent(5, 0) && !PL.adjacent(0, 2) && !PL.adjacent(3, 4) && !PL.adjacent(7, 7), 'paroliere: adiacenza (diagonali sì, bordo che «va a capo» no)');
+{
+  const set = new Set(ana), pre = PL.buildPrefixes(ana);
+  const grid = 'caoprmeitnsdlvuo'.split('');
+  const sol = PL.solve(grid, set, pre);
+  for (const [w, path] of sol) {
+    ok(path.map((i) => grid[i]).join('') === w && new Set(path).size === path.length && path.every((c, k) => !k || PL.adjacent(path[k - 1], c)), `paroliere: percorso valido per ${w}`);
+    ok(set.has(w) && w.length >= 3 && w.length <= 7, `paroliere: ${w} è una parola valida`);
+  }
+  // brute-force cross-check on one grid: every dictionary word is traceable iff the solver lists it
+  let miss = 0; for (const w of ana) { const p = PL.findPath(grid, w); if (!!p !== sol.has(w)) miss++; }
+  ok(miss === 0, `paroliere: solutore e ricerca del percorso concordano (${miss} differenze)`);
+  ok(PL.findPath(grid, 'zzz') === null && PL.findPath(grid, '').length === 0, 'paroliere: percorso assente / vuoto');
+  let n = 0, hasLong = 0, minAll = 99;
+  for (let sd = 1; sd <= 40; sd++) {
+    const a = PL.makeGrid(`t${sd}`, set, pre), b = PL.makeGrid(`t${sd}`, set, pre);
+    ok(a.grid.join('') === b.grid.join(''), `paroliere: griglia deterministica (${sd})`);
+    ok(a.grid.length === 16 && a.grid.every((c) => /^[a-z]$/.test(c)), 'paroliere: 16 lettere');
+    const vow = a.grid.filter((c) => 'aeiou'.includes(c)).length; ok(vow >= 5 && vow <= 8, `paroliere: vocali ${vow}`);
+    minAll = Math.min(minAll, a.solution.size); if ([...a.solution.keys()].some((w) => w.length >= 6)) hasLong++; n++;
+  }
+  ok(minAll >= 40 && hasLong === n, `paroliere: griglie con almeno 40 parole (min ${minAll}) e una da sei lettere o più`);
+  ok(PL.makeGrid('d1', set, pre).grid.join('') !== PL.makeGrid('d2', set, pre).grid.join(''), 'paroliere: semi diversi, griglie diverse');
+  ok(PL.wordPts('cane') === 20 && PL.wordPts('sole') === 20 && PL.wordPts('casa') === 20 && PL.wordPts('pasta') === 35 && PL.wordPts('amore') === 35 && PL.wordPts('abc') === 10, 'paroliere: punteggi');
 }
 
 console.log(`${checks} controlli · ${total} domande (${CATS.map((c, i) => `${c} ${sizes[i]}`).join(', ')}) · ${answers.length} soluzioni · ${valid.size} tentativi validi · ${ana.length} parole anagrammi`);
