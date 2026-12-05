@@ -67,6 +67,8 @@ export const GAMES = [
       { id: 'champ', icon: 'trophy', name: 'Campionato personalizzato', desc: 'Piste, punteggi, sprint, meteo e griglia a tua scelta.', go: () => App.go('mode-champ') },
       { id: 'daily', icon: 'calendar', name: 'Sfida del giorno', desc: 'Una sfida nuova ogni giorno, uguale per tutti.', go: () => App.go('mode-daily') },
       { id: 'tp', icon: 'hourglass', name: 'Team Principal a tempo', desc: 'Mini-stagione di 3 gare con gettoni sviluppo.', go: () => App.go('mode-tp') },
+      { id: 'coop', icon: 'users', name: 'Gioca in co-op', desc: 'Due team principal, una squadra: ospita un amico o entra con il suo codice.', tag: 'Nuovo', go: () => App.go('menu', { coop: 1 }) },
+      { id: 'coop-join', icon: 'right', name: 'Entra in una co-op', desc: 'Hai un codice da un amico? Entra nella sua partita e guida un’auto della sua squadra.', go: () => App.go('coop', { manual: 1 }) },
       { id: 'pitwall', icon: 'display', name: 'Collega muretto box', desc: 'Usa questo dispositivo come secondo schermo della gara: tempi, strategia, diretta.', go: () => App.go('pitwall', { code: null }) },
     ],
   },
@@ -200,6 +202,7 @@ registerScreen({
 // Deep links: ?game=apex|derby|voragine|orda skips the hub (handy for shortcuts and tests)
 export function launchTarget() {
   if (new URLSearchParams(location.search).has('pitwall')) return 'pitwall'; // ?pitwall=CODE|local: the pit wall second screen
+  if (new URLSearchParams(location.search).has('coop')) return 'coop'; // ?coop=CODE|local: join an Apex co-op game
   const q = new URLSearchParams(location.search);
   const g = q.has('join') ? q.get('g') : q.get('game'); // ?join=CODE&g=<game>: an online room link (src/net/lobby.js)
   if (g === 'apex') return 'menu';

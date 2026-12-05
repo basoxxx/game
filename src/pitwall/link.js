@@ -12,7 +12,7 @@
 //   messages over ~14000 chars are split and reassembled transparently on WebRTC.
 import { createTransportHost, createTransportViewer, brokerOverride as bo, brokerConfig as bcfg, hasBroadcast as hb, newCode as nc, normCode as norm } from '../net/transport.js';
 
-const CFG = {
+export const PITWALL_NET = {
   channel: 'apex-pitwall', prefix: 'apexdyn-pw-', brokerParam: 'pwbroker', brokerKey: 'apex_pitwall_broker', ttl: 9000,
   labels: {
     local: 'Finestra su questo computer', remote: 'Dispositivo remoto', noBroadcast: 'Questo browser non supporta le finestre collegate',
@@ -22,14 +22,14 @@ const CFG = {
 };
 export const newCode = nc;
 export const normCode = norm;
-export function brokerOverride() { return bo(CFG); }
-export function brokerConfig() { return bcfg(CFG); }
+export function brokerOverride() { return bo(PITWALL_NET); }
+export function brokerConfig() { return bcfg(PITWALL_NET); }
 export function hasBroadcast() { return hb(); }
 
 // ================= HOST =================
 // opts: { onCommand(cmd, viewer) -> {ok, msg}|void, onMessage(msg, viewer), onViewers(list), onRemote(status), getMeta(), getHello() }
 export function createHost(opts = {}) {
-  return createTransportHost({ ...CFG, ...opts, labels: CFG.labels });
+  return createTransportHost({ ...PITWALL_NET, ...opts, labels: PITWALL_NET.labels });
 }
 
 // ================= VIEWER =================
@@ -38,7 +38,7 @@ export function createHost(opts = {}) {
 export function createViewer(code, opts = {}) {
   const { coop, live, hello, ...rest } = opts;
   return createTransportViewer(code, {
-    ...CFG, ...rest, labels: CFG.labels, local: false,
+    ...PITWALL_NET, ...rest, labels: PITWALL_NET.labels, local: false,
     hello: () => ({ ...((typeof hello === 'function' ? hello() : hello) || {}), ...(coop ? { coop } : {}) }),
     // a live race on another host wins over ours when ours is not live
     switchTo: (m) => m.t === 'state' && m.s?.live && !live?.(),

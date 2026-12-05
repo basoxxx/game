@@ -34,6 +34,7 @@ lazyScreens({
   weekend: () => import('./screens/weekend.js'),
   rally: () => import('./screens/rallyweekend.js'),
   pitwall: () => import('./screens/pitwall.js'),
+  coop: () => import('./screens/coop.js'), // Apex co-op: join a friend's game / waiting room
   ...hubScreens, // plug-in games of the Baso Hub (src/hub/games/*.js)
   ...Object.fromEntries(['hub', 'inbox', 'standings', 'calendar', 'career', 'halloffame', 'car', 'drivers', 'market', 'staff', 'finance', 'paddock', 'results', 'seasonend'].map((id) => [id, career])),
 });
@@ -45,10 +46,14 @@ App.go(launchTarget() || (new URLSearchParams(location.search).has('intro') ? 'i
 window.addEventListener('beforeunload', () => { if (S()) saveGame(); });
 window.__apex = { App, S, audio: audioDebug, sound: Audio, perf: { boot: performance.now() } };
 // Muretto box: a pit wall window opened on this computer finds the game by itself (no network involved)
-if (!new URLSearchParams(location.search).has('pitwall') && typeof BroadcastChannel !== 'undefined') {
+// (never in a co-op guest's window: it would answer its own hello)
+if (!new URLSearchParams(location.search).has('pitwall') && !new URLSearchParams(location.search).has('coop') && typeof BroadcastChannel !== 'undefined') {
   const pw = new BroadcastChannel('apex-pitwall');
-  pw.onmessage = (e) => { if (e.data?.role === 'viewer' && e.data.t === 'hello') { pw.close(); import('./pitwall/host.js').then((m) => m.startHost()).catch((x) => console.warn('pitwall', x)); } };
+  pw.onmessage = (e) => { if (window.__apexCoopGuest) return; if (e.data?.role === 'viewer' && e.data.t === 'hello') { pw.close(); import('./pitwall/host.js').then((m) => m.startHost()).catch((x) => console.warn('pitwall', x)); } };
 }
+
+// Apex co-op: a host window reloaded while hosting arms the co-op again (sessionStorage)
+try { if (sessionStorage.getItem('apex_coop_host') && !new URLSearchParams(location.search).has('coop')) import('./coop/host.js').then((m) => m.rearmCoop()).catch((x) => console.warn('coop', x)); } catch { /* */ }
 
 // Idle warm-up: quality probe (first run only), then the screen chunks in the order a player meets them
 const idle = (fn, t = 1200) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: t }) : setTimeout(fn, 200));

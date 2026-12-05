@@ -84,7 +84,7 @@ registerScreen({
                 <span class="lbl">Avversari</span><div class="row wrap gap4">${Object.entries(DIFF_N).map(([k, n]) => opt('diff', k, n)).join('')}</div>
               </div></div>
           </div>
-          <div class="qr-go"><div class="qg-sum"><b>${esc(team.name)}</b><span>${esc(tr.name)} · ${LEN_N[Q.len]} · ${WX_N[Q.weather]} · ${Q.skip ? 'Solo gara' : 'Weekend completo'}${Q.cat !== 'rally' && Q.grid !== 'quali' ? ' · ' + GRID_N[Q.grid] : ''}${Q.cat === 'rally' && Q.night ? ' · Notturna' : ''}${Q.diff !== 'normal' ? ' · ' + DIFF_N[Q.diff] : ''}</span></div><button class="btn primary xl" style="min-width:300px" data-a="go">${icon('flag')} Vai in pista</button>
+          <div class="qr-go"><div class="qg-sum"><b>${esc(team.name)}</b><span>${esc(tr.name)} · ${LEN_N[Q.len]} · ${WX_N[Q.weather]} · ${Q.skip ? 'Solo gara' : 'Weekend completo'}${Q.cat !== 'rally' && Q.grid !== 'quali' ? ' · ' + GRID_N[Q.grid] : ''}${Q.cat === 'rally' && Q.night ? ' · Notturna' : ''}${Q.diff !== 'normal' ? ' · ' + DIFF_N[Q.diff] : ''}</span></div><button class="btn lg qr-coop ${document.getElementById('coop-bar') ? 'active' : ''}" data-a="coop" data-tip="Gioca in co-op: un amico guida l’altra auto della squadra">${icon('users')} ${document.getElementById('coop-bar') ? 'Co-op attiva' : 'Gioca in co-op'}</button><button class="btn primary xl" style="min-width:300px" data-a="go">${icon('flag')} Vai in pista</button>
           </div>
         </div>
       </div></div>`;
