@@ -29,22 +29,7 @@ export async function loadCats(ids) { const out = {}; await Promise.all(ids.map(
 export const loadAll = () => loadCats(CATS.map((c) => c.id));
 export function countLoaded() { return Object.values(loaded).reduce((n, l) => n + l.length, 0); }
 
-// next question for a category: unseen first; when a category (at that difficulty) is used up its history
-// is cleared and it starts over. `avoid` keeps one game free of duplicates whatever happens.
-export function pickFrom(bank, cat, diff, avoid) {
-  const d = qzLoad(); const seen = new Set(d.seen[cat] || []);
-  const all = bank[cat].filter((q) => !avoid.has(q.id));
-  const byDiff = diff ? all.filter((q) => q.d === diff) : all;
-  let pool = byDiff.filter((q) => !seen.has(q.id));
-  if (!pool.length) {
-    // pool exhausted: forget the ones of this difficulty and start again
-    const drop = new Set(byDiff.map((q) => q.id));
-    d.seen[cat] = (d.seen[cat] || []).filter((id) => !drop.has(id)); qzSave(d);
-    pool = byDiff.length ? byDiff : all;
-  }
-  const q = pool[Math.floor(Math.random() * pool.length)];
-  return q;
-}
+export { pickFrom } from './picker.js';
 export function markSeen(q) {
   const d = qzLoad(); const l = (d.seen[q.cat] ||= []);
   if (!l.includes(q.id)) l.push(q.id);

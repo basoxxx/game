@@ -5,6 +5,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dailyWord, dailyQuestions, dailyPick, dayNumber, dateKey, scoreGuess, fold, canBuild, hash, rng, shuffle } from '../src/quiz/daily.js';
 import { HANGMAN } from '../src/quiz/data/hangman.js';
+import { pickFrom } from '../src/quiz/picker.js';
 
 let fails = 0, checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { fails++; console.error('✗ ' + msg); } };
@@ -44,6 +45,14 @@ ok(Math.max(...sizes) <= 2 * Math.min(...sizes), `categorie sbilanciate ${sizes}
 // the right answer is spread over the four positions (no "always A")
 const pos = [0, 0, 0, 0]; for (const c of CATS) for (const q of bank[c]) pos[q.c]++;
 ok(Math.min(...pos) > total * 0.15, `posizione risposta giusta sbilanciata ${pos}`);
+// the picker never comes back empty: `avoid` covering a whole category falls back to the full bank
+{
+  const all = new Set(bank.motori.map((q) => q.id));
+  const q1 = pickFrom(bank, 'motori', 0, all); ok(q1 && bank.motori.includes(q1), 'pickFrom: categoria intera esclusa');
+  const q2 = pickFrom(bank, 'motori', 2, all); ok(q2 && q2.d === 2, `pickFrom: difficoltà 2 con categoria esclusa ${q2?.d}`);
+  const left = new Set(bank.motori.slice(1).map((q) => q.id));
+  const q3 = pickFrom(bank, 'motori', 0, left); ok(q3 && q3.id === bank.motori[0].id, 'pickFrom: deve preferire le domande non escluse');
+}
 
 // ── word lists
 const answers = json('src/quiz/data/words/answers.json');
