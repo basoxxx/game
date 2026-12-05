@@ -1582,3 +1582,43 @@ export function audioDebug() {
   return { state: ctx.state, rms: Math.sqrt(rms / d.length), peak, peakHz: (bi * ctx.sampleRate) / a.fftSize, mood: music.mood, song: music.cur?.name, section: music.cur?.section?.name, songs: music.songs.length, voices, passLive, engine: engine ? { key: engine.key, gear: engine.gear, thr: +engine.thr.toFixed(2), boost: +engine.boost.toFixed(2) } : null, paddock: !!ambience.paddock, scene };
 }
 export function audioSpectrum(out) { if (!ctx) return null; const a = B.analyser; const fd = out || new Uint8Array(a.frequencyBinCount); a.getByteFrequencyData(fd); return fd; }
+
+// ---------------------------------------------------------------------------
+// Calcetto Baso sound kit: ball, boards, posts, whistle, goal horn and the crowd
+// ---------------------------------------------------------------------------
+const cwT = {};
+const cfree = (k, ms) => { const t = performance.now(); if (t - (cwT[k] || 0) < ms) return false; cwT[k] = t; return true; };
+export const csfx = {
+  kick(power = 0.5, pass = false) {
+    if (!cfree('kick', 40) || !ac()) return; const t = now();
+    osc('sine', 120 + power * 70, t, 0.1, 0.1 + power * 0.07, { slide: 0.38 });
+    nz(0.05 + power * 0.04, 0.05 + power * 0.04, { t, type: 'lowpass', f: 900 + power * 900 });
+    if (!pass) osc('triangle', 520, t, 0.05, 0.02, { slide: 0.5, cut: 2400 });
+  },
+  touch() { if (!cfree('touch', 90) || !ac()) return; const t = now(); osc('sine', 150, t, 0.05, 0.04, { slide: 0.6 }); nz(0.03, 0.02, { t, type: 'lowpass', f: 700 }); },
+  wall(s = 10) { if (!cfree('wall', 60) || !ac()) return; const t = now(), k = Math.min(1, s / 28); osc('sine', 210, t, 0.07, 0.03 + k * 0.05, { slide: 0.55, pan: rnd(-0.4, 0.4) }); nz(0.05, 0.015 + k * 0.03, { t, type: 'highpass', f: 2600 }); },
+  post() { if (!cfree('post', 80) || !ac()) return; const t = now(); bell(rnd(820, 980), t, 0.7, 0.05, { ratio: 2.76, index: 2.4, rev: 0.3 }); osc('sine', 130, t, 0.1, 0.06, { slide: 0.5 }); nz(0.06, 0.04, { t, f: 3000, q: 2 }); },
+  net() { if (!cfree('net', 120) || !ac()) return; nz(0.32, 0.05, { type: 'lowpass', f: 1400, sweep: 260, a: 0.02 }); },
+  tackle() { if (!cfree('tackle', 120) || !ac()) return; const t = now(); nz(0.14, 0.07, { t, f: 600, q: 1, sweep: 220 }); osc('sine', 90, t, 0.18, 0.1, { slide: 0.5 }); },
+  dash() { if (!cfree('dash', 150) || !ac()) return; nz(0.18, 0.025, { f: 900, q: 1.5, sweep: 2600, a: 0.04 }); },
+  smash() { if (!cfree('smash', 100) || !ac()) return; const t = now(); nz(0.1, 0.07, { t, f: 2200, q: 2 }); osc('square', 260, t, 0.08, 0.04, { slide: 0.4, cut: 1400 }); osc('sine', 90, t, 0.15, 0.1, { slide: 0.45 }); },
+  save() { if (!cfree('save', 150) || !ac()) return; const t = now(); nz(0.1, 0.06, { t, type: 'lowpass', f: 1200 }); osc('sine', 100, t, 0.12, 0.09, { slide: 0.5 }); crowdCheer(0.45); },
+  count(n = 1) { if (!ac()) return; const t = now(); osc('square', 740 - n * 40, t, 0.2, 0.035, { cut: 2600 }); osc('sine', 740 - n * 40, t, 0.25, 0.06); },
+  whistle(long = false) {
+    if (!ac()) return; const t = now(), d = long ? 0.9 : 0.4;
+    duck(0.4, d + 0.3, ['music']);
+    for (const f of [2860, 3010]) osc('sine', f, t, d, 0.04, { a: 0.02, slide: 1.02, slideT: d * 0.3 });
+    nz(d, 0.02, { t, type: 'highpass', f: 5000 });
+  },
+  goal(big = 1) {
+    if (!ac()) return; const t = now();
+    duck(0.55, 3, ['music']);
+    [57, 61, 64].forEach((n, i) => brass(mtof(n + 12), t + 0.04 * i, 1.1, 0.05, (i - 1) * 0.3));
+    brass(mtof(69), t + 0.5, 1.1, 0.05, 0);
+    nz(0.5, 0.05, { t, type: 'highpass', f: 4000 });
+    crowdCheer(1.3 * big);
+  },
+  miss() { if (!ac()) return; const t = now(); osc('sawtooth', 220, t, 0.45, 0.025, { slide: 0.6, cut: 700 }); crowdCheer(0.3); },
+  crowd(v) { try { ambience.setCrowd(v); } catch { /* */ } },
+  cheer(a = 0.6) { crowdCheer(a); },
+};
