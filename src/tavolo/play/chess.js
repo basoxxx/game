@@ -266,7 +266,7 @@ export class ChessGame {
     this.maybeCPU();
   }
   tickClock() {
-    const c = this.clock; if (!c || !c.running || this.over || this.shell.dlg.hidden === false) { if (c) c.last = performance.now(); return; }
+    const c = this.clock; if (!c || !c.running || this.over || this.shell.dlg.hidden === false || document.hidden) { if (c) c.last = performance.now(); return; }
     const now = performance.now(), s = this.pos.side; c.left[s] -= now - c.last; c.last = now;
     if (c.left[s] <= 0) {
       c.left[s] = 0;
