@@ -2,7 +2,7 @@
 // Each driver has a limited number of components per season. Components wear race after race:
 // a worn PU loses a little power and is much more likely to fail. Fitting an extra element over
 // the allocation costs grid places (10 for the first extra PU, 5 for each further element).
-import { clamp, rand, chance } from './rng.js';
+import { clamp, rand, chance, rnd } from './rng.js';
 import { puWearMult } from './depth.js';
 
 export const COMP_TYPES = {
@@ -76,7 +76,7 @@ export function compFailMult(state, d) {
 export function failureComponent(state, d) {
   const c = ensureComp(state, d);
   const wi = 0.6 + c.ice.wear, wg = 0.35 + c.gb.wear * 0.8;
-  return Math.random() * (wi + wg) < wi ? 'ice' : 'gb';
+  return rnd() * (wi + wg) < wi ? 'ice' : 'gb';
 }
 
 // Wear accumulated over a race weekend

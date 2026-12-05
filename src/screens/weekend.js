@@ -26,6 +26,7 @@ import { isLiveSession, sessionRender, sessionMount, sessionStop, sessionActions
 import { plannerPanel, plannerActions, raceStrategyHTML, adviceHTML, ensurePlan, isDryPlan, racePlan } from './planner.js';
 import { optimise, normalizePlan } from '../engine/strategy.js';
 import { load3D } from './loader3d.js';
+import { whyHTML } from './whycard.js';
 import { tvUpdate, trackerUpdate, stintChartSVG, liveStandingsHTML, analysisHTML, defaultSel } from './broadcast.js';
 import { IncidentFx } from '../ui/race3d-incidents.js';
 import { saveReel, HL_TYPES } from '../engine/highlights.js';
@@ -135,6 +136,8 @@ registerScreen({
     view2d() { disable3D(); renderViewBtns(); },
     replay() { if (R.replay) stopReplay(); else startReplay(); },
     'rp-inc'() { document.getElementById('rp-prompt')?.remove(); if (!R.replay) startReplay({ inc: R.rpInc }); },
+    'why-open'() { const ov = document.getElementById('finish-overlay'); if (!ov || !R.sim || ov.querySelector('.why-wrap')) return; ov.insertAdjacentHTML('beforeend', whyHTML(R.sim)); },
+    'why-close'() { document.querySelector('#finish-overlay .why-wrap')?.remove(); },
     'race-hl'() { const reel = raceReel(); if (reel) openHighlights(reel); },
     focus(el) { R.focus = el.dataset.key; updateBoard(); },
     gapmode() { R.gapMode = R.gapMode === 'int' ? 'lead' : 'int'; updateBoard(); },
@@ -241,7 +244,7 @@ function mountRace() {
   const tr = getTrack(st.category, w.trackId);
   const setups = Object.fromEntries(Object.entries(w.cars).map(([k, c]) => [k, c.q]));
   const isSprint = w.sprint && !w.sprintDone;
-  R.sim = new CircuitSim(st, tr, { grid: isSprint || !w.sprintGrid ? w.quali.grid : w.quali.grid, setups, weather: { plan: w.weather.plan, isRain: w.weather.isRain, trackTemp: w.weather.trackTemp }, laps: isSprint ? w.sprintLaps : w.laps });
+  R.sim = new CircuitSim(st, tr, { grid: isSprint || !w.sprintGrid ? w.quali.grid : w.quali.grid, setups, weather: { plan: w.weather.plan, isRain: w.weather.isRain, trackTemp: w.weather.trackTemp }, laps: isSprint ? w.sprintLaps : w.laps, seed: !isSprint && st.modeRun?.setup?.seed != null ? st.modeRun.setup.seed + (st.round || 0) : undefined });
   R.sim.isSprint = isSprint;
   R.sim.onPit = (c, stat) => {
     if (!c.isPlayer) return;
@@ -837,7 +840,7 @@ function finishHTML(st, res, best, reel) {
       <div class="fin-podium">${step(cls[1], 52)}${step(cls[0], 74)}${step(cls[2], 36)}</div>
       <div class="fin-mine"><span class="fin-lbl">I tuoi piloti</span>${mine || '—'}</div>
       ${fk ? `<div class="fin-fl"><i></i>Giro più veloce: <b>${esc(sim.driver(fk).name)}</b> <span class="lap-t">${fmtTime(res.fastest.time)}</span></div>` : ''}
-      <div class="row mt16 wrap fin-btns">${reel?.clips?.length ? `<button class="btn lg" data-a="race-hl">${icon('replay')} Highlights</button>` : ''}<button class="btn lg" data-a="an-open">${icon('chart')} Analisi gara</button><button class="btn primary xl" data-a="finish-race">Vai ai risultati ${icon('right')}</button></div></div></div>`;
+      <div class="row mt16 wrap fin-btns">${reel?.clips?.length ? `<button class="btn lg" data-a="race-hl">${icon('replay')} Highlights</button>` : ''}<button class="btn lg" data-a="why-open" data-tip="I fattori che hanno pesato di più sul tuo risultato; soste e strategia a confronto col vincitore">${icon('flag')} Perché?</button><button class="btn lg" data-a="an-open">${icon('chart')} Analisi gara</button><button class="btn primary xl" data-a="finish-race">Vai ai risultati ${icon('right')}</button></div></div></div>`;
 }
 // the race's highlights reel (built once, at the flag)
 function raceReel() {

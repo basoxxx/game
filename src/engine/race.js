@@ -5,7 +5,7 @@ import { physicsLap, trackGeometry, referenceProfile, drsZones } from './trackph
 import { CircuitRecorder } from './highlights.js';
 import { tyreModel, degPenalty, tempPenalty, weatherFactor, strategyOptions } from './tyres.js';
 import { optimise, planCost, normalizePlan, FUEL_SAVE } from './strategy.js';
-import { rand, randInt, chance, clamp, gauss, pick, mulberry32 } from './rng.js';
+import { rand, randInt, chance, clamp, gauss, pick, mulberry32, rnd, withRng } from './rng.js';
 import { compEnabled, compLapFactor, compFailMult, failureComponent, prepareComponents, applyGridPenalties } from './components.js';
 import { substituteBanned } from './stewards.js';
 import { hasPerk } from './progress.js';
@@ -317,7 +317,12 @@ export const ENGINE_MAPS = { low: { name: 'Risparmio', pace: 0.22, fuel: 0.955, 
 export const defaultOrders = () => ({ battle: 'ask', sc: 'ask', issue: 'ask', radio: 'ask', pushTrig: false, saveTrig: false });
 
 export class CircuitSim {
-  constructor(state, track, { grid, setups, weather, laps }) {
+  constructor(state, track, opts) {
+    // opts.seed: every random draw of the race (constructor and steps) comes from one seeded stream
+    this._rng = opts.seed != null ? mulberry32(opts.seed) : null;
+    withRng(this._rng, () => this._init(state, track, opts));
+  }
+  _init(state, track, { grid, setups, weather, laps }) {
     this.state = state; this.track = track;
     this.C = CATEGORIES[state.category];
     this.cat = state.category;
@@ -383,7 +388,7 @@ export class CircuitSim {
     this.traffic = [];
     if (this.endurance) {
       const GT = [['#0b6e4f', '#f2c14e'], ['#1d3557', '#e63946'], ['#ffffff', '#ff5400'], ['#2b2d42', '#8d99ae'], ['#ffb703', '#023047'], ['#6a040f', '#ffba08'], ['#3a86ff', '#ffbe0b'], ['#14213d', '#fca311'], ['#e9ecef', '#212529'], ['#7209b7', '#f72585'], ['#008000', '#ffffff'], ['#d00000', '#000000']];
-      GT.forEach((col, i) => this.traffic.push({ key: `gt#${i}`, dist: -0.15 - i * 0.012, lt: track.lap * (1.115 + Math.random() * 0.03), colors: col, num: 20 + i * 7 }));
+      GT.forEach((col, i) => this.traffic.push({ key: `gt#${i}`, dist: -0.15 - i * 0.012, lt: track.lap * (1.115 + rnd() * 0.03), colors: col, num: 20 + i * 7 }));
     }
     this.log(`Partenza! ${this.laps} giri a ${track.circuit}. Temperatura asfalto ${this.trackTemp}°C.`, 'start', null, true);
     // incidents (where on the lap, which way the car goes) and the highlights recorder
@@ -439,7 +444,7 @@ export class CircuitSim {
     const cs = this._corners || [];
     if (!cs.length) return { f: Math.min(0.97, from + rand(0.05, 0.9) * (1 - from)), dir: chance(0.5) ? 1 : -1, next: false };
     let pool = cs.filter((k) => k.f > from + 0.015); const next = !pool.length; if (next) pool = cs;
-    let r = Math.random() * pool.reduce((a, k) => a + k.w, 0);
+    let r = rnd() * pool.reduce((a, k) => a + k.w, 0);
     for (const k of pool) { r -= k.w; if (r <= 0) return { ...k, next }; }
     return { ...pool[pool.length - 1], next };
   }
@@ -568,7 +573,7 @@ export class CircuitSim {
     const hh = duel.heat + 17;
     if (hh >= 30 || a.isPlayer || b.isPlayer) {
       this.rivalRadio(radioFury(da, db, hh), a.key, true, hh >= 40);
-      this.queueRadio(5 + Math.random() * 5, radioReply(db, da, hh), b.key, hh >= 60);
+      this.queueRadio(5 + rnd() * 5, radioReply(db, da, hh), b.key, hh >= 60);
       this.comment(commentaryFury(da, db, hh), a.key, true);
     } else this.rivalRadio(radioContact(db, da, duel.heat), a.key, true);
     const side = P.z.dir;
@@ -639,7 +644,7 @@ export class CircuitSim {
     if (!this.planCache[key]) this.planCache[key] = strategyOptions(this.cat, this.track, this.laps, this.scale, this.wearMult(c, 'normal'), this.pitLoss);
     const opts = this.planCache[key];
     // smarter AIs pick near-optimal strategies; weaker ones gamble
-    const k = Math.min(opts.length - 1, Math.floor((1 - c.smart) * 6 * Math.random()));
+    const k = Math.min(opts.length - 1, Math.floor((1 - c.smart) * 6 * rnd()));
     const o = opts[k];
     return o.stints.map((s) => ({ c: s.c, laps: Math.max(1, Math.round(s.laps + gauss(0, 1 - c.smart))) }));
   }
@@ -1468,7 +1473,7 @@ export class CircuitSim {
     if (!COMPOUNDS[c.tyre].wet && nextRain > 0.3 && this.rain < 0.2) opts.push({ type: 'rain', w: 3, text: `${first}: «Vedo nuvole nere, inizia a piovigginare in curva 1. Che facciamo?»` });
     if (c.ers < 15) opts.push({ type: 'ers', w: 1, text: `${first}: «Batteria a terra, la ricarico?»` });
     if (!opts.length || !chance(0.45)) return;
-    const o = opts[Math.floor(Math.random() * opts.length)];
+    const o = opts[Math.floor(rnd() * opts.length)];
     this._lastRadio = this.time;
     this.log(`📻 ${o.text}`, 'radio', c.key, true);
     const L = { pit: ['Box, box!', 'Resta fuori'], pass: ['Ok, scambio di posizioni', 'Negativo, mantenete'], push: ['Vai, attacca!', 'Gestisci'], rain: ['Box per le gomme da bagnato', 'Resta fuori'], ers: ['Sì, ricarica', 'No, continua così'] }[o.type];
@@ -1638,7 +1643,7 @@ export class CircuitSim {
       if (!att || !vic) continue;
       const da = this.state.drivers[inv.da], dv = this.state.drivers[inv.dv];
       const pAtt = clamp(0.5 + (75 - da.attrs.race) / 120 + (inv.severe ? 0.08 : 0), 0.3, 0.75);
-      const r = Math.random();
+      const r = rnd();
       let guilty = null, type = 'col';
       if (r < pAtt) guilty = att; else if (r < pAtt + 0.1) { guilty = vic; type = 'defend'; }
       if (!guilty) { this.log(`⚖ Commissari: contatto ${da.name}–${dv.name} classificato come incidente di gara. Nessuna azione.`, 'info', att.key, att.isPlayer || vic.isPlayer); continue; }
@@ -1842,7 +1847,7 @@ export class CircuitSim {
     // it happens at the first braking zone: a third car can be collected (pile-up)
     const c3 = n >= 10 && chance(0.3) ? order[i + 2] : null;
     const k1 = (this._corners || []).find((k) => k.f > 0.02) || { f: 0.1, dir: 1 };
-    a._inc = { kind: 't1', at: k1.f, side: -k1.dir, b: b.key, c3: c3?.key || null, r: Math.random() };
+    a._inc = { kind: 't1', at: k1.f, side: -k1.dir, b: b.key, c3: c3?.key || null, r: rnd() };
   }
   t1Incident(a, x) {
     const b = this.cars.find((y) => y.key === x.b && y.status === 'running'); if (!b) return;
@@ -2119,11 +2124,11 @@ export class CircuitSim {
     crashP *= this.realism.damage;
     if (chance(crashP)) {
       // the roll is made at the line; the incident itself happens later on this lap, in a corner
-      const r = Math.random();
+      const r = rnd();
       this.scheduleIncident(c, r < 0.42 ? 'crash' : r < 0.72 ? 'barrier' : 'spin');
     }
     if (chance(failP)) {
-      const r = Math.random();
+      const r = rnd();
       if (r < 0.55) {
         if (compEnabled(this.state) && chance(0.65)) {
           const part = failureComponent(this.state, d);
@@ -2178,7 +2183,8 @@ export class CircuitSim {
     c.lapTarget = this.computeLap(c);
   }
 
-  step(dt) {
+  step(dt) { return withRng(this._rng, () => this._step(dt)); }
+  _step(dt) {
     if (this.finished) return;
     this.time += dt;
     const running = this.cars.filter((c) => c.status === 'running');
@@ -2266,7 +2272,7 @@ export class CircuitSim {
             if (c._tr === tag) continue;
             c._tr = tag;
             const dr = this.driver(c);
-            const loss = (0.15 + Math.random() * 0.9) * (1.35 - dr.attrs.race / 100) * (this.night ? 1.4 : 1) * (this.rain > 0.3 ? 1.5 : 1);
+            const loss = (0.15 + rnd() * 0.9) * (1.35 - dr.attrs.race / 100) * (this.night ? 1.4 : 1) * (this.rain > 0.3 ? 1.5 : 1);
             this.lose(c, loss, 0.16); c.ledger.traffic += loss;
             if (c.isPlayer && loss > 0.7 && chance(0.35)) this.log(`🚦 Traffico GT: ${dr.name} perde ${loss.toFixed(1)}s nel doppiaggio.`, 'warn', c.key, true);
             if (chance(0.0025 * (1.4 - dr.attrs.cons / 100))) { this.noteIncident(c, 'contact', { loss: 0.6 }); c.damage += rand(0.3, 0.8); this.log(`⚠ Contatto con una GT per ${dr.name}: danni!`, 'warn', c.key, true); }
