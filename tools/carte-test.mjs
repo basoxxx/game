@@ -130,7 +130,7 @@ const configs = (g) => {
 };
 for (const g of games) {
   const t0 = Date.now(); let matches = 0, rounds = 0, moves = 0;
-  const per = g.id === 'scopa' || g.id === 'briscola' ? (QUICK ? 60 : 250) : (QUICK ? 30 : 150);
+  const per = g.id === 'scopa' || g.id === 'briscola' || g.id === 'rubamazzo' ? (QUICK ? 60 : 250) : g.id === 'tressette' ? (QUICK ? 10 : 40) : (QUICK ? 30 : 150); // tressette: the Difficile CPU searches; tools/carte-tressette-test.mjs does the rest
   t(`${g.id}: ${per} partite IA contro IA per configurazione senza mosse illegali`, () => {
     for (const cfg of configs(g)) {
       for (let i = 0; i < per; i++) {
