@@ -1,7 +1,7 @@
 // Baso Hub online browser test (Playwright): two pages of the same browser context play Tavolo Baso online
 // through the "Stesso computer" BroadcastChannel backend: create a room, join it (lobby UI and ?join= link),
 // Quattro in fila to the end + rematch + host leaving, chess with a guest reload (reconnect keeps the seat)
-// and a resignation, a few moves of Dama, Battaglia navale (hidden fleets, a whole battle), then the Muretto box link (regression: it now runs on
+// and a resignation, a few moves of Dama, Battaglia navale (hidden fleets, a whole battle), Reversi (rematch, resignation) and Mulino (a mill with its capture), then the Muretto box link (regression: it now runs on
 // src/net/transport.js). Asserts both boards match after every move and zero console errors.
 //   npx vite build && npx vite preview --port 4683 --strictPort
 //   node tools/net-e2e.mjs [baseUrl] [outDir]
@@ -207,6 +207,74 @@ console.log('▸ Battaglia navale online');
   step(`flotta dell’ospite affondata in ${cells.length} colpi, mari uguali sui due lati`);
   await A.click('.tv-dcard [data-tv=menu]');
   await B.waitForFunction(() => /interrotta/i.test(document.querySelector('.tv-dcard h2')?.textContent || ''), null, { timeout: 15000 }).catch(() => fail('navale: l’ospite non viene avvisato'));
+}
+
+// ───────── Reversi: legal squares picked from the side to move, boards equal after every move, rematch, resignation
+console.log('▸ Reversi online');
+{
+  const code = await hostRoom('reversi', { first: 1, dots: true });
+  await B.goto(`${BASE}?join=${code}&g=tavolo&local=1`);
+  await B.waitForSelector('.nl-seat.me', { timeout: 20000 });
+  await startBoth('reversi');
+  let s = [await T(A), await T(B)];
+  if (s[0].me !== 1 || s[1].me !== 2) fail(`reversi: colori ${s[0].me}/${s[1].me}`);
+  const id = (sq) => `${sq & 7},${sq >> 3}`;
+  // the guest cannot move on the host's turn, an illegal square does nothing
+  await tap(B, id(s[1].legal[0])); await B.waitForTimeout(400);
+  if ((await T(A)).moves.length) fail('reversi: l’ospite ha mosso fuori turno');
+  await tap(A, '0,0'); await A.waitForTimeout(300);
+  if ((await T(A)).moves.length) fail('reversi: mossa illegale accettata');
+  for (let i = 0; i < 6; i++) {
+    const p = i % 2 ? B : A, st = await T(p);
+    if (!st.legal.length) break;
+    await tap(p, id(st.legal[i % st.legal.length])); await same('moves', i + 1, `reversi mossa ${i + 1}`);
+  }
+  const [a, b] = [await T(A), await T(B)];
+  if (JSON.stringify(a.b) !== JSON.stringify(b.b)) fail('reversi: scacchiere diverse');
+  if (a.count[0] + a.count[1] !== 4 + a.moves.length) fail(`reversi: dischi ${a.count} dopo ${a.moves.length} mosse`);
+  await A.screenshot({ path: `${OUT}/reversi-host.png` }); await B.screenshot({ path: `${OUT}/reversi-guest.png` });
+  step('sei mosse uguali sui due lati (dischi ribaltati)');
+  // the guest resigns: both sides see it, the host wins
+  await B.keyboard.press('Escape'); await B.waitForSelector('.tv-dcard [data-tv=resign]'); await B.click('.tv-dcard [data-tv=resign]');
+  for (const p of [A, B]) await p.waitForFunction(() => window.__tavolo?.state?.()?.over?.why === 'abbandono', null, { timeout: 15000 }).catch(() => fail(`reversi ${p.tag}: abbandono non visto`));
+  await A.waitForSelector('.tv-dcard h2'); const rt = await A.$eval('.tv-dcard h2', (e) => e.textContent);
+  if (!/abbandona/i.test(rt)) fail(`reversi: titolo abbandono ${rt}`);
+  await A.screenshot({ path: `${OUT}/reversi-host-end.png` });
+  // rematch asked by the host: colours swap
+  await A.click('.tv-dcard [data-tv=again]');
+  for (const p of [A, B]) await p.waitForFunction(() => { const s = window.__tavolo?.state?.(); return s?.online && s.moves.length === 0 && !s.over && window.__tavolo.overlay; }, null, { timeout: 20000 }).catch(() => fail(`reversi ${p.tag}: rivincita non partita`));
+  s = [await T(A), await T(B)];
+  if (s[0].me !== 2 || s[1].me !== 1) fail(`reversi rivincita: colori ${s[0].me}/${s[1].me}`);
+  await B.waitForTimeout(300);
+  await tap(B, id(s[1].legal[0])); await same('moves', 1, 'reversi rivincita mossa 1');
+  step('rivincita a colori invertiti');
+  await A.keyboard.press('Escape'); await A.waitForSelector('.tv-dcard [data-tv=menu]'); await A.click('.tv-dcard [data-tv=menu]');
+  await B.waitForFunction(() => /interrotta/i.test(document.querySelector('.tv-dcard h2')?.textContent || ''), null, { timeout: 15000 }).catch(() => fail('reversi: l’ospite non viene avvisato'));
+}
+
+// ───────── Mulino: placement with a mill (the removal is part of the move) and a resignation
+console.log('▸ Mulino online');
+{
+  const code = await hostRoom('mulino', { first: 1 });
+  await B.goto(`${BASE}?join=${code}&g=tavolo&local=1`);
+  await B.waitForSelector('.nl-seat.me', { timeout: 20000 });
+  await startBoth('mulino');
+  const seq = [[A, 'p0'], [B, 'p8'], [A, 'p1'], [B, 'p9']];
+  for (let i = 0; i < seq.length; i++) { const [p, k] = seq[i]; await tap(p, k.slice(1)); await same('moves', i + 1, `mulino mossa ${i + 1}`); }
+  // host closes the mill on 2, then picks the man to take
+  await tap(A, '2'); await A.waitForFunction(() => { const s = window.__tavolo.state(); return s.pending && !s.busy; }, null, { timeout: 8000 }).catch(() => fail('mulino: nessuna richiesta di presa'));
+  await A.screenshot({ path: `${OUT}/mulino-host-take.png` });
+  await tap(A, '9'); await same('moves', 5, 'mulino presa');
+  const [a, b] = [await T(A), await T(B)];
+  if (a.moves[4] !== 'p2x9' || JSON.stringify(a.pts) !== JSON.stringify(b.pts) || a.pts[9] !== 0) fail(`mulino: ${a.moves[4]} / ${a.pts[9]}`);
+  // the guest cannot touch the host's man, the other turn rules hold
+  await tap(B, '3'); await same('moves', 6, 'mulino mossa dell’ospite');
+  await A.screenshot({ path: `${OUT}/mulino-host.png` }); await B.screenshot({ path: `${OUT}/mulino-guest.png` });
+  step('mulino con presa uguale sui due lati');
+  await A.keyboard.press('Escape'); await A.waitForSelector('.tv-dcard [data-tv=resign]'); await A.click('.tv-dcard [data-tv=resign]');
+  for (const p of [A, B]) await p.waitForFunction(() => window.__tavolo?.state?.()?.over?.why === 'abbandono', null, { timeout: 15000 }).catch(() => fail(`mulino ${p.tag}: abbandono non visto`));
+  await A.click('.tv-dcard [data-tv=menu]');
+  await B.waitForFunction(() => /interrotta/i.test(document.querySelector('.tv-dcard h2')?.textContent || ''), null, { timeout: 15000 }).catch(() => fail('mulino: l’ospite non viene avvisato'));
 }
 
 // ───────── regression: the Muretto box (pit wall) link now runs on src/net/transport.js
