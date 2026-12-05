@@ -124,6 +124,7 @@ export class HoleView {
       case 'ramp': return M(new THREE.Color(th.felt).offsetHSL(0, 0, 0.06), { map: felt });
       case 'grav': return M('#8e6cff', { emissive: '#3a1e9a', emissiveIntensity: 0.35, map: felt });
       case 'sand': return M('#f1d48a', { map: canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); const r = rnd(3); for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(120,80,20,${r() * 0.25})`; g.fillRect(r() * w, r() * h, 1, 1); } }, true) });
+      case 'boost': return M('#ff8a1f', { emissive: '#ff5a00', emissiveIntensity: 0.55, map: canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,230,120,.95)'; for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(8, 26 + k * 24); g.lineTo(32, 6 + k * 24); g.lineTo(56, 26 + k * 24); g.lineTo(56, 36 + k * 24); g.lineTo(32, 16 + k * 24); g.lineTo(8, 36 + k * 24); g.fill(); } }) });
       case 'ice': return M('#cfefff', { roughness: 0.12, metalness: 0.05, emissive: '#7fc8ff', emissiveIntensity: 0.12 });
       case 'pool': return M('#16507a');
       case 'lavabed': return M('#3a0d05', { emissive: '#ff3a00', emissiveIntensity: 0.4 });
@@ -144,7 +145,7 @@ export class HoleView {
     for (const [k, arr] of Object.entries(w.parts)) {
       if (!arr.length) continue;
       const m = new THREE.Mesh(geo(arr), this.mat(k));
-      m.receiveShadow = true; m.castShadow = !/felt|ramp|sand|ice|pool|lavabed|grav|skirt/.test(k);
+      m.receiveShadow = true; m.castShadow = !/felt|ramp|sand|ice|pool|lavabed|grav|boost|skirt/.test(k);
       this.scene.add(m);
     }
     const th = this.th, hole = this.sim.hole, scene = this.scene;
@@ -279,6 +280,10 @@ export class HoleView {
         if (k < 0.4) { add(S('tower', () => new THREE.CylinderGeometry(0.4, 0.45, 1.8, 10)), S('stone', () => M('#8d8a99', { flatShading: true })), x, y + 0.9 * s, z, s); add(S('troof', () => new THREE.ConeGeometry(0.5, 0.7, 10)), S('troofm', () => M('#3d5a80')), x, y + 2.15 * s, z, s); }
         else if (k < 0.7) add(S('rock', () => new THREE.DodecahedronGeometry(0.35, 0)), S('rockm', () => M('#6c6878', { flatShading: true })), x, y + 0.15, z, s);
         else { add(S('fpole', () => new THREE.CylinderGeometry(0.015, 0.015, 1.4, 6)), S('fpm', () => M('#ddd')), x, y + 0.7, z); add(S('banner', () => new THREE.BoxGeometry(0.02, 0.4, 0.3)), S('bn', () => M('#c23a4a')), x, y + 1.15, z + 0.15); }
+      } else if (th === 'vulcano') {
+        if (k < 0.4) { add(S('vcone', () => new THREE.ConeGeometry(0.9, 1.6, 7)), S('vcm', () => M('#3a2a26', { flatShading: true })), x, y + 0.8 * s, z, s); add(S('vtip', () => new THREE.ConeGeometry(0.25, 0.3, 7)), S('vtm', () => M('#ff5a00', { emissive: '#ff3a00', emissiveIntensity: 0.9 })), x, y + 1.62 * s, z, s); }
+        else if (k < 0.8) add(S('vrock', () => new THREE.DodecahedronGeometry(0.3, 0)), S('vrm', () => M('#2b2b33', { flatShading: true })), x, y + 0.14, z, s);
+        else add(S('vember', () => new THREE.SphereGeometry(0.05, 6, 5)), S('vem', () => new THREE.MeshBasicMaterial({ color: '#ff8a1f' })), x, y + 0.4 + r() * 1.6, z);
       } else if (th === 'lunapark') {
         if (k < 0.35) { add(S('tent', () => new THREE.ConeGeometry(0.8, 1.2, 8)), S('tent' + (k < 0.18 ? 1 : 2), () => M('#fff', { map: canvasTex(64, 16, (c) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#ffffff' : (k < 0.18 ? '#ff3fa4' : '#3fa7ff'); c.fillRect(i * 8, 0, 8, 16); } }) })), x, y + 0.6 * s, z, s); }
         else if (k < 0.7) { const c = `hsl(${Math.floor(r() * 360)},90%,60%)`; add(S('bstr', () => new THREE.CylinderGeometry(0.004, 0.004, 1.2, 3)), S('bsm', () => M('#ddd')), x, y + 0.6, z); add(S('balloon', () => new THREE.SphereGeometry(0.16, 12, 10)), M(c, { emissive: c, emissiveIntensity: 0.25, roughness: 0.3 }), x, y + 1.3, z); }

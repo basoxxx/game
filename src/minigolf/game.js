@@ -86,13 +86,18 @@ export class MinigolfGame {
       p.p = [...this.sim.teePos]; p.strokes = 0; p.done = false; p.shots = []; p.power = p.power ?? 0.45; p.pen = 0;
       p.ball = view.addBall({ skin: p.skin, color: p.color, hat: p.hat, trail: p.trail });
     }
+    // ghost of the best earlier run (daily hole): its own Sim, replayed shot by shot alongside the live ball
+    this.ghost = null;
+    const gs = this.o.ghost;
+    if (gs?.length && i === 0) this.ghost = { sim: new Sim(spec), ball: view.addBall({ skin: 'bianca', color: '#9fe8ff', hat: 'nessuno', trail: 'nessuna' }), shots: gs, k: -1, wait: 2.0, acc: 0, over: false };
+    if (this.ghost) this.ghost.ball.g.visible = false;
     this.queue = []; this.over.innerHTML = ''; this.phase = 'intro';
     this.ci = 0; this.cur = this.players[0];
     this.introT = 1.6;
     const ov = this.overviewPose();
     this.cam.pos.copy(ov.pos); this.cam.look.copy(ov.look);
     this.beginTurn(true);
-    this.banner(`<small>${esc(this.o.label ? this.o.label(i) : `Buca ${i + 1}`)}</small><b>${esc(spec.name)}</b><span>Par ${spec.par}</span>`, 1.8);
+    this.banner(`<small>${esc(this.o.label ? this.o.label(i) : `Buca ${i + 1}`)}</small><b>${esc(spec.name)}</b><span>Par ${spec.par}${this.ghost ? ` · fantasma: ${this.ghost.shots.length} ${this.ghost.shots.length === 1 ? 'colpo' : 'colpi'}` : ''}</span>`, 1.8);
     this.drawHud();
   }
   beginTurn(first) {
@@ -143,6 +148,7 @@ export class MinigolfGame {
     if (this.introT > 0) { this.introT -= dt; if (this.introT <= 0 && this.phase === 'intro') { this.phase = 'aim'; this.updateAim(); this.drawHud(); } }
     for (const q of [...this.queue]) { q.t -= dt; if (q.t <= 0) { this.queue.splice(this.queue.indexOf(q), 1); q.f(); } }
     if (this.replay) { this.stepReplay(dt); return; }
+    if (this.ghost) this.stepGhost(dt);
     this.acc = (this.acc || 0) + dt;
     while (this.acc >= DT) {
       this.acc -= DT;
@@ -267,6 +273,24 @@ export class MinigolfGame {
     }
     this.view.placeBall(R.P.ball, s.p);
     this.view.update(this.time, dt);
+  }
+  stepGhost(dt) {
+    const G = this.ghost, s = G.sim;
+    if (G.over || this.phase === 'card' || this.phase === 'end') { if (G.ball.g.visible) G.ball.g.visible = false; return; }
+    if (G.wait > 0) {
+      G.wait -= dt;
+      if (G.wait <= 0) {
+        G.k++;
+        if (G.k >= G.shots.length) { G.over = true; G.ball.g.visible = false; return; }
+        const sh = G.shots[G.k]; s.t = sh.t; s.reset(sh.p); s.shoot(sh.a, sh.pw); G.ball.last = null;
+        this.view.placeBall(G.ball, s.p, { roll: false, ghost: true });
+      }
+    } else {
+      G.acc += dt;
+      while (G.acc >= DT) { G.acc -= DT; s.step(); s.events.length = 0; }
+      if (s.state !== 'moving') { G.wait = 0.7; if (s.state === 'holed' && G.k >= G.shots.length - 1) { G.over = true; G.ball.g.visible = false; return; } }
+    }
+    if (G.ball.g.visible || G.k >= 0) this.view.placeBall(G.ball, s.p, { ghost: true });
   }
   stopReplay() {
     const R = this.replay; if (!R) return;

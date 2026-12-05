@@ -7,13 +7,13 @@ import { sfx } from '../ui/audio.js';
 import { mgLoad, mgSave } from '../minigolf/store.js';
 import { THEMES } from '../minigolf/courses.js';
 import { TILE_NAMES } from '../minigolf/holes.js';
-import { encode, decode, validate, normalize, MAX_W, MAX_H } from '../minigolf/code.js';
+import { holeLink, encode, decode, validate, normalize, MAX_W, MAX_H } from '../minigolf/code.js';
 import '../minigolf/minigolf.css';
 
 const DRAFT = 'sala_minigolf_draft';
 const PAL = [
   ['_', 'Prato'], ['S', 'Partenza'], ['H', 'Buca'], ['.', 'Vuoto'], ['^', 'Rampa'], ['s', 'Sabbia'], ['i', 'Ghiaccio'], ['w', 'Acqua'], ['l', 'Lava'],
-  ['g', 'Gravità bassa'], ['8', 'Nastro'], ['B', 'Respingente'], ['M', 'Mulino'], ['Z', 'Cancello'], ['O', 'Giro della morte'], ['T', 'Teletrasporto'], ['t', 'Uscita'], ['U', 'Teletr. 2'], ['u', 'Uscita 2'], ['X', 'Blocco'],
+  ['g', 'Gravità bassa'], ['b', 'Turbo'], ['8', 'Nastro'], ['B', 'Respingente'], ['M', 'Mulino'], ['Z', 'Cancello'], ['O', 'Giro della morte'], ['T', 'Teletrasporto'], ['t', 'Uscita'], ['U', 'Teletr. 2'], ['u', 'Uscita 2'], ['X', 'Blocco'],
 ];
 const ROT = { '^': '>', '>': 'v', v: '<', '<': '^', 8: '6', 6: '2', 2: '4', 4: '8' };
 const ARROW = { '^': '↑', '>': '→', v: '↓', '<': '←', 8: '⇡', 6: '⇢', 2: '⇣', 4: '⇠' };
@@ -156,7 +156,15 @@ registerScreen({
     'mge-share'() {
       const err = validate(E.h); if (err) { sfx.bad?.(); App.toast('Non condivisibile', err, 'bad'); return; }
       const code = encode(E.h);
-      App.modal(`<h2>Condividi la buca</h2><p class="muted">Copia il codice e mandalo a chi vuoi: lo incolla in «Importa codice».${E.verified ? '' : ' <b>Consiglio:</b> provala prima, per essere sicuro che si possa fare.'}</p><textarea class="mge-code" readonly rows="4">${esc(code)}</textarea><div class="row mt16" style="gap:8px;justify-content:flex-end"><button class="btn" data-a="close-modal">Chiudi</button><button class="btn primary" data-a="mge-copy">${icon('check')} Copia</button></div>`, {
+      App.modal(`<h2>Condividi la buca</h2><p class="muted">Copia il codice e mandalo a chi vuoi: lo incolla in «Importa codice».${E.verified ? '' : ' <b>Consiglio:</b> provala prima, per essere sicuro che si possa fare.'}</p><textarea class="mge-code" readonly rows="4">${esc(code)}</textarea><div class="row mt16" style="gap:8px;justify-content:flex-end"><button class="btn" data-a="close-modal">Chiudi</button><button class="btn" data-a="mge-qr">${icon('globe')} QR</button><button class="btn" data-a="mge-copylink">${icon('upload')} Copia link</button><button class="btn primary" data-a="mge-copy">${icon('check')} Copia</button></div><div class="mge-qr" id="mge-qr" aria-live="polite"></div>`, {
+        'mge-copylink'() { try { navigator.clipboard?.writeText(holeLink(code)); } catch {} App.toast('Link copiato', 'Chi lo apre gioca subito la tua buca.', 'good'); },
+        'mge-qr'() {
+          const el = document.getElementById('mge-qr'); if (!el) return;
+          el.textContent = 'Genero il QR…';
+          import('qrcode').then((m) => (m.default || m).toString(holeLink(code), { type: 'svg', margin: 1, errorCorrectionLevel: 'L', color: { dark: '#0b0d12', light: '#ffffff' } }))
+            .then((svg) => { const e = document.getElementById('mge-qr'); if (e) e.innerHTML = `<div class="mge-qrsvg" role="img" aria-label="Codice QR della buca">${svg}</div><p class="muted small">Inquadralo per giocare la buca.</p>`; })
+            .catch(() => { const e = document.getElementById('mge-qr'); if (e) e.textContent = 'QR non disponibile: usa il link.'; });
+        },
         'mge-copy'() { const t = document.querySelector('.mge-code'); t.select(); try { navigator.clipboard?.writeText(code); } catch {} try { document.execCommand?.('copy'); } catch {} App.toast('Codice copiato', '', 'good'); },
       });
     },
