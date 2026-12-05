@@ -293,11 +293,11 @@ function paintCoop() {
   const myCar = Object.entries(c.own || {}).find(([, p]) => p === V.coopPid)?.[0];
   const ready = !!c.ready?.[V.coopPid];
   const wantMe = c.want?.[V.coopPid], wantMate = mate ? c.want?.[mate[0]] : null;
-  const h = `<button class="pw-cchip" data-a="pw-coop" data-tip="Co-op: chi comanda cosa">${icon('users', 'ico')}<span>${myCar ? `Tu: <b>${esc(nm(myCar))}</b>` : c.shared ? 'Comandi condivisi' : 'Spettatore'}</span>${mate ? `<span class="pw-cmate">· ${esc(mate[1])}${c.online?.[mate[0]] === false ? ' (offline)' : ''}</span>` : ''}</button>
+  const h = `<button class="pw-cchip" data-a="pw-coop" data-tip="Co-op: chi comanda cosa">${icon('users', 'ico')}<span>${myCar ? `Tu: <b>${esc(nm(myCar).split(' ').pop())}</b>` : c.shared ? 'Comandi condivisi' : 'Spettatore'}</span>${mate ? `<span class="pw-cmate">· ${esc(mate[1])}${c.online?.[mate[0]] === false ? ' (offline)' : ''}</span>` : ''}</button>
     ${V.s?.paused && c.pausedBy ? `<span class="pw-cpause">${icon('pause', 'ico')} Pausa: ${esc(c.names?.[c.pausedBy] || c.pausedBy)}</span>` : ''}
     ${wantMate && wantMe && wantMate < wantMe ? `<span class="pw-cwant" data-tip="Il gioco va alla velocità più bassa scelta dai due">${esc(mate[1])} vuole ${wantMate}x</span>` : ''}
     ${c.ready && mate && c.ready[mate[0]] ? `<span class="pw-cready">${icon('check', 'ico')} Compagno pronto</span>` : ''}
-    <button class="btn sm ${ready ? 'active' : ''}" data-a="pw-ready" data-tip="Dici all’host che per te si può andare avanti">${icon('check', 'ico')} ${ready ? 'Pronto!' : 'Pronto'}</button>`;
+    <button class="btn sm pw-creadyb ${ready ? 'active' : ''}" data-a="pw-ready" data-tip="Dici all’host che per te si può andare avanti">${icon('check', 'ico')}<span class="pw-clbl">${ready ? 'Pronto!' : 'Pronto'}</span></button>`;
   if (el.dataset.sig !== h) { el.dataset.sig = h; el.innerHTML = h; }
 }
 function paintTicker() {

@@ -280,6 +280,8 @@ export function paintBar() {
     ${GS.meta && !GS.meta.live && phaseOf(GS.meta, st) !== 'manage' ? `<button class="cb-readyb ${ready ? 'on' : ''}" data-cb="ready">${icon('check', 'ico')} ${ready ? 'Pronto!' : 'Pronto'}</button>` : ''}`;
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }
   el.classList.toggle('live', !!GS.meta?.live); el.dataset.car = car || '';
+  // the pit wall has its own co-op header and the wait screen says it all: no floating bar there
+  el.hidden = App.cur === 'pitwall' || App.cur === 'coop';
 }
 export function guestInfo() { return { ...GS, waitLabel: waitLabel(GS.meta, S()) }; }
 

@@ -58,9 +58,9 @@ export function openCoopPanel() {
               <div class="tiny upper muted">Codice</div>
               <div class="pwp-code cp-code" data-code="${esc(c || '')}">${c ? esc(c.slice(0, 3) + ' ' + c.slice(3)) : '— — —'}</div>
               <div class="tiny muted">Inquadra il QR, oppure: Baso Hub → Apex Dynasty → <b>Gioca in co-op</b> → inserisci il codice.</div>
-              ${url ? `<div class="pwp-link"><input readonly value="${esc(url)}" aria-label="Link della co-op"><button class="btn sm" data-a="cp-copy">${icon('check')} Copia</button></div>` : ''}
             </div>
           </div>
+          ${url ? `<div class="pwp-link"><input readonly value="${esc(url)}" aria-label="Link della co-op"><button class="btn sm" data-a="cp-copy">${icon('check')} Copia link</button></div>` : ''}
           <div class="pwp-status small">${status}${remote.state === 'error' ? ' <button class="btn sm ghost" data-a="cp-retry">Riprova ora</button>' : ''}</div>
         </section>
         <section class="pwp-card">
