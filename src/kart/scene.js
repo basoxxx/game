@@ -212,7 +212,7 @@ function buildTrack(W, out, R, tier) {
     }
     if (W.def.sea) {
       const sea = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: T.sea, transparent: true, opacity: 0.92, emissive: new THREE.Color(T.sea).multiplyScalar(0.25) }));
-      const s = W.def.sea; if (s.side === 'south') sea.position.set(0, -0.02, s.z - 800); else sea.position.set(s.x + 800, -0.02, 0);
+      const s = W.def.sea; if (s.side === 'south') sea.position.set(0, -0.02, s.z - 800); else sea.position.set(s.side === 'west' ? s.x - 800 : s.x + 800, -0.02, 0);
       scene.add(sea); out.anim.push((t) => { sea.position.y = -0.02 + Math.sin(t * 0.8) * 0.05; });
     }
   }

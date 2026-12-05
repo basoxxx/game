@@ -19,6 +19,12 @@ const r3 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 1000) / 100
 const r1 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 10) / 10);
 
 export function pitwallHost() { return H; }
+// co-op (src/coop/host.js) rides on this link: messages the pit wall does not know, a filter on the commands
+// of a co-op guest (ownership of the cars) and extra data in every live snapshot
+let hooks = {};
+export function setCoopHooks(h) { hooks = h || {}; }
+// who sent the command being replayed right now (co-op guards read it): null = this computer
+export const actor = { v: null };
 export function onPitwall(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 const emit = () => { for (const f of listeners) { try { f({ viewers: viewersList, remote: remoteStatus }); } catch (e) { console.warn(e); } } badge(); };
 function badge() {
@@ -30,9 +36,10 @@ export function startHost() {
   if (H) return H;
   H = createHost({
     getMeta: () => meta(),
-    getHello: () => { const s = snapshot(true); return s ? [{ t: 'state', s }, { t: 'evt', list: recentEvents(40) }] : [{ t: 'state', s: { live: false } }]; },
-    onCommand: (c) => command(c),
-    onViewers: (list) => { const added = list.length > viewersList.length; viewersList = list; emit(); if (added) try { App.toast('Muretto box collegato', `${list[list.length - 1]?.name || 'Un nuovo schermo'} riceve i dati della sessione.`, 'good'); } catch { /* */ } },
+    getHello: () => { const s = snapshot(true); if (s && hooks.extendSnap) { try { hooks.extendSnap(s); } catch (e) { console.warn('coop snap', e); } } return s ? [{ t: 'state', s }, { t: 'evt', list: recentEvents(40) }] : [{ t: 'state', s: { live: false } }]; },
+    onCommand: (c, v) => command(c, v),
+    onMessage: (m, v) => hooks.onMsg?.(m, v),
+    onViewers: (list) => { const added = list.length > viewersList.length; viewersList = list; emit(); if (added && !list[list.length - 1]?.coop) try { App.toast('Muretto box collegato', `${list[list.length - 1]?.name || 'Un nuovo schermo'} riceve i dati della sessione.`, 'good'); } catch { /* */ } },
     onRemote: (r) => { remoteStatus = r; emit(); },
   });
   clearInterval(timer);
@@ -45,6 +52,7 @@ export function hostState() { return { viewers: viewersList, remote: remoteStatu
 export function sendTab(tab) { H?.broadcast({ t: 'tab', tab }); }
 
 // ---------------- what is live right now ----------------
+export function isLive() { return !!live(); }
 function live() {
   if (App.cur === 'weekend') {
     const R = window.__race, P = window.__sess;
@@ -61,6 +69,7 @@ function pump() {
   tick++;
   const L = live();
   const s = snapshot(tick % 4 === 0, L);
+  if (s && hooks.extendSnap) { try { hooks.extendSnap(s, L); } catch (e) { console.warn('coop snap', e); } }
   if (!s) { if (tick % 4 === 0) H.broadcast({ t: 'state', s: { live: false, at: Date.now() } }); lastSid = null; return; }
   if (s.sid !== lastSid) { lastSid = s.sid; H.broadcast({ t: 'meta', meta: meta(L) }); }
   else if (tick % 20 === 0) H.broadcast({ t: 'meta', meta: meta(L) });
@@ -337,7 +346,11 @@ const RACE_CMDS = new Set(['dec', 'pit', 'pitsel', 'mode', 'ers', 'eng', 'orders
 const SESS_CMDS = new Set(['dec', 'ss-go', 'ss-callin', 'ss-abort', 'ss-speed', 'ss-pause', 'ss-focus', 'ss-view2d', 'ss-cam']);
 const RALLY_CMDS = new Set(['dec', 'speed', 'pause']);
 const KEYED = new Set(['pit', 'pitsel', 'mode', 'ers', 'eng', 'auto', 'rs-lift', 'rs-accept', 'ss-go', 'ss-callin', 'ss-abort']);
-function command(c) {
+function command(c, v) {
+  actor.v = v || null;
+  try { return command0(c, v); } finally { actor.v = null; }
+}
+function command0(c, v) {
   if (!c || typeof c.a !== 'string') return { ok: false, msg: 'Comando non valido' };
   const L = live();
   if (!L) return { ok: false, msg: 'Nessuna sessione in corso sul computer' };
@@ -346,6 +359,7 @@ function command(c) {
   if (L.kind === 'practice' || L.kind === 'quali') a = { speed: 'ss-speed', pause: 'ss-pause', focus: 'ss-focus', view2d: 'ss-view2d', cam: 'ss-cam' }[a] || a;
   const allowed = L.kind === 'race' ? RACE_CMDS : L.kind === 'rally' ? RALLY_CMDS : SESS_CMDS;
   if (!allowed.has(a)) return { ok: false, msg: 'Comando non disponibile in questa sessione' };
+  if (hooks.filterCommand) { const r = hooks.filterCommand(a, d, v, L); if (r) return r; }
   if (KEYED.has(a)) { const car = L.sim.cars.find((x) => x.key === d.key); if (!car?.isPlayer) return { ok: false, msg: 'Puoi dare ordini solo alle tue auto' }; }
   if (a === 'speed' || a === 'ss-speed') { const v = +d.v; if (![1, 2, 4, 8, 16, 32, 64].includes(v)) return { ok: false }; }
   if (a === 'pit' && d.cancel) { const car = L.sim.cars.find((x) => x.key === d.key); if (!car?.pitReq) return { ok: true }; delete d.when; delete d.cancel; }

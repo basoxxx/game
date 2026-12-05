@@ -61,7 +61,7 @@ export const GAMES = [
     id: 'apex', category: 'Gestionali', section: 'Manager', title: 'Apex Dynasty', genre: 'Gestionale motorsport', accent: '#e5141b',
     desc: 'Guida la tua scuderia in Formula, Formula Apex 2, Rally ed Endurance: vettura, piloti, sponsor e strategia di gara.',
     stat: () => { const s = lastSave(); return s ? `${esc(s.team || 'Carriera')} · Stagione ${s.season}` : 'Nessuna carriera ancora: inizia la tua dinastia'; },
-    tags: ['gestionale', 'motorsport', 'formula', 'rally', 'endurance'], players: { local: [1, 1] },
+    tags: ['gestionale', 'motorsport', 'formula', 'rally', 'endurance', 'cooperativa'], players: { local: [1, 1], online: [2, 2] }, online: true, // online = co-op (codice → coop screen)
     achievements: [{ id: 'p10', name: 'Team principal', desc: 'Apri Apex Dynasty 10 volte', plays: 10 }, { id: 'w10', name: 'Campione', desc: 'Vinci 10 gare', wins: 10 }],
     play: () => App.go(introSeen() ? 'menu' : 'intro'),
     modes: [
@@ -72,6 +72,8 @@ export const GAMES = [
       { id: 'champ', icon: 'trophy', name: 'Campionato personalizzato', desc: 'Piste, punteggi, sprint, meteo e griglia a tua scelta.', go: () => App.go('mode-champ') },
       { id: 'daily', icon: 'calendar', name: 'Sfida del giorno', desc: 'Una sfida nuova ogni giorno, uguale per tutti.', go: () => App.go('mode-daily') },
       { id: 'tp', icon: 'hourglass', name: 'Team Principal a tempo', desc: 'Mini-stagione di 3 gare con gettoni sviluppo.', go: () => App.go('mode-tp') },
+      { id: 'coop', icon: 'users', name: 'Gioca in co-op', desc: 'Due team principal, una squadra: ospita un amico o entra con il suo codice.', tag: 'Nuovo', go: () => App.go('menu', { coop: 1 }) },
+      { id: 'coop-join', icon: 'right', name: 'Entra in una co-op', desc: 'Hai un codice da un amico? Entra nella sua partita e guida un’auto della sua squadra.', go: () => App.go('coop', { manual: 1 }) },
       { id: 'pitwall', icon: 'display', name: 'Collega muretto box', desc: 'Usa questo dispositivo come secondo schermo della gara: tempi, strategia, diretta.', go: () => App.go('pitwall', { code: null }) },
     ],
   },
@@ -310,11 +312,12 @@ registerScreen({
 // The game's screen reads App.params.join (and may also look at ?join= on boot, see launchParams()).
 export function joinWithCode(code, gid) {
   const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const g = game(gid) || GAMES.find(online), t = g && targetOf(g);
+  const g = game(gid) || GAMES.find(online), t = g && (g.id === 'apex' ? 'coop' : targetOf(g));
   if (c.length < 4) { App.toast('Codice incompleto', 'Il codice ha da 4 a 8 caratteri: te lo dà chi ha creato la stanza.', 'bad'); return false; }
   if (!g || !online(g) || !t) { App.toast('Nessun gioco online', 'Scegli il gioco della stanza.', 'bad'); return false; }
   JC = c; JG = g.id; setLast(g.id); sfx.ok?.();
-  App.go(t, { from: 'launcher', join: c });
+  if (g.id === 'apex') App.go('coop', { code: c }); // Apex co-op codes are handled by the coop screen (?coop=CODE)
+  else App.go(t, { join: c });
   return true;
 }
 
@@ -322,22 +325,19 @@ export function joinWithCode(code, gid) {
 // ?join=CODE&g=<online game> opens that game's screen ready to join; ?join=CODE alone fills the code box.
 const qp = () => new URLSearchParams(location.search);
 { const j = (qp().get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); if (j) { JC = j; JG = qp().get('g') || ''; } }
-function joinTarget() {
-  const j = qp().get('join'), g = qp().get('g') && HUB_GAMES.find((x) => x.id === qp().get('g'));
-  return j && g && (g.online || g.players?.online) ? targetOf(g) : null;
-}
 export function launchTarget() {
-  if (qp().has('pitwall')) return 'pitwall'; // ?pitwall=CODE|local: the pit wall second screen
-  const jt = joinTarget(); if (jt) return jt;
-  const g = qp().get('game');
+  if (new URLSearchParams(location.search).has('pitwall')) return 'pitwall'; // ?pitwall=CODE|local: the pit wall second screen
+  if (new URLSearchParams(location.search).has('coop')) return 'coop'; // ?coop=CODE|local: join an Apex co-op game
+  const q = new URLSearchParams(location.search);
+  const g = q.has('join') ? q.get('g') : q.get('game'); // ?join=CODE&g=<game>: an online room link (src/net/lobby.js)
   if (g === 'apex') return 'menu';
   if (g === 'derby' || g === 'voragine' || g === 'orda') return g;
   const h = g && HUB_GAMES.find((x) => x.id === g);
   if (h) return h.deepLink || Object.keys(h.screens || {})[0] || null;
   return null;
 }
-// params to hand to App.go(launchTarget(), …): { from, join } for a join link
+// params for the launch screen: { join: CODE, local } for ?join=CODE&g=<game>[&local=1]
 export function launchParams() {
-  const j = (qp().get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return joinTarget() && j ? { from: 'launcher', join: j } : {};
+  const q = new URLSearchParams(location.search);
+  return q.has('join') && launchTarget() ? { join: q.get('join'), local: q.get('local') === '1' } : {};
 }

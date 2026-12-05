@@ -186,6 +186,15 @@ export class KartView {
     // particles
     const fx = Math.sin(k.h), fz = Math.cos(k.h), rx = -fz, rz = fx;
     const rearX = k.x - fx * 1.2, rearZ = k.z - fz * 1.2;
+    // slipstream: thin white wind streaks racing past the kart
+    if (k.slip && sp > 6) {
+      V.slipT = (V.slipT || 0) - dt;
+      if (V.slipT <= 0) {
+        V.slipT = 0.025;
+        const sd = Math.random() < 0.5 ? -1 : 1, off = 0.9 + Math.random() * 1.1, ahead = 1 + Math.random() * 3;
+        this.fx.spawn(k.x + fx * ahead + rx * sd * off, k.y + 0.4 + Math.random() * 1.1, k.z + fz * ahead + rz * sd * off, -fx * (sp + 14), 0, -fz * (sp + 14), 0.22, 0.14, '#e8f6ff', 0, 0.5);
+      }
+    }
     if (k.drift && !k.air && sp > 6) {
       V.sparkT -= dt;
       if (V.sparkT <= 0) {

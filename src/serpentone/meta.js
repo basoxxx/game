@@ -119,6 +119,7 @@ const MISSIONS = [
   { id: 'mass', text: 'Raggiungi lunghezza {n}', ns: [150, 300, 600], coins: [12, 20, 32] },
   { id: 'kill', text: 'Fai schiantare {n} serpenti', ns: [1, 3, 5], coins: [14, 24, 36], not: [] },
   { id: 'power', text: 'Raccogli {n} potenziamenti', ns: [2, 4, 6], coins: [10, 16, 22] },
+  { id: 'near', text: 'Sfiora {n} serpenti senza schiantarti', ns: [3, 6, 10], coins: [10, 16, 24] },
   { id: 'boost', text: 'Scatta per {n} secondi', ns: [10, 20, 35], coins: [8, 12, 18] },
   { id: 'survive', text: 'Sopravvivi {n} secondi', ns: [60, 120, 200], coins: [12, 20, 30], only: ['sopravvivenza', 'battaglia'] },
   { id: 'top', text: 'Arriva tra i primi {n}', ns: [3], coins: [20], only: ['classica', 'battaglia'] },

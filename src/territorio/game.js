@@ -13,6 +13,7 @@ import { TerrInput } from './input.js';
 
 const PW_ICON = { turbo: '⚡', scudo: '🛡', gelo: '❄' };
 const PW_TEXT = { turbo: 'Turbo! Più veloce per 5 secondi', scudo: 'Scudo! Nessuno può tagliarti', gelo: 'Gelo! Rivali congelati' };
+const DANGER_R = 6; // cells: a foe head this close to my trail triggers the danger cue
 const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpC = new THREE.Color();
 const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -97,7 +98,8 @@ void main() {
     else if (style == 3) { float glow = 1.0 - smoothstep(0.0, 0.5, d); c = mix(tc, vec3(1.0), 0.55) * 1.25; col = mix(col, tc, glow * 0.45); }
     else if (style == 4) { c = hue(fract(k * 0.045 - uTime * 0.35)) * 0.85 + 0.15; }
     c *= 1.0 - 0.18 * smoothstep(w - 0.13, w - 0.04, d); // darker outline
-    if (s.g > 0.5) c = mix(c, vec3(0.75, 0.9, 1.0), 0.45 + 0.35 * sin(uTime * 14.0 + k));
+    if (s.g > 0.9) c = mix(c, vec3(0.75, 0.9, 1.0), 0.45 + 0.35 * sin(uTime * 14.0 + k));
+    if (g.b > 0.5) { float fl = 0.5 + 0.5 * sin(uTime * 20.0); c = mix(c, vec3(1.0, 0.22, 0.18), 0.35 + 0.5 * fl); m = max(m, 0.85 * smoothstep(0.5, 0.2, d)); } // a rival head is close to this part of the trail
     col = mix(col, c, m);
   }
   gl_FragColor = vec4(col, 1.0);
@@ -242,6 +244,7 @@ export class TerritorioGame {
       <div class="tr-pops" id="tr-pops"></div><div class="tr-toast" id="tr-toast"></div><div class="tr-count" id="tr-count"></div>
       <div class="tr-sticks" id="tr-sticks"></div>
     </div>`;
+    root.classList.add('dz-root'); // we read the pad ourselves while playing (src/ui/gamepad.js stands aside); togglePause hands it back to the pause menu
     this.cv = root.querySelector('.tr-cv');
     this.$ = (id) => root.querySelector('#' + id);
     const tier = this.tier = o.tier;
@@ -399,7 +402,8 @@ export class TerritorioGame {
   // ---------- grid upload (only when something changed)
   uploadGrid(force) {
     const s = this.sim;
-    if (s.dirty || force) {
+    if (s.dirty || force || this.dangerDirty) {
+      this.dangerDirty = false;
       const d = this.gridData, own = s.own, tr = s.trail;
       for (let c = 0, k = 0; c < own.length; c++, k += 4) { d[k] = own[c]; d[k + 1] = tr[c]; }
       this.gridTex.needsUpdate = true; s.dirty = false;
@@ -478,6 +482,7 @@ export class TerritorioGame {
     const s = this.sim;
     s.step(dt);
     this.handleEvents();
+    this.updateDanger(dt);
     this.humans.forEach((p, i) => { const st = this.stats[i]; if (p.alive) { st.life += dt; st.bestLife = Math.max(st.bestLife, st.life); st.bestPct = Math.max(st.bestPct, s.pctOf(p)); } else st.life = 0; });
     this.updateMissions();
     this.updateFx(dt);
@@ -503,6 +508,28 @@ export class TerritorioGame {
       if (h !== null) p.want = h;
     });
   }
+  // trail danger cue: the cells of a human's trail with a foe head within ~6 cells flash red (grid texture, blue channel) and a tick sounds when the alarm starts
+  updateDanger(dt) {
+    this.dangerT = (this.dangerT || 0) - dt; if (this.dangerT > 0) return; this.dangerT = 0.1;
+    const s = this.sim, d = this.gridData, W = this.W, R2 = DANGER_R * DANGER_R, prev = this.dangerCells || (this.dangerCells = []);
+    let any = false;
+    const next = this._dangerNext || (this._dangerNext = []); next.length = 0;
+    for (const p of this.humans) {
+      if (!p.alive || !p.trail.length) { p.danger = false; continue; }
+      let near = false;
+      for (const q of s.players) {
+        if (!q.alive || q === p || !s.foe(p, q) || q.frozen > 0) continue;
+        for (const c of p.trail) { const dx = (c % W) + 0.5 - q.x, dy = ((c / W) | 0) + 0.5 - q.y; if (dx * dx + dy * dy < R2) { next.push(c); near = true; } }
+      }
+      if (near && !p.danger && this.sfxOn && this.clock - (this.dangerSnd || -9) > 0.6) { this.dangerSnd = this.clock; try { vsfx.tick(1); } catch {} }
+      p.danger = near;
+    }
+    // write the new set, clear what is no longer in danger
+    for (const c of prev) d[c * 4 + 2] = 0;
+    for (const c of next) { d[c * 4 + 2] = 255; any = true; }
+    if (any || prev.length) this.dangerDirty = true;
+    prev.length = 0; for (const c of next) prev.push(c);
+  }
   handleEvents() {
     const s = this.sim;
     for (const e of s.events) {
@@ -512,13 +539,14 @@ export class TerritorioGame {
         if (mine) { this.pop(p, `+${e.pct.toFixed(1)}%`, e.pct > 3); if (this.sfxOn) try { vsfx.gulp(Math.min(1, e.n / 200)); if (e.pct > 4) vsfx.burst(); } catch {} }
       } else if (e.type === 'kill') {
         this.burst(e.x, e.y, p.color, 46, 10); this.shakeAt(e.x, e.y, 0.6);
-        const msg = e.why === 'self' ? 'si è tagliato la scia' : e.why === 'head' ? 'scontro frontale' : e.why === 'land' ? 'ha perso tutto il terreno' : `tagliato da ${e.by?.name}`;
+        const msg = e.why === 'enclosed' ? `rinchiuso da ${e.by?.name}` : e.why === 'self' ? 'si è tagliato la scia' : e.why === 'head' ? 'scontro frontale' : e.why === 'land' ? 'ha perso tutto il terreno' : `tagliato da ${e.by?.name}`;
         if (mine) {
           if (this.sfxOn) try { vsfx.lost(); } catch {}
-          if (!this.mp) this.toast(e.why === 'self' ? 'Hai tagliato la tua scia!' : e.why === 'head' ? 'Scontro frontale!' : e.why === 'land' ? 'Ti hanno preso tutto il terreno!' : `Eliminato da ${e.by?.name}!`, true);
+          if (!this.mp) this.toast(e.why === 'enclosed' ? `Rinchiuso da ${e.by?.name}!` : e.why === 'self' ? 'Hai tagliato la tua scia!' : e.why === 'head' ? 'Scontro frontale!' : e.why === 'land' ? 'Ti hanno preso tutto il terreno!' : `Eliminato da ${e.by?.name}!`, true);
         } else if (e.by?.human) {
           if (this.sfxOn) try { vsfx.rival(); } catch {}
-          if (!this.mp) this.toast(`Hai eliminato ${p.name}!`); else this.pop(e.by, `${p.name} fuori!`, true);
+          if (e.why === 'enclosed') { if (!this.mp) this.toast(`Rinchiuso! ${p.name} fuori`); this.pop(e.by, 'Rinchiuso!', true); }
+          else if (!this.mp) this.toast(`Hai eliminato ${p.name}!`); else this.pop(e.by, `${p.name} fuori!`, true);
         } else if (!this.mp && Math.hypot(p.x - this.me.x, p.y - this.me.y) < 25) this.toastSmall(`${p.name}: ${msg}`);
       } else if (e.type === 'power') {
         this.burst(e.x, e.y, POWERS[e.kind].color, 24, 7);
@@ -733,13 +761,14 @@ export class TerritorioGame {
   togglePause(force) {
     if (this.over) return;
     this.paused = force ?? !this.paused;
+    this.root.classList.toggle('dz-root', !this.paused);
     this.o.onPause?.(this.paused);
   }
 
   // ---------- end
   finish() {
     if (this.over) return;
-    this.over = true;
+    this.over = true; this.root.classList.remove('dz-root');
     const s = this.sim, M = this.mode, rk = s.ranking();
     const res = { mode: this.o.mode, map: this.o.map, daily: this.o.daily?.key || null, mp: this.mp, why: s.why, time: s.t };
     if (s.o.teams) {
@@ -774,6 +803,7 @@ export class TerritorioGame {
     this.scene?.traverse((o) => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach((m) => { m.map?.dispose?.(); m.dispose?.(); }); });
     for (const t of [this.gridTex, this.stampTex, this.palTex, this.blobTex]) t?.dispose?.();
     this.renderer?.dispose(); this.renderer?.forceContextLoss?.();
+    this.root.classList.remove('dz-root');
     this.root.innerHTML = '';
   }
 }

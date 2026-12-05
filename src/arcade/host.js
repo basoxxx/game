@@ -1,14 +1,15 @@
 // Arcade Baso — the live game host shared by the four games: DOM (canvas, HUD, touch buttons), unified
 // input (keyboard, up to two controllers, mouse, touch drag / swipe / tap, virtual buttons), the loop
 // with a deterministic step(dt) for tests, pause, countdown, banners, score pop-ups, sounds and the
-// two-player flow (co-op inside the game, or alternating turns on the same seed).
+// two-player flow (co-op inside the game, head-to-head versus, or alternating turns on the same seed).
 import { Stage } from './stage.js';
 import { osfx, vsfx, sfx as uisfx, music } from '../ui/audio.js';
 import { GAMES } from './meta.js';
 
-const VIEWS = { astro: () => import('./astro-view.js'), rimbalzo: () => import('./rimbalzo-view.js'), corri: () => import('./corri-view.js'), labirinto: () => import('./labirinto-view.js') };
+const VIEWS = { astro: () => import('./astro-view.js'), rimbalzo: () => import('./rimbalzo-view.js'), corri: () => import('./corri-view.js'), labirinto: () => import('./labirinto-view.js'), disco: () => import('./disco-view.js'), vola: () => import('./vola-view.js') };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const MAX_DT = 0.05, MAX_SUB = 5;
 // ---------- input
 const KEYMAP = {
   // [player-in-coop, action]; single player and alternating turns accept both sides
@@ -80,9 +81,9 @@ export class ArcadeHost {
     this.root = root;
     this.o = { game: 'astro', players: 1, tier: 'high', touchUI: false, volume: 0.6, skins: ['neon', 'brace'], trail: 'scintille', sim: {}, daily: null, ...o };
     this.game = GAMES[this.o.game];
-    this.mode2 = this.o.players > 1 ? this.game.two : null; // 'coop' | 'alt' | null
+    this.mode2 = this.o.players > 1 ? this.game.two : null; // 'coop' | 'versus' | 'alt' | null
     this.turn = 0; this.results = []; this.paused = false; this.over = false; this.count = 2.2; this.hold = false; this.clock = 0;
-    this.I = new Input(); this.I.coop = this.mode2 === 'coop';
+    this.I = new Input(); this.I.coop = this.mode2 === 'coop' || this.mode2 === 'versus'; // each side of the keyboard / each pad is its own player
     this.pops = []; this.seed = this.o.sim.seed ?? ((Date.now() & 0xffffff) + 7);
   }
   async start() {
@@ -113,7 +114,7 @@ export class ArcadeHost {
     try { music.setMood?.('orda'); } catch {}
     document.activeElement?.blur?.();
   }
-  simOpts() { return { ...this.o.sim, seed: this.seed, players: this.mode2 === 'coop' ? 2 : 1 }; }
+  simOpts() { return { ...this.o.sim, seed: this.seed, players: this.mode2 === 'coop' || this.mode2 === 'versus' ? 2 : 1 }; }
   resize() {
     const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight;
     this.stage.resize(w, h);
@@ -127,6 +128,7 @@ export class ArcadeHost {
     this.onKD = (e) => {
       if (this.over) return;
       if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); this.togglePause(); return; }
+      if (this.paused) return; // the pause dialog is driven with Tab / Enter / Space / arrows
       if (KEYMAP[e.code]) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) I.kdown.push(e.code); I.keys.add(e.code); }
     };
     this.onKU = (e) => I.keys.delete(e.code);
@@ -156,6 +158,9 @@ export class ArcadeHost {
     this.onCtx = (e) => e.preventDefault();
     cv.addEventListener('pointerdown', this.onPD); cv.addEventListener('pointermove', this.onPM); cv.addEventListener('contextmenu', this.onCtx);
     window.addEventListener('pointerup', this.onPU); window.addEventListener('pointercancel', this.onPU);
+    // losing the window focus (alt-tab, a dialog, a keyboard-less overlay): release every held key and pause
+    this.onBlur = () => { I.keys.clear(); I.vb.clear(); if (!this.paused && !this.over) this.togglePause(true); };
+    window.addEventListener('blur', this.onBlur);
     this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.$('ar-pausebtn').addEventListener('click', () => this.togglePause());
@@ -175,11 +180,20 @@ export class ArcadeHost {
   }
   loop(now) {
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
+    const el = Math.max(0, (now - this.last) / 1000); this.last = Math.max(this.last, now);
     if (this.hold) return; // tests drive step() / render() themselves
-    if (!this.paused) this.step(dt);
+    if (!this.paused) this.advance(el);
     else { this.I.poll(); if (this.I.padEdges.any.has('start')) this.togglePause(false); this.I.endFrame(); }
     this.render();
+  }
+  // advances the simulation by `el` seconds of wall time. A slow frame is split into up to MAX_SUB equal steps of
+  // at most MAX_DT (instead of one clamped step, which ran under 20 fps in slow motion); past MAX_SUB * MAX_DT
+  // the remainder is dropped (tab stalls). Steps stay small, so the sims behave as in the deterministic tests.
+  advance(el) {
+    el = Math.min(el, MAX_SUB * MAX_DT);
+    const n = Math.max(1, Math.ceil(el / MAX_DT - 1e-9)), dt = el / n;
+    for (let i = 0; i < n && !this.paused; i++) this.step(dt);
+    return n;
   }
   // one deterministic step of everything but drawing (tests drive this directly)
   step(dt) {
@@ -258,7 +272,7 @@ export class ArcadeHost {
     cancelAnimationFrame(this.raf); clearTimeout(this.bannerT);
     window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true);
     window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
-    document.removeEventListener('visibilitychange', this.onVis);
+    document.removeEventListener('visibilitychange', this.onVis); window.removeEventListener('blur', this.onBlur);
     this.ro?.disconnect();
     try { this.view?.dispose?.(); } catch {}
     this.stage?.dispose();

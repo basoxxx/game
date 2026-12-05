@@ -22,7 +22,7 @@ export class TerrInput {
     this.el = el; this.slots = slots; this.onPause = onPause;
     this.keys = new Set(); this.touch = new Map(); this.stick = slots.map(() => null);
     this.zones = [{ x: 0, y: 0, w: innerWidth, h: innerHeight }];
-    this.mouse = null; this.padStart = false;
+    this.mouse = null; this.padStart = {};
     this.onKD = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.onPause?.(); return; }
@@ -92,9 +92,10 @@ export class TerrInput {
   }
   // pause on Start of any pad (edge)
   pollPause() {
-    const st = this.pads().some((p) => p.buttons[9]?.pressed);
-    if (st && !this.padStart) this.onPause?.();
-    this.padStart = st;
+    // edge per pad (pad.index): a second controller held on Start must not mask the first one
+    let edge = false;
+    for (const p of this.pads()) { const st = !!p.buttons[9]?.pressed; if (st && !this.padStart[p.index]) edge = true; this.padStart[p.index] = st; }
+    if (edge) this.onPause?.();
   }
   // heading for a slot; mouseAngle(x, y) is supplied by the game (screen → board heading) for one player
   heading(slot, mouseAngle) {

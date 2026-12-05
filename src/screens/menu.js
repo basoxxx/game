@@ -20,6 +20,7 @@ export const MENU_ITEMS = [
   { a: 'continue-last', icon: 'play', label: 'Continua', when: (c) => c.hasSave, desc: (c) => (c.last ? `${c.last.team} · Stagione ${c.last.season} · Round ${Math.min(c.last.round + 1, c.last.total)}/${c.last.total}` : 'Riprendi l’ultima partita salvata') },
   { to: 'newgame', icon: 'flag', label: 'Nuova Carriera', desc: 'Diventa Team Principal: Formula, Rally o Endurance. Scegli una squadra o fondane una tua.' },
   { to: 'quickrace', icon: 'speed', label: 'Gara Rapida', desc: 'Un weekend singolo con qualsiasi squadra, su qualsiasi pista.' },
+  { a: 'coop', icon: 'users', label: 'Gioca in co-op', tag: 'Nuovo', desc: 'Due team principal, una squadra: un amico guida un’auto in gara e gestisce la squadra con te. Sullo stesso computer o su un altro dispositivo.' },
   { to: 'derby', icon: 'steering', label: 'Scontro Totale', desc: 'Prendi il volante: corse a contatto, salti e derby della distruzione.', tag: 'Guida tu' },
   { to: 'challenges', icon: 'target', label: 'Sfide', desc: 'Scenari con un obiettivo e medaglie da conquistare.' },
   { to: 'mode-champ', icon: 'trophy', label: 'Campionato personalizzato', desc: 'Crea il tuo campionato: piste, punteggi, sprint, meteo e griglia. Poi giocalo gara dopo gara.' },
@@ -77,7 +78,8 @@ registerScreen({
       </div>
     </div>`;
   },
-  mount() {
+  mount(root, p = {}) {
+    if (p.coop) setTimeout(() => { if (App.cur === 'menu') openCoopChoice(); }, 60);
     const desc = document.getElementById('menu-desc');
     const list = document.querySelector('.menu-list');
     list?.addEventListener('focusin', (e) => { const it = e.target.closest('.menu-item'); if (it && desc) desc.textContent = it.dataset.desc || ''; });
@@ -136,6 +138,7 @@ registerScreen({
   },
   unmount() { menuGen++; cancelAnimationFrame(anim); anim = 0; view?.destroy(); view = null; garage?.destroy(); garage = null; showcase = null; },
   actions: {
+    coop() { openCoopChoice(); },
     'continue-last'() {
       const s = listSaves().filter((x) => !x.empty).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
       const fail = () => App.toast('Caricamento non riuscito', 'Il file di salvataggio è illeggibile. Se esiste un backup puoi ripristinarlo dal menu Carica.', 'bad');
@@ -148,6 +151,21 @@ registerScreen({
     mixer() { App.audioMixer(); },
   },
 });
+
+// "Gioca in co-op": host the game here (then pick a career or a quick race) or join a friend's with a code
+function openCoopChoice() {
+  const last = listSaves().filter((x) => !x.empty).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+  App.modal(`<div class="coop-choice"><div class="tiny upper muted" style="letter-spacing:.28em">Apex Dynasty</div><h2>Gioca in co-op</h2>
+    <p class="muted">Due team principal, una squadra: ognuno guida un’auto in gara (box, ritmo, chiamate) e insieme gestite sviluppo, piloti, staff e sponsor. Sullo stesso computer (due finestre) o su due dispositivi.</p>
+    <div class="cc-grid">
+      <button class="cc-card" data-a="cc-host">${icon('users')}<b>Ospita la partita</b><span>La partita gira e si salva qui. Ricevi un codice da dare al tuo compagno, poi scegli ${last ? 'la carriera' : 'una nuova carriera'} o una gara rapida.</span></button>
+      <button class="cc-card" data-a="cc-join">${icon('right')}<b>Entra con un codice</b><span>Un amico ospita la partita: inserisci il suo codice e guida un’auto della sua squadra.</span></button>
+    </div>
+    <div class="row mt16" style="justify-content:flex-end"><button class="btn ghost" data-a="close-modal">Annulla</button></div></div>`, {
+    'cc-host'() { App.closeModal(); import('../coop/panel.js').then((m) => m.openCoopPanel()); },
+    'cc-join'() { App.closeModal(); App.go('coop', { manual: 1 }); },
+  }, 'coop-modal');
+}
 
 // "Continue" card: the most recent save, one click away
 const saveTags = (s) => `${s.ironman ? `<span class="chip save-tag iron" data-tip="Carriera Ironman: un solo salvataggio">${icon('lock')} Ironman</span>` : ''}${s.difficulty && s.difficulty !== 'normal' && DIFFICULTY?.[s.difficulty] ? `<span class="chip save-tag diff-${esc(s.difficulty)}">${esc(DIFFICULTY[s.difficulty].name)}</span>` : ''}`;

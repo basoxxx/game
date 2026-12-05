@@ -29,7 +29,8 @@ export function kartLoad() {
       if (!p.bodies.includes(p.sel.body)) p.sel.body = 'classico';
       if (!p.wheels.includes(p.sel.wheels)) p.sel.wheels = 'standard';
       if (!p.paints.includes(p.sel.paint)) p.sel.paint = 'auto';
-      if (!CLASSES.some((c) => c.id === p.cls)) p.cls = 'normale';
+      if (!CLASSES.some((c) => c.id === p.cls) || !clsOpen(p, p.cls)) p.cls = 'normale';
+      if (!CLASSES.some((c) => c.id === p.mp.cls) || !clsOpen(p, p.mp.cls)) p.mp.cls = 'normale';
       p.coins = Math.max(0, Math.floor(+p.coins || 0));
       return p;
     }
@@ -46,6 +47,8 @@ export function ghostSave(key, trace) { try { localStorage.setItem(GHOST + key, 
 export const cupIndex = (id) => Math.max(0, CUPS.findIndex((c) => c.id === id));
 export const trophyOf = (p, cupId) => Math.max(0, ...Object.values(p.trophies[cupId] || {}));
 export const cupOpen = (p, i) => i === 0 || trophyOf(p, CUPS[i - 1].id) > 0;
+// class Specchio (mirrored tracks) opens once every cup has a trophy in the top regular class
+export const clsOpen = (p, id) => id !== 'specchio' || CUPS.every((c) => (p.trophies[c.id]?.esperto || 0) > 0);
 export const homeCup = (trackId) => CUPS.findIndex((c) => c.races.includes(trackId));
 export const trackOpen = (p, trackId) => cupOpen(p, Math.max(0, homeCup(String(trackId).split(':')[0])));
 export const charOpen = (p, id) => p.chars.includes(id);
@@ -64,7 +67,7 @@ export function ttTargets(key) {
 }
 function approxLen(pts) { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += Math.hypot(b[0] - a[0], b[1] - a[1]); } return s * 1.08; }
 export const PRIZE = [40, 30, 24, 18, 14, 10, 6, 4];
-export const clsMult = (cls) => ({ facile: 0.8, normale: 1, esperto: 1.35 }[cls] || 1);
+export const clsMult = (cls) => ({ facile: 0.8, normale: 1, esperto: 1.35, specchio: 1.6 }[cls] || 1);
 export function kartProgress(p = kartLoad()) {
   const cups = CUPS.filter((c) => trophyOf(p, c.id) > 0).length;
   return { cups, chars: p.chars.length, games: p.games, coins: p.coins };

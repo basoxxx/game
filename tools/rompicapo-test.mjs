@@ -6,10 +6,20 @@
 //  · Mattoncini: rotation states, SRS wall kicks, 7-bag, hold, hard drop, line clears and scoring,
 //    a T-spin double, lock delay, sprint/ultra endings
 //  · Unisci: slide/merge rules in all four directions, scoring, no-move detection, determinism
+//  · Campo minato: first click always safe, every generated board solved by the two-rule solver (no
+//    guessing), a bot that only plays solver moves through the engine wins without a single hit, flags,
+//    chords, flood fill, the daily board
+//  · Nonogrammi: line solver against brute force, every motif unique + line-solvable (independent
+//    solution counter), symmetries, random and daily puzzles
 import * as SD from '../src/rompicapo/sudoku.js';
+import { mulberry32 } from '../src/rompicapo/util.js';
 import * as MJ from '../src/rompicapo/mahjong.js';
+import { dailyInfo } from '../src/rompicapo/meta.js';
 import { Blocks, SHAPES, kicks, W, H, TYPES } from '../src/rompicapo/blocks.js';
 import * as MG from '../src/rompicapo/merge.js';
+import * as MS from '../src/rompicapo/mines.js';
+import * as NG from '../src/rompicapo/nonogram.js';
+import { MOTIFS } from '../src/rompicapo/nonogram-art.js';
 
 let fails = 0, checks = 0;
 const ok = (c, msg) => { checks++; if (!c) { fails++; console.log('FAIL', msg); } };
@@ -83,6 +93,11 @@ for (let k = 0; k < 30; k++) {
 }
 { const L = MJ.LAYOUT.tartaruga; ok(L.n === 144, 'tartaruga: 144 tessere'); }
 for (const L of MJ.LAYOUTS) ok(L.n % 2 === 0, `${L.id}: numero pari di tessere (${L.n})`);
+// the daily rotation: 7 different layouts in a week, all of them real layouts
+{
+  const wk = []; for (let k = 0; k < 7; k++) wk.push(dailyInfo(new Date(2026, 0, 4 + k)).mahjong.layout);
+  ok(new Set(wk).size === 7 && wk.every((l) => MJ.LAYOUT[l]), `mahjong: rotazione settimanale ${wk}`);
+}
 // free-tile rule
 {
   const pos = [[0, 0, 0], [2, 0, 0], [4, 0, 0], [2, 0, 1]], topo = MJ.topology(pos), pr = [true, true, true, true];
@@ -171,6 +186,177 @@ const line = (vals, dir) => { const b = MG.fromValues(vals); const r = MG.move(b
 { const b = MG.newBoard(4, 42); ok(MG.values(b).filter(Boolean).length === 2, 'si parte con due tessere'); const r = MG.move(b, 'left'); if (r.moved) ok(r.spawn && MG.values(b).filter(Boolean).length >= 2, 'dopo una mossa ne nasce una'); }
 { const a = MG.newBoard(5, 9), b = MG.newBoard(5, 9); for (const d of ['left', 'up', 'right', 'down', 'left', 'down']) { MG.move(a, d); MG.move(b, d); } ok(MG.values(a).join() === MG.values(b).join(), 'nascite deterministiche per seme'); }
 { let maxv = 0; for (let s = 1; s <= 20; s++) { const b = MG.newBoard(4, s); let n = 0; while (!b.over && n++ < 3000) { const d = MG.suggest(b) || 'left'; MG.move(b, d); } maxv = Math.max(maxv, b.max); ok(b.over || n >= 3000, `partita automatica ${s} termina`); ok(MG.values(b).reduce((a, v) => a + v, 0) > 0, 'tessere sommate'); } ok(maxv >= 512, `il suggeritore arriva almeno al 512 (${maxv})`); }
+
+// ------------------------------------------------------------------ Campo minato
+section('Campo minato');
+const popc = (a) => a.reduce((x, v) => x + (v ? 1 : 0), 0);
+{
+  ok(MS.SIZES.length === 3 && MS.SIZES.every((z) => z.mines < z.cols * z.rows * 0.25), 'tre misure con densità sensata');
+  const nb = MS.nbOf(9, 9); ok(nb[0].length === 3 && nb[1].length === 5 && nb[10].length === 8 && nb[80].length === 3, 'vicini agli angoli, bordi e al centro');
+  // 1) first click safe and board no-guess, over every size, 30 random first clicks each (corners included)
+  for (const Z of MS.SIZES) {
+    let maxAtt = 0, solvedAll = true;
+    const t = performance.now();
+    for (let k = 0; k < 30; k++) {
+      const r = mulberry32(k * 977 + Z.cols), start = k < 4 ? [0, Z.cols - 1, (Z.rows - 1) * Z.cols, Z.cols * Z.rows - 1][k] : Math.floor(r() * Z.cols * Z.rows);
+      const g = new MS.Mines({ size: Z.id, seed: 1000 + k });
+      const res = g.reveal(start);
+      ok(!res.hit && g.state !== 'lost', `${Z.id} #${k}: il primo tocco non salta su una mina`);
+      ok(popc(g.mines) === Z.mines, `${Z.id} #${k}: ${Z.mines} mine`);
+      ok(MS.safeZone(Z.cols, Z.rows, start).size > 0 && [...MS.safeZone(Z.cols, Z.rows, start)].every((i) => !g.mines[i]), `${Z.id} #${k}: casella e vicine libere`);
+      ok(g.nRevealed > 1 || g.state === 'won', `${Z.id} #${k}: il primo tocco apre un'area (${g.nRevealed})`);
+      const sv = MS.solveBoard(g.mines, Z.cols, Z.rows, start, Z.mines);
+      ok(sv.solved && !sv.wrong, `${Z.id} #${k}: scacchiera risolta dal solutore a due regole`); solvedAll &&= sv.solved;
+      maxAtt = Math.max(maxAtt, g.attempts);
+    }
+    console.log(`${Z.id}: 30 scacchiere senza tentativi, al più ${maxAtt} lanci, ${((performance.now() - t) / 30).toFixed(0)} ms ciascuna`);
+  }
+  // 2) a bot using only solver moves, through the engine, never hits a mine and wins
+  for (const Z of MS.SIZES) for (let k = 0; k < 8; k++) {
+    const g = new MS.Mines({ size: Z.id, seed: 5000 + k }); g.reveal(Math.floor(Z.rows / 2) * Z.cols + Math.floor(Z.cols / 2) + k % 3);
+    const minesKnown = new Set(); let guard = 0, hits = 0;
+    while (g.state === 'playing' && guard++ < 2000) {
+      const d = g.nextMoves(minesKnown);
+      if (!d.safe.length && !d.mine.length) break;
+      d.mine.forEach((i) => minesKnown.add(i));
+      for (const i of d.safe) { if (g.revealed[i]) continue; const r = g.reveal(i); if (r.hit) hits++; }
+    }
+    ok(hits === 0 && g.state === 'won', `${Z.id} bot ${k}: vince senza una sola mina (${g.state}, ${g.nRevealed}/${g.n - Z.mines} caselle)`);
+    ok(g.mines.every((m, i) => !m || g.flags[i]) && g.nFlags === Z.mines, `${Z.id} bot ${k}: a vittoria tutte le mine hanno la bandierina`);
+  }
+  // 3) determinism: same seed and first click, same board
+  { const a = MS.generate('medio', 77, 100), b = MS.generate('medio', 77, 100), c = MS.generate('medio', 78, 100); ok(a.mines.join('') === b.mines.join('') && a.mines.join('') !== c.mines.join(''), 'generatore deterministico per seme'); }
+  // 4) engine: flags, reveal on flag, chord, loss
+  {
+    const g = new MS.Mines({ size: 'piccolo', seed: 9 }); g.reveal(40);
+    const hidden = []; for (let i = 0; i < g.n; i++) if (!g.revealed[i]) hidden.push(i);
+    const mineCell = hidden.find((i) => g.mines[i]), safeCell = hidden.find((i) => !g.mines[i]);
+    ok(g.flag(mineCell) && g.flags[mineCell] === 1 && g.left === 9, 'bandierina: messa e conteggio mine che scende');
+    ok(!g.reveal(mineCell).hit && g.state === 'playing', 'una casella con bandierina non si scopre');
+    g.flag(mineCell); ok(g.flags[mineCell] === 0 && g.left === 10, 'bandierina: tolta');
+    ok(!g.flag(40), 'niente bandierina su una casella scoperta');
+    // chord with a correct flag layout around a number: reveals the rest safely
+    let did = false;
+    for (let i = 0; i < g.n && !did; i++) {
+      if (!g.revealed[i] || !g.num[i]) continue;
+      const around = g.nb[i], mi = around.filter((j) => g.mines[j]), hid = around.filter((j) => !g.revealed[j]);
+      if (hid.length > mi.length && mi.length === g.num[i]) {
+        ok(!g.chord(i).ok, 'accordo senza bandierine: nulla');
+        mi.forEach((j) => g.flag(j)); const before = g.nRevealed, r = g.chord(i);
+        ok(r.ok && !r.hit && g.nRevealed > before && around.every((j) => g.mines[j] || g.revealed[j]), 'accordo: scopre i vicini senza mine'); did = true;
+      }
+    }
+    ok(did, 'accordo provato');
+    // chord with a wrong flag blows up
+    const h = new MS.Mines({ size: 'piccolo', seed: 11 }); h.reveal(40); let boom = false;
+    for (let i = 0; i < h.n && !boom; i++) {
+      if (!h.revealed[i] || !h.num[i]) continue;
+      const around = h.nb[i], mi = around.filter((j) => h.mines[j]), hid = around.filter((j) => !h.revealed[j] && !h.mines[j]);
+      if (mi.length === h.num[i] && hid.length && mi.length >= 1) {
+        mi.slice(1).forEach((j) => h.flag(j)); h.flag(hid[0]); // one mine left unflagged, one safe cell flagged
+        const r = h.chord(i); ok(r.hit && h.state === 'lost' && h.wrongFlags().includes(hid[0]), 'accordo con bandierina sbagliata: mina colpita'); boom = true;
+      }
+    }
+    ok(boom, 'accordo sbagliato provato');
+    ok(h.reveal(safeCell).opened.length === 0 && !h.flag(3), 'a partita persa niente più mosse');
+    // a lost first-free game cannot happen on the first click
+    const f = new MS.Mines({ size: 'medio', seed: 3 }); ok(!f.reveal(0).hit, 'primo tocco su un angolo');
+  }
+  // 5) the daily board
+  for (const Z of MS.SIZES) {
+    const a = new MS.Mines({ size: Z.id, seed: 424242, daily: true }), b = new MS.Mines({ size: Z.id, seed: 424242, daily: true }), c = new MS.Mines({ size: Z.id, seed: 424243, daily: true });
+    ok(a.state === 'playing' && a.revealed[a.start] && a.nRevealed > 1, `${Z.id} del giorno: apertura iniziale già scoperta`);
+    ok(a.mines.join('') === b.mines.join('') && a.start === b.start && a.mines.join('') !== c.mines.join(''), `${Z.id} del giorno: uguale per tutti, diverso ogni giorno`);
+    ok(MS.solveBoard(a.mines, Z.cols, Z.rows, a.start, Z.mines).solved, `${Z.id} del giorno: senza tentativi`);
+  }
+}
+
+// ------------------------------------------------------------------ Nonogrammi
+section('Nonogrammi');
+{
+  // line solver against brute force on random clues and partial lines
+  const placements = (clue, n) => {
+    const runs = clue[0] === 0 ? [] : clue, out = [];
+    const rec = (j, i, cur) => {
+      if (j === runs.length) { out.push(cur.concat(new Array(n - cur.length).fill(0))); return; }
+      for (let s = i; s + runs[j] <= n; s++) { const c = cur.concat(new Array(s - cur.length).fill(0), new Array(runs[j]).fill(1)); if (j < runs.length - 1) { if (s + runs[j] < n) rec(j + 1, s + runs[j] + 1, c.concat([0])); } else rec(j + 1, s + runs[j], c); }
+    };
+    rec(0, 0, []); return out;
+  };
+  const rnd = mulberry32(2026); let lineChecks = 0;
+  for (let t = 0; t < 400; t++) {
+    const n = 4 + Math.floor(rnd() * 8), truth = Array.from({ length: n }, () => (rnd() < 0.5 ? 1 : 0)), clue = NG.lineClue(truth);
+    const line = truth.map((v) => (rnd() < 0.35 ? v : -1));
+    const all = placements(clue, n).filter((pl) => line.every((v, i) => v === -1 || v === pl[i]));
+    const want = Array.from({ length: n }, (_, i) => (all.every((pl) => pl[i] === 1) ? 1 : all.every((pl) => pl[i] === 0) ? 0 : -1));
+    const got = NG.solveLine(clue, line); lineChecks++;
+    ok(got && got.join() === want.join(), `solutore di riga = forza bruta (${clue} su ${line})`);
+  }
+  ok(NG.solveLine([3], [-1, -1, -1, -1, -1]).join() === '-1,-1,1,-1,-1', 'riga [3] su 5: il centro è sicuro');
+  ok(NG.solveLine([5], [-1, -1, -1, -1, -1]).join() === '1,1,1,1,1' && NG.solveLine([0], [-1, -1, -1]).join() === '0,0,0', 'riga piena e riga vuota');
+  ok(NG.solveLine([2, 1], [1, 0, 1, -1]) === null && NG.solveLine([1, 1], [-1, 1, -1]) === null && NG.solveLine([1, 1], [-1, 0, -1, -1]) !== null, 'contraddizioni riconosciute');
+  ok(NG.lineClue([0, 0, 0]).join() === '0' && NG.lineClue([1, 1, 0, 1]).join() === '2,1', 'indizi di riga');
+
+  // independent solution counter: rows enumerated, columns tracked as (run index, current run, done)
+  const countSol = (rows, cols, n, limit = 2) => {
+    const rowPl = rows.map((c) => placements(c, n)), colRuns = cols.map((c) => (c[0] === 0 ? [] : c));
+    let count = 0;
+    const st = cols.map(() => ({ j: 0, cur: 0 })); // j = completed runs, cur = current open run length
+    const rec = (r) => {
+      if (count >= limit) return;
+      if (r === n) { for (let c = 0; c < n; c++) { const { j, cur } = st[c]; const runs = colRuns[c]; if (cur ? (j + 1 !== runs.length || runs[j] !== cur) : j !== runs.length) return; } count++; return; }
+      for (const pl of rowPl[r]) {
+        const saved = st.map((x) => ({ ...x })); let good = true;
+        for (let c = 0; c < n && good; c++) {
+          const x = st[c], runs = colRuns[c];
+          if (pl[c]) { x.cur++; if (x.j >= runs.length || x.cur > runs[x.j]) good = false; }
+          else if (x.cur) { if (x.cur !== runs[x.j]) good = false; else { x.j++; x.cur = 0; } }
+        }
+        if (good) rec(r + 1);
+        st.forEach((x, c) => { x.j = saved[c].j; x.cur = saved[c].cur; });
+        if (count >= limit) return;
+      }
+    };
+    rec(0); return count;
+  };
+  let motifs = 0;
+  for (const Z of NG.SIZES) {
+    const list = MOTIFS[Z.id], names = new Set();
+    ok(list.length >= (Z.n === 5 ? 10 : 8), `${Z.id}: almeno ${Z.n === 5 ? 10 : 8} disegni (${list.length})`);
+    list.forEach((m, idx) => {
+      ok(!names.has(m.name), `${Z.id}: nome ripetuto ${m.name}`); names.add(m.name);
+      ok(m.art.length === Z.n && m.art.every((r) => r.length === Z.n && /^[.#]+$/.test(r)), `${Z.id} ${m.name}: forma ${Z.n}×${Z.n}`);
+      const p = NG.puzzleOf(Z.id, idx), fill = popc(p.grid) / (Z.n * Z.n);
+      ok(fill >= 0.2 && fill <= 0.8, `${Z.id} ${m.name}: riempimento ${(fill * 100).toFixed(0)}%`);
+      const r = NG.solveNono(p.rows, p.cols, Z.n);
+      ok(r.solved && !r.contradiction && r.grid.every((v, i) => v === p.grid[i]), `${Z.id} ${m.name}: risolvibile per sola logica, soluzione = disegno`);
+      if (Z.n <= 10) ok(countSol(p.rows, p.cols, Z.n) === 1, `${Z.id} ${m.name}: soluzione unica (contatore indipendente)`);
+      else if (idx % 3 === 0) ok(countSol(p.rows, p.cols, Z.n) === 1, `${Z.id} ${m.name}: soluzione unica (contatore indipendente)`);
+      motifs++;
+    });
+  }
+  // symmetries keep the puzzle solvable, and four turns bring the picture back
+  for (const Z of NG.SIZES) for (let idx = 0; idx < Math.min(4, MOTIFS[Z.id].length); idx++) for (let t = 0; t < 8; t++) {
+    const p = NG.puzzleOf(Z.id, idx, t); ok(NG.solveNono(p.rows, p.cols, Z.n).solved, `${Z.id} ${p.name} simmetria ${t}: ancora risolvibile`);
+  }
+  { const g = NG.parseArt(MOTIFS.s5[0].art); ok(NG.transform(g, 5, 0).join() === g.join() && NG.transform(NG.transform(g, 5, 1), 5, 1).join() === g.join() && NG.transform(NG.transform(g, 5, 4), 5, 4).join() === g.join(), 'simmetrie: identità e involuzioni'); }
+  // random + daily puzzles
+  for (const Z of NG.SIZES) {
+    for (let k = 1; k <= 12; k++) {
+      const p = NG.randomPuzzle(Z.id, k * 31 + Z.n), q = NG.randomPuzzle(Z.id, k * 31 + Z.n);
+      ok(p.grid.join() === q.grid.join(), `${Z.id} casuale ${k}: deterministico`);
+      const r = NG.solveNono(p.rows, p.cols, Z.n); ok(r.solved && r.grid.every((v, i) => v === p.grid[i]), `${Z.id} casuale ${k}: risolvibile per logica`);
+      if (Z.n <= 10) ok(countSol(p.rows, p.cols, Z.n) === 1, `${Z.id} casuale ${k}: soluzione unica`);
+    }
+    const a = NG.dailyPuzzle(Z.id, 20260101), b = NG.dailyPuzzle(Z.id, 20260101);
+    ok(a.grid.join() === b.grid.join() && NG.solveNono(a.rows, a.cols, Z.n).solved, `${Z.id} del giorno: deterministico e risolvibile`);
+    const kinds = new Set(Array.from({ length: 40 }, (_, d) => { const x = NG.dailyPuzzle(Z.id, d); return `${x.idx}.${x.t}`; })); ok(kinds.size >= 12, `${Z.id} del giorno: varietà (${kinds.size} diversi in 40 giorni)`);
+  }
+  // board checking helpers
+  { const p = NG.puzzleOf('s5', 0), cur = Array.from(p.grid); ok(NG.satisfies(cur, 5, p.rows, p.cols), 'soluzione soddisfa gli indizi'); cur[1] = cur[1] ? 0 : 1; ok(!NG.satisfies(cur, 5, p.rows, p.cols), 'una cella sbagliata: non soddisfa');
+    ok(NG.lineDone([1, 1, 0, 2, 1], [2, 1]) && !NG.lineDone([1, 0, 0, 1, 1], [2, 1]), 'riga completata (le X non contano come piene)'); }
+  console.log(`${motifs} disegni verificati · ${lineChecks} righe contro forza bruta`);
+}
 
 console.log(`\n${checks - fails}/${checks} controlli ok · ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 process.exit(fails ? 1 : 0);

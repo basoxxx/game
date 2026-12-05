@@ -13,7 +13,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export function buildHud(game) {
   const h = document.createElement('div'); h.className = 'dzx'; game.c.appendChild(h);
   const arena = game.track.arena;
-  h.innerHTML = `<div class="dzx-top"><div class="dzx-pos"><b id="dzx-pos">1</b><small>/${game.cars.length}</small></div>
+  h.innerHTML = `<div class="dzx-vig" id="dzx-vig"></div><div class="dzx-top"><div class="dzx-pos"><b id="dzx-pos">1</b><small>/${game.cars.length}</small></div>
       <div class="dzx-info"><div class="dzx-lap" id="dzx-lap"></div><div class="dzx-time" id="dzx-time">0:00.00</div><div class="dzx-laps" id="dzx-laps"></div></div></div>
     <div class="dzx-score"><span>PUNTI SCONTRO</span><b id="dzx-score">0</b></div>
     <div class="dzx-mode" id="dzx-mode"></div>
@@ -33,14 +33,14 @@ export function buildHud(game) {
       <div class="dzx-bar nitro"><span>NITRO</span><div><i id="dzx-nitro"></i><s></s></div></div>
       <div class="dzx-bar dmg"><span>TELAIO</span><div><i id="dzx-hp"></i></div></div></div>
     <canvas class="dzx-map" id="dzx-map" width="220" height="220"></canvas>
-    <div class="dzx-help">W/S gas e freno · A/D sterzo · Spazio freno a mano · Shift nitro · Q guarda dietro · C camera · R riposiziona · T ricomincia · F filtro · O foto · Esc pausa · Gamepad: grilletti, stick, A nitro, B freno a mano, X camera, Y riposiziona, LB guarda dietro</div>
+    <div class="dzx-help">W/S gas e freno · A/D sterzo · Spazio freno a mano · Shift nitro · Q guarda dietro · C camera · R riposiziona (ogni 4 s; in arena solo se bloccato, altrimenti -8% telaio) · T ricomincia · F filtro · O foto · Esc pausa · Gamepad: grilletti, stick, A nitro, B freno a mano, X camera, Y riposiziona, LB guarda dietro</div>
     <div class="dzx-slow" id="dzx-slow"></div>
     <div class="dzx-photo" id="dzx-photo"><b>${'MODALITÀ FOTO'}</b><span>Trascina: ruota · Tasto destro/Shift: sposta · Rotella o W/S: zoom · Q/E: altezza · Z/X: obiettivo · R/T: inclina · F: filtro <i id="dzx-photo-f"></i> · H: nascondi · <u>Invio: scatta</u> · O/Esc: esci</span><em id="dzx-photo-m"></em></div>
     <div class="dzx-over dzx-pause" id="dzx-pause"><h2>Pausa</h2><div class="dzx-btns"><button class="btn primary lg" data-a="dz-resume">Riprendi</button><button class="btn lg" data-a="dz-restart">Ricomincia</button>${game.mode === 'parco' ? '<button class="btn lg" id="dzx-end-btn">Termina la sessione</button>' : ''}<button class="btn lg" id="dzx-photo-btn">Modalità foto</button><button class="btn ghost lg" data-a="dz-quit">Esci</button></div></div>
     <div class="dzx-over dzx-results" id="dzx-results"></div>
     <div class="dzx-replay" id="dzx-replay"><b>REPLAY</b><span>Il botto più bello della gara</span><button class="btn sm" id="dzx-replay-x">Salta · Invio / A</button></div>`;
   const $ = (id) => h.querySelector('#' + id);
-  game.hud = { mode: $('dzx-mode'), big: $('dzx-big'), root: h, pause: $('dzx-pause'), pos: $('dzx-pos'), lap: $('dzx-lap'), time: $('dzx-time'), laps: $('dzx-laps'), board: $('dzx-board'), msgs: $('dzx-msgs'), count: $('dzx-count'), warn: $('dzx-warn'), rpm: $('dzx-rpm'), spd: $('dzx-spd'), gear: $('dzx-gear'), nitro: $('dzx-nitro'), hp: $('dzx-hp'), score: $('dzx-score'), slow: $('dzx-slow'), results: $('dzx-results'), replay: $('dzx-replay'), callout: $('dzx-callout'), feed: $('dzx-feed'), spec: $('dzx-spec'), specN: $('dzx-spec-n'), specL: $('dzx-spec-l'), specT: $('dzx-spec-t'), specW: $('dzx-spec-w'), carmap: $('dzx-carmap'), dmg: $('dzx-dmg'), heat: $('dzx-heat'), obj: $('dzx-obj'), pit: $('dzx-pit') }
+  game.hud = { mode: $('dzx-mode'), big: $('dzx-big'), root: h, pause: $('dzx-pause'), pos: $('dzx-pos'), lap: $('dzx-lap'), time: $('dzx-time'), laps: $('dzx-laps'), board: $('dzx-board'), msgs: $('dzx-msgs'), count: $('dzx-count'), warn: $('dzx-warn'), vig: $('dzx-vig'), rpm: $('dzx-rpm'), spd: $('dzx-spd'), gear: $('dzx-gear'), nitro: $('dzx-nitro'), hp: $('dzx-hp'), score: $('dzx-score'), slow: $('dzx-slow'), results: $('dzx-results'), replay: $('dzx-replay'), callout: $('dzx-callout'), feed: $('dzx-feed'), spec: $('dzx-spec'), specN: $('dzx-spec-n'), specL: $('dzx-spec-l'), specT: $('dzx-spec-t'), specW: $('dzx-spec-w'), carmap: $('dzx-carmap'), dmg: $('dzx-dmg'), heat: $('dzx-heat'), obj: $('dzx-obj'), pit: $('dzx-pit') }
   $('dzx-spec-x').addEventListener('click', () => game.endSpectate());;
   $('dzx-replay-x').addEventListener('click', () => game.stopReplay());
   $('dzx-photo-btn').addEventListener('click', () => game.photoMode(true));
@@ -93,7 +93,8 @@ export function updateHud(game, dt) {
   if (game.state === 'race') {
     if (P.wrongWayT > 1.5) warn = 'CONTROMANO!';
     else if (P.hp <= 0 && !game.track.arena) warn = 'AUTO DISTRUTTA · ricambi in arrivo…';
-    else if (P.flipT > 1.2 || P.stuckHintT > 2.5) warn = 'Premi R (o Y) per riposizionarti';
+    else if (P.flipT > 1.2 || P.stuckHintT > 2.5) warn = P.respawnCool > 0 ? `Riposiziona tra ${Math.ceil(P.respawnCool)} s` : 'Premi R (o Y) per riposizionarti';
+    else if (P.respawnCool > 0) warn = `Riposiziona tra ${Math.ceil(P.respawnCool)} s`;
   }
   if (game.mode === 'stunt') { const S = game.stunt, txt = S.phase === 'air' ? `${(S.live || 0).toFixed(1).replace('.', ',')} m` : ''; if (H.big.textContent !== txt) { H.big.textContent = txt; H.big.classList.toggle('on', !!txt); } }
   if (game.mode === 'elim' && game.state === 'race' && !P.out) { const act = game.cars.filter((c) => !c.out); if (act.length > 1 && act.every((c) => c === P || (c.prog || 0) > (P.prog || 0))) warn = warn || 'SEI ULTIMO: RISCHI L’ELIMINAZIONE!'; }

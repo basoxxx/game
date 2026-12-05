@@ -157,5 +157,21 @@ const quiet = (o = {}) => new Sim({ seed: 7, rivals: 0, ...o });
   for (const ar of Object.keys(ARENAS)) for (const m of Object.keys(MODES)) { const s = new Sim({ seed: 2, arena: ar, mode: m, twist: d1.twist }); run(s, 2); ok(!s.over && s.nFood > 100, `${m} @ ${ar} runs`); }
   ok(new Sim({ seed: 1 }).missions.length === 3, 'three missions');
 }
+// --- near miss: grazing a rival's body (within r*1.5, outside the kill radius) refunds a little length once per ~1.2 s; farther or closer does not
+{
+  const setup = (off) => {
+    const s = new Sim({ seed: 3, rivals: 1, missions: false }); const p = s.players[0], r = s.snakes[1];
+    r.ai = false; r.spawn(0, 0, 0, 200); r.input.ta = 0; run(s, 1);
+    p.spawn(r.x - 14, r.z + off, 0, 20); p.input.ta = 0; p.spawnT = r.spawnT = 0;
+    return { s, p, m0: p.m };
+  };
+  const pass = (off) => { const c = setup(off); run(c.s, 1.2); return { p: c.p, gain: c.p.m - c.m0 }; };
+  const a = pass(2.4), far = pass(3.4), hit = pass(1.5);
+  ok(a.p.alive && a.p.near === 1 && a.gain >= 1.4, `near miss counted with a length refund (near ${a.p.near}, +${a.gain.toFixed(1)})`);
+  ok(far.p.near === 0 && far.p.alive, 'a wide pass is not a near miss');
+  ok(!hit.p.alive && hit.p.near === 0, 'a collision is not a near miss');
+  const c = setup(2.4); c.s.missions = [{ id: 'near', n: 1, coins: 5, text: 't', have: 0, done: false }]; run(c.s, 1.2);
+  ok(c.s.missions[0].done, 'the "near" mission completes');
+}
 console.log(`${n - fails}/${n} ok`);
 process.exit(fails ? 1 : 0);

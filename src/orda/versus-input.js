@@ -112,6 +112,7 @@ export class VersusInput {
   // called once per simulated frame
   poll() {
     const pads = this.padsFor();
+    let edge = false;
     for (let p = 0; p < 2; p++) {
       const g = pads[p], P = this.pad[p], b = (i) => !!(g?.buttons[i]?.pressed || (g?.buttons[i]?.value || 0) > 0.5);
       // stick and d-pad in screen terms, projected on the rail
@@ -121,9 +122,12 @@ export class VersusInput {
       const champ = b(2) || b(3) || b(5), start = b(9);
       P.move = Math.max(-1, Math.min(1, ax)); P.fire = b(0) || b(7) || b(1);
       P.champE = champ && !P.champ; P.champ = champ;
-      if (start && !P.start) this.onPause?.();
-      P.start = start; P.any = !!g && (P.fire || champ || Math.abs(ax) > 0);
+      // Start edge tracked per physical pad (a pad moving between slots must not fake a press)
+      const sk = g ? g.index : -1 - p, SP = this.startPrev || (this.startPrev = {});
+      if (start && !SP[sk]) edge = true;
+      SP[sk] = start; P.start = start; P.any = !!g && (P.fire || champ || Math.abs(ax) > 0);
     }
+    if (edge) this.onPause?.(); // once, even if both pads press Start together
   }
   state(p) {
     const has = (a) => a.some((c) => this.keys.has(c)), ed = (a) => a.some((c) => this.edge.has(c));

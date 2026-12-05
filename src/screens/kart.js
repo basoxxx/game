@@ -7,7 +7,7 @@ import { sfx, music } from '../ui/audio.js';
 import { getSettings } from '../engine/state.js';
 import { gfxTier } from '../ui/quality.js';
 import { CHARACTERS, BODIES, WHEELS, PAINTS, CLASSES, CUPS, TRACKS, ARENAS, THEMES, ITEMS, POINTS, kartStats, trackDef, charById } from '../kart/data.js';
-import { kartLoad, kartSave, ghostLoad, ghostSave, cupOpen, trackOpen, trophyOf, autoUnlocks, ttTargets, PRIZE, clsMult, homeCup } from '../kart/store.js';
+import { kartLoad, kartSave, ghostLoad, ghostSave, cupOpen, clsOpen, trackOpen, trophyOf, autoUnlocks, ttTargets, PRIZE, clsMult, homeCup } from '../kart/store.js';
 import { itemIcon, fmtT, PCOL } from '../kart/hud.js';
 import '../kart/kart.css';
 
@@ -28,7 +28,9 @@ const PAGES = {
 
 // ───────── small pieces
 function statBars(st) { return `<div class="kt-stats">${[['Velocità', st.spd], ['Accelerazione', st.acc], ['Peso', st.wgt], ['Maneggevolezza', st.han]].map(([n, v]) => `<div><span>${n}</span><i><b style="width:${Math.min(100, (v / 6) * 100)}%"></b></i></div>`).join('')}</div>`; }
-function seg(action, list, cur) { return `<div class="kt-seg">${list.map(([id, label]) => `<button class="${String(cur) === String(id) ? 'on' : ''}" data-a="${action}" data-id="${id}">${label}</button>`).join('')}</div>`; }
+function seg(action, list, cur) { return `<div class="kt-seg">${list.map(([id, label, lock]) => `<button class="${String(cur) === String(id) ? 'on' : ''}${lock ? ' locked' : ''}" data-a="${action}" data-id="${id}"${lock ? ` title="${esc(lock)}" aria-disabled="true"` : ''}>${lock ? icon('lock') + ' ' : ''}${label}</button>`).join('')}</div>`; }
+const CLS_LOCK = 'Vinci tutte le coppe in Esperto';
+const clsList = (p, small) => CLASSES.map((c) => [c.id, small ? `${c.name} <small>${c.cc}</small>` : c.name, clsOpen(p, c.id) ? '' : CLS_LOCK]);
 function trackCards(p, sel, action, extra = () => '') {
   return `<div class="kt-tracks">${TRACKS.map((t) => { const open = trackOpen(p, t.id); return `<div class="kt-track ${sel === t.id ? 'on' : ''} ${open ? '' : 'locked'}" data-a="${action}" data-id="${t.id}" tabindex="0" style="${trackGrad(t)}"><i class="kt-track-art"></i><b>${esc(t.name)}</b><span>${open ? esc(t.sub) : `${icon('lock')} ${esc(CUPS[homeCup(t.id)].name)}`}</span>${extra(t)}</div>`; }).join('')}</div>`;
 }
@@ -58,12 +60,12 @@ function setupPage(p) {
   const m = PAGES[V.page];
   let body = '', go = '';
   if (V.page === 'gp') {
-    body = `<section><h3 class="kt-h">Cilindrata</h3>${seg('kt-cls', CLASSES.map((c) => [c.id, `${c.name} <small>${c.cc}</small>`]), p.cls)}</section>
+    body = `<section><h3 class="kt-h">Cilindrata</h3>${seg('kt-cls', clsList(p, true), p.cls)}</section>
       <section><h3 class="kt-h">Coppa</h3><div class="kt-cups">${CUPS.map((c, i) => { const open = cupOpen(p, i); const tr = p.trophies[c.id] || {}; return `<div class="kt-cup ${p.cup === c.id ? 'on' : ''} ${open ? '' : 'locked'}" data-a="kt-cup" data-id="${c.id}" tabindex="0" style="--cc:${c.color}"><div class="kt-cup-ic">${icon(open ? 'trophy' : 'lock')}</div><b>${esc(c.name)}</b><ol>${c.races.map((r) => `<li>${esc(trackDef(r).name)}</li>`).join('')}</ol><div class="kt-cup-tr">${CLASSES.map((cl) => `<span title="${cl.name}">${tr[cl.id] ? medalChip(tr[cl.id]) : '<i class="kt-medal m0">·</i>'}</span>`).join('')}</div>${open ? '' : `<em>Vinci un trofeo nella ${esc(CUPS[i - 1].name)}</em>`}</div>`; }).join('')}</div></section>`;
     go = `<button class="btn primary big" data-a="kt-go-gp">${icon('play')} Via al Gran Premio</button>`;
   } else if (V.page === 'race') {
     body = `<section><h3 class="kt-h">Pista</h3>${trackCards(p, p.track, 'kt-track', (t) => (p.races[t.id] ? `<em>Miglior piazzamento ${p.races[t.id]}°</em>` : ''))}</section>
-      <section class="kt-row3"><div><h3 class="kt-h">Verso</h3>${seg('kt-rev', [[0, 'Normale'], [1, 'Rovescio']], p.rev ? 1 : 0)}</div><div><h3 class="kt-h">Cilindrata</h3>${seg('kt-cls', CLASSES.map((c) => [c.id, c.name]), p.cls)}</div><div><h3 class="kt-h">Giri</h3>${seg('kt-laps', [[1, '1'], [3, '3'], [5, '5']], p.laps)}</div></section>`;
+      <section class="kt-row3"><div><h3 class="kt-h">Verso</h3>${seg('kt-rev', [[0, 'Normale'], [1, 'Rovescio']], p.rev ? 1 : 0)}</div><div><h3 class="kt-h">Cilindrata</h3>${seg('kt-cls', clsList(p), p.cls)}</div><div><h3 class="kt-h">Giri</h3>${seg('kt-laps', [[1, '1'], [3, '3'], [5, '5']], p.laps)}</div></section>`;
     go = `<button class="btn primary big" data-a="kt-go-race">${icon('play')} Via!</button>`;
   } else if (V.page === 'tt') {
     const key = p.track + (p.rev ? ':r' : '');
@@ -80,7 +82,7 @@ function setupPage(p) {
   } else if (V.page === 'multi') {
     const M = p.mp;
     const rows = Array.from({ length: M.n }, (_, i) => { const c = charById(M.chars[i]); return `<div class="kt-mp-row" style="--pc:${PCOL[i]}"><b class="kt-mp-tag">G${i + 1}</b><button class="btn icon-btn sm" data-a="kt-mp-char" data-i="${i}" data-d="-1" aria-label="Pilota precedente">${icon('left')}</button><div class="kt-mp-ch" style="--c:${c.color}"><i></i><b>${esc(c.name)}</b></div><button class="btn icon-btn sm" data-a="kt-mp-char" data-i="${i}" data-d="1" aria-label="Pilota successivo">${icon('right')}</button><span class="kt-mp-in">${icon(INPUTS[i].kb ? 'keyboard' : 'gamepad')} ${INPUTS[i].label}</span></div>`; }).join('');
-    body = `<section class="kt-row3"><div><h3 class="kt-h">Giocatori</h3>${seg('kt-mp-n', [[2, '2'], [3, '3'], [4, '4']], M.n)}</div><div><h3 class="kt-h">Modalità</h3>${seg('kt-mp-mode', [['race', 'Gara'], ['gp', 'Gran Premio'], ['battle', 'Battaglia']], M.mode)}</div><div><h3 class="kt-h">Cilindrata</h3>${seg('kt-mp-cls', CLASSES.map((c) => [c.id, c.name]), M.cls)}</div></section>
+    body = `<section class="kt-row3"><div><h3 class="kt-h">Giocatori</h3>${seg('kt-mp-n', [[2, '2'], [3, '3'], [4, '4']], M.n)}</div><div><h3 class="kt-h">Modalità</h3>${seg('kt-mp-mode', [['race', 'Gara'], ['gp', 'Gran Premio'], ['battle', 'Battaglia']], M.mode)}</div><div><h3 class="kt-h">Cilindrata</h3>${seg('kt-mp-cls', clsList(p), M.cls)}</div></section>
       <section><h3 class="kt-h">Piloti e comandi</h3><div class="kt-mp">${rows}</div><p class="kt-note">Collega i controller prima di partire (premi un tasto per farli riconoscere). Schermo diviso: i karts degli altri giocatori sono guidati dal computer fino a 8 in gara.</p></section>
       <section><h3 class="kt-h">${M.mode === 'battle' ? 'Arena' : M.mode === 'gp' ? 'Coppa' : 'Pista'}</h3>${M.mode === 'battle' ? `<div class="kt-tracks two">${ARENAS.map((a) => `<div class="kt-track ${M.arena === a.id ? 'on' : ''}" data-a="kt-mp-arena" data-id="${a.id}" tabindex="0" style="--a:${THEMES[a.theme].sky[0]};--b:${THEMES[a.theme].ground};--c:${THEMES[a.theme].wall[0]}"><i class="kt-track-art arena"></i><b>${esc(a.name)}</b><span>${esc(a.sub)}</span></div>`).join('')}</div>` : M.mode === 'gp' ? `<div class="kt-cups">${CUPS.map((c, i) => `<div class="kt-cup ${M.cup === c.id ? 'on' : ''} ${cupOpen(p, i) ? '' : 'locked'}" data-a="kt-mp-cup" data-id="${c.id}" tabindex="0" style="--cc:${c.color}"><div class="kt-cup-ic">${icon(cupOpen(p, i) ? 'trophy' : 'lock')}</div><b>${esc(c.name)}</b><ol>${c.races.map((r) => `<li>${esc(trackDef(r).name)}</li>`).join('')}</ol></div>`).join('')}</div>` : trackCards(p, M.track, 'kt-mp-track')}</section>`;
     go = `<button class="btn primary big" data-a="kt-go-mp">${icon('play')} Via con ${M.n} giocatori</button>`;
@@ -232,8 +234,9 @@ function onEnd(res) {
           p.trophies[G.cup] = { ...(p.trophies[G.cup] || {}) };
           const prev = p.trophies[G.cup][G.cls] || 0;
           if (tr > prev) { p.trophies[G.cup][G.cls] = tr; extra.coins += Math.round([0, 120, 200, 300][tr] * m); }
-          const before = CUPS.map((_, i) => cupOpen(p, i));
+          const before = CUPS.map((_, i) => cupOpen(p, i)), specBefore = clsOpen({ trophies: { ...p.trophies, [G.cup]: { ...p.trophies[G.cup], [G.cls]: prev } } }, 'specchio');
           for (const c of autoUnlocks(p)) extra.unlocks.push(c.name);
+          if (!specBefore && clsOpen(p, 'specchio')) extra.unlocks.push('Classe Specchio: le piste si ribaltano!');
           CUPS.forEach((c, i) => { if (!before[i] && cupOpen(p, i)) extra.unlocks.push(`${c.name} e le sue piste`); });
         }
         p.gp = null;
@@ -293,7 +296,7 @@ registerScreen({
   actions: {
     'kt-tab'(el) { V.tab = el.dataset.id; if (V.tab === 'gioca') V.page = 'home'; App.refresh(); },
     'kt-page'(el) { V.tab = 'gioca'; V.page = el.dataset.id; App.refresh(); },
-    'kt-cls'(el) { const p = kartLoad(); p.cls = el.dataset.id; kartSave(p); App.refresh(); },
+    'kt-cls'(el) { const p = kartLoad(); if (!clsOpen(p, el.dataset.id)) { sfx.bad?.(); App.toast('Classe bloccata', `${CLS_LOCK} per aprire Specchio.`, 'bad'); return; } p.cls = el.dataset.id; kartSave(p); App.refresh(); },
     'kt-laps'(el) { const p = kartLoad(); p.laps = +el.dataset.id; kartSave(p); App.refresh(); },
     'kt-rev'(el) { const p = kartLoad(); p.rev = el.dataset.id === '1'; kartSave(p); App.refresh(); },
     'kt-ghost'(el) { const p = kartLoad(); p.opt.ghost = el.dataset.id === '1'; kartSave(p); App.refresh(); },
@@ -318,7 +321,7 @@ registerScreen({
     },
     'kt-mp-n'(el) { const p = kartLoad(); p.mp.n = +el.dataset.id; kartSave(p); App.refresh(); },
     'kt-mp-mode'(el) { const p = kartLoad(); p.mp.mode = el.dataset.id; kartSave(p); App.refresh(); },
-    'kt-mp-cls'(el) { const p = kartLoad(); p.mp.cls = el.dataset.id; kartSave(p); App.refresh(); },
+    'kt-mp-cls'(el) { const p = kartLoad(); if (!clsOpen(p, el.dataset.id)) { sfx.bad?.(); App.toast('Classe bloccata', `${CLS_LOCK} per aprire Specchio.`, 'bad'); return; } p.mp.cls = el.dataset.id; kartSave(p); App.refresh(); },
     'kt-mp-arena'(el) { const p = kartLoad(); p.mp.arena = el.dataset.id; kartSave(p); App.refresh(); },
     'kt-mp-cup'(el) { const p = kartLoad(); p.mp.cup = el.dataset.id; kartSave(p); App.refresh(); },
     'kt-mp-track'(el) { const p = kartLoad(); if (!trackOpen(p, el.dataset.id)) { sfx.bad?.(); App.toast('Pista bloccata', `Si apre con la ${CUPS[homeCup(el.dataset.id)].name}.`, 'bad'); return; } p.mp.track = el.dataset.id; kartSave(p); App.refresh(); },

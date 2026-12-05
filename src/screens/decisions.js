@@ -23,6 +23,11 @@ export function decSettings() {
 }
 const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
+// co-op: decHooks.owner(item) -> name of the partner who answers this call on their own device (null = us);
+// decHooks.remote() -> true while a command from the partner is being replayed
+export const decHooks = { owner: null, remote: null };
+const partnerOf = (it) => { try { return decHooks.owner?.(it) || null; } catch { return null; } };
+
 export class DecisionHub {
   // o.host(): element for the modal card · o.stack(): element for the non-blocking cards
   // o.clock: { speed, paused, now() } live accessors of the screen · o.onSpeed(): refresh the speed buttons
@@ -135,6 +140,7 @@ export class DecisionHub {
   }
   answer(id, i, by = 'player') {
     const it = this.items.find((x) => String(x.id) === String(id)); if (!it) return null;
+    if (by === 'player' && !decHooks.remote?.()) { const p = partnerOf(it); if (p) { decHooks.refused?.(p); return null; } }
     const why = it.valid ? it.valid() : null;
     if (why) { this.tick(); return null; }
     const wasCur = this.cur === it;
@@ -188,7 +194,7 @@ export class DecisionHub {
     const mode = this.cfg.mode;
     const live = mode === 'slow' && !this.clock.paused;
     return `<div id="dec-modal" class="decision dec-modal p${it.prio}${live ? ' dock' : ''}" style="border-top-color:${col};--dc:${col}" role="dialog" aria-label="${esc(it.title)}">
-      <div class="dec-head"><div class="grow"><div class="m-eyebrow" style="color:${col}">${esc(it.eyebrow || 'Decisione')} · ${live ? 'gioco rallentato a 1x' : 'gioco in pausa'}${this.items.length > 1 ? ` · altre ${this.items.length - 1} in coda` : ''}</div>
+      <div class="dec-head"><div class="grow"><div class="m-eyebrow" style="color:${col}">${partnerOf(it) ? `<span class="chip coop-dec">${icon('users', 'ico')} Decide ${esc(partnerOf(it))}</span> ` : ''}${esc(it.eyebrow || 'Decisione')} · ${live ? 'gioco rallentato a 1x' : 'gioco in pausa'}${this.items.length > 1 ? ` · altre ${this.items.length - 1} in coda` : ''}</div>
       <div class="m-title">${esc(it.title)}</div></div>${this.cdHTML(it)}</div>
       <div class="dec-text">${esc(it.text || '')}</div>
       <div class="dec-opts n${it.options.length}">${it.options.map((o, i) => `<div class="opt ${i === (it.def ?? 0) ? 'rec' : ''}" tabindex="0" role="button" data-a="dec" data-id="${it.id}" data-i="${i}"><div class="row between gap6"><b>${esc(o.label)}</b><span class="kbd">${i + 1}</span></div>${o.desc ? `<div class="dec-cons">${esc(o.desc)}</div>` : ''}${i === (it.def ?? 0) ? `<span class="chip tiny dec-rec">${icon('check', 'ico')} Consiglio ${this.o.advisor || 'ingegnere'}</span>` : ''}</div>`).join('')}</div>
@@ -199,7 +205,7 @@ export class DecisionHub {
     const col = it.color || 'var(--team)';
     const keys = ['Z', 'X', 'C'];
     const long = it.options.some((o) => o.desc) && top;
-    return `<div class="dec-card p${it.prio}${top ? ' top' : ''}" style="--dc:${col}" data-dec="${it.id}"><div class="dec-card-h"><span class="dec-dot"></span><b class="grow">${esc(it.title)}</b>${this.cdHTML(it)}</div>
+    return `<div class="dec-card p${it.prio}${top ? ' top' : ''}${partnerOf(it) ? ' coop-mate' : ''}" style="--dc:${col}" data-dec="${it.id}"><div class="dec-card-h"><span class="dec-dot"></span><b class="grow">${esc(it.title)}</b>${partnerOf(it) ? `<span class="chip coop-dec">Decide ${esc(partnerOf(it))}</span>` : ''}${this.cdHTML(it)}</div>
       <div class="dec-card-t">${esc(it.text || '')}</div>
       <div class="dec-card-o${long ? ' long' : ''}">${it.options.map((o, i) => `<button class="btn sm ${i === (it.def ?? 0) ? 'team' : ''}" data-a="dec" data-id="${it.id}" data-i="${i}" data-tip="${esc(o.desc || '')}${i === (it.def ?? 0) ? ' · consiglio dell’ingegnere' : ''}"><span class="dco-l">${esc(o.label)}${top ? ` <span class="kbd">${keys[i] || ''}</span>` : ''}</span>${long && o.desc ? `<small>${esc(o.desc)}</small>` : ''}</button>`).join('')}</div>
       ${this.timerHTML(it, false)}</div>`;

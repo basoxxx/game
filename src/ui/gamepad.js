@@ -88,7 +88,7 @@ function poll() {
   if (document.hidden) return;
   // a running derby race reads the pad itself
   const driving = document.querySelector('.dz-root canvas') && !document.querySelector('.modal-wrap');
-  const gp = pads[0];
+  const gp = pads.find((p) => p.buttons.some((x) => x?.pressed) || p.axes.some((a) => Math.abs(a) > 0.55)) || pads[0]; // the active pad, not just index 0 (phantom pads)
   const b = (i) => !!gp.buttons[i]?.pressed;
   const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, ry = gp.axes[3] || 0;
   const now = performance.now();

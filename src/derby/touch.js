@@ -15,10 +15,15 @@ const CSS = `
 .dzt-brk{right:136px;bottom:18px;width:78px;height:78px;background:rgba(200,40,40,.42)}
 .dzt-nit{right:30px;bottom:146px;width:76px;height:76px;background:rgba(40,120,255,.45)}
 .dzt-hb{right:122px;bottom:112px;width:62px;height:62px;font-size:11px}
+.dzt.auto .dzt-gas{display:none}
+.dzt.auto .dzt-brk{right:22px;bottom:26px;width:118px;height:118px;font-size:16px}
+.dzt.auto .dzt-nit{right:34px;bottom:160px;width:96px;height:96px;font-size:15px}
+.dzt.auto .dzt-hb{right:154px;bottom:46px}
 .dzt-s{position:absolute;top:10px;pointer-events:auto;touch-action:none;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;background:rgba(20,20,24,.5);border:1px solid rgba(255,255,255,.25)}
 .dzt-pause{left:50%;margin-left:-22px}
 .dzt-cam{left:50%;margin-left:30px}
 .dzt-rst{left:50%;margin-left:-74px}
+.dzt.auto .dzt-brk{width:96px;height:96px;right:18px;bottom:20px}.dzt.auto .dzt-nit{width:80px;height:80px;right:26px;bottom:126px}.dzt.auto .dzt-hb{right:124px;bottom:36px}
 @media (max-height:480px){.dzt-gas{width:88px;height:88px}.dzt-brk{width:66px;height:66px;right:118px}.dzt-nit{width:64px;height:64px;bottom:124px}.dzt-hb{width:54px;height:54px;right:104px;bottom:96px}.dzt-base{width:112px;height:112px;margin:-56px 0 0 -56px}}
 `;
 
@@ -27,10 +32,10 @@ export function wantsTouch() {
 }
 
 export class TouchControls {
-  constructor(game, root) {
+  constructor(game, root, o = {}) {
     this.g = game; this.s = { thr: 0, brk: 0, st: 0, hb: 0, nitro: 0 }; this.active = false;
     if (!document.getElementById('dzt-css')) { const st = document.createElement('style'); st.id = 'dzt-css'; st.textContent = CSS; document.head.appendChild(st); }
-    const el = this.el = document.createElement('div'); el.className = 'dzt';
+    const el = this.el = document.createElement('div'); el.className = 'dzt' + (o.auto ? ' auto' : '');
     el.innerHTML = `<div class="dzt-zone"><div class="dzt-base"><div class="dzt-knob"></div></div></div>
       <div class="dzt-b dzt-gas" data-k="thr">GAS</div><div class="dzt-b dzt-brk" data-k="brk">FRENO</div>
       <div class="dzt-b dzt-nit" data-k="nitro">NITRO</div><div class="dzt-b dzt-hb" data-k="hb">MANO</div>
@@ -64,7 +69,7 @@ export class TouchControls {
       e.preventDefault(); const c = b.dataset.c, g = this.g;
       if (c === 'pause' && (g.state === 'race' || g.state === 'paused' || g.state === 'countdown')) g.togglePause();
       else if (c === 'cam') g.cycleCam();
-      else if (c === 'reset' && g.state === 'race' && g.player.hp > 0) g.requestRespawn(g.player, 'player');
+      else if (c === 'reset') g.playerRespawn();
     });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }

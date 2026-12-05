@@ -16,6 +16,8 @@
 // Additions: setAudioScene(screenId), crowdCheer(amount), audioUnlocked(),
 //   AUDIO_BUSES (mixer metadata), audioDebug() (levels for tests).
 //   duck(depth, hold, buses) — dip music/ambience/engines under an important sound
+//   tsfx.* — Cingoli tank-arena kit (shot, bounce, crate, boom, die, pick, mine, laser)
+//   csfx.* — Calcetto Baso kit (kick, boards, posts, whistle, goal horn, crowd)
 //   vsfx.* — Voragine sound kit (gulp(size, kind), level, rival, rivalGone, lost, beep, tick, end)
 // Mixing / performance: master → limiter → soft safety clipper (ceiling ≈ -0.6 dBFS);
 //   one-shot effect voices are counted and capped (background ones first), every
@@ -539,6 +541,34 @@ export const osfx = {
   lose() { vsfx.lost(); },
 };
 for (const k of Object.keys(osfx)) { const f = osfx[k]; osfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('osfx', k, e); } }; }
+
+// ---------------------------------------------------------------------------
+// CINGOLI — tank arena kit (shots, ricochets, crates, explosions, pickups, mines). Same voice limits as the rest;
+// `p` is the stereo position -1..1 (left to right of the board).
+// ---------------------------------------------------------------------------
+const CS = { shotT: 0, bT: 0, cT: 0 };
+export const tsfx = {
+  shot(p = 0, rocket = false) {
+    const t = ctx.currentTime; if (t - CS.shotT < 0.02) return; CS.shotT = t;
+    if (rocket) { nz(0.35, 0.05, { t, f: 500, q: 1.2, sweep: 3200, pan: p, a: 0.05 }); osc('sawtooth', 120, t, 0.3, 0.035, { slide: 2.4, cut: 1800, pan: p }); return; }
+    osc('square', 210, t, 0.09, 0.03, { slide: 0.35, cut: 1500, pan: p }); osc('sine', 85, t, 0.14, 0.07, { slide: 0.5, pan: p }); nz(0.07, 0.05, { t, type: 'lowpass', f: 2200, sweep: 300, pan: p });
+  },
+  bounce(p = 0) { const t = ctx.currentTime; if (t - CS.bT < 0.03) return; CS.bT = t; bell(rnd(1500, 2100), t, 0.2, 0.022, { ratio: 2.7, index: 0.5, pan: p, rev: 0.1 }); nz(0.025, 0.03, { t, type: 'highpass', f: 3500, pan: p }); },
+  crate(p = 0) { const t = ctx.currentTime; if (t - CS.cT < 0.04) return; CS.cT = t; nz(0.2, 0.08, { t, f: 650, q: 0.8, sweep: 180, pan: p }); osc('triangle', 170, t, 0.12, 0.05, { slide: 0.5, pan: p }); debris(t + 0.02, 6, 0.4, 0.03, 700, 3200); },
+  boom(p = 0, big = 1) { const t = ctx.currentTime; osc('sine', 62, t, 0.55 * big, 0.2, { slide: 0.45, pan: p }); nz(0.6 * big, 0.12, { t, type: 'lowpass', f: 900, sweep: 90, a: 0.004, pan: p }); debris(t + 0.04, 7, 0.5, 0.03, 1200, 5000); },
+  die(p = 0) { const t = ctx.currentTime; duck(0.35, 0.6, ['music']); osc('sine', 48, t, 0.9, 0.24, { slide: 0.4, pan: p }); nz(0.9, 0.16, { t, type: 'lowpass', f: 1100, sweep: 70, a: 0.004, pan: p }); debris(t + 0.05, 10, 0.7, 0.035, 900, 5500); },
+  hit(p = 0) { const t = ctx.currentTime; osc('square', 300, t, 0.1, 0.04, { slide: 0.4, cut: 1200, pan: p }); nz(0.08, 0.06, { t, f: 2000, q: 1, pan: p }); },
+  shield(p = 0) { const t = ctx.currentTime; bell(1318, t, 0.4, 0.04, { ratio: 3, index: 1, pan: p, rev: 0.3 }); osc('sine', 660, t, 0.2, 0.03, { slide: 1.8, pan: p }); },
+  pick(p = 0) { const t = ctx.currentTime;[0, 4, 7, 12].forEach((n, i) => bell(mtof(72 + n), t + i * 0.05, 0.3, 0.025, { ratio: 2, index: 0.7, pan: p })); },
+  mine(p = 0) { const t = ctx.currentTime; osc('square', 520, t, 0.04, 0.03, { cut: 2400, pan: p }); osc('square', 380, t + 0.07, 0.05, 0.03, { cut: 2000, pan: p }); },
+  tick(p = 0) { const t = ctx.currentTime; osc('square', 1700, t, 0.02, 0.012, { cut: 3200, pan: p, voice: 'low' }); },
+  laser(p = 0) { const t = ctx.currentTime; osc('sawtooth', 700, t, 0.5, 0.012, { slide: 2.2, cut: 3200, pan: p, a: 0.2, voice: 'low' }); },
+  clash(p = 0) { const t = ctx.currentTime; nz(0.07, 0.05, { t, type: 'highpass', f: 4000, pan: p }); osc('triangle', 1400, t, 0.05, 0.02, { slide: 0.5, pan: p }); },
+  drop() { const t = ctx.currentTime; bell(mtof(84), t, 0.35, 0.02, { ratio: 3, index: 0.6 }); },
+  go() { vsfx.beep(true); },
+  count() { vsfx.beep(false); },
+};
+for (const k of Object.keys(tsfx)) { const f = tsfx[k]; tsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('tsfx', k, e); } }; }
 
 // ---------------------------------------------------------------------------
 // MUSIC — generative but composed: each theme has chords per bar, a section
@@ -1582,3 +1612,43 @@ export function audioDebug() {
   return { state: ctx.state, rms: Math.sqrt(rms / d.length), peak, peakHz: (bi * ctx.sampleRate) / a.fftSize, mood: music.mood, song: music.cur?.name, section: music.cur?.section?.name, songs: music.songs.length, voices, passLive, engine: engine ? { key: engine.key, gear: engine.gear, thr: +engine.thr.toFixed(2), boost: +engine.boost.toFixed(2) } : null, paddock: !!ambience.paddock, scene };
 }
 export function audioSpectrum(out) { if (!ctx) return null; const a = B.analyser; const fd = out || new Uint8Array(a.frequencyBinCount); a.getByteFrequencyData(fd); return fd; }
+
+// ---------------------------------------------------------------------------
+// Calcetto Baso sound kit: ball, boards, posts, whistle, goal horn and the crowd
+// ---------------------------------------------------------------------------
+const cwT = {};
+const cfree = (k, ms) => { const t = performance.now(); if (t - (cwT[k] || 0) < ms) return false; cwT[k] = t; return true; };
+export const csfx = {
+  kick(power = 0.5, pass = false) {
+    if (!cfree('kick', 40) || !ac()) return; const t = now();
+    osc('sine', 120 + power * 70, t, 0.1, 0.1 + power * 0.07, { slide: 0.38 });
+    nz(0.05 + power * 0.04, 0.05 + power * 0.04, { t, type: 'lowpass', f: 900 + power * 900 });
+    if (!pass) osc('triangle', 520, t, 0.05, 0.02, { slide: 0.5, cut: 2400 });
+  },
+  touch() { if (!cfree('touch', 90) || !ac()) return; const t = now(); osc('sine', 150, t, 0.05, 0.04, { slide: 0.6 }); nz(0.03, 0.02, { t, type: 'lowpass', f: 700 }); },
+  wall(s = 10) { if (!cfree('wall', 60) || !ac()) return; const t = now(), k = Math.min(1, s / 28); osc('sine', 210, t, 0.07, 0.03 + k * 0.05, { slide: 0.55, pan: rnd(-0.4, 0.4) }); nz(0.05, 0.015 + k * 0.03, { t, type: 'highpass', f: 2600 }); },
+  post() { if (!cfree('post', 80) || !ac()) return; const t = now(); bell(rnd(820, 980), t, 0.7, 0.05, { ratio: 2.76, index: 2.4, rev: 0.3 }); osc('sine', 130, t, 0.1, 0.06, { slide: 0.5 }); nz(0.06, 0.04, { t, f: 3000, q: 2 }); },
+  net() { if (!cfree('net', 120) || !ac()) return; nz(0.32, 0.05, { type: 'lowpass', f: 1400, sweep: 260, a: 0.02 }); },
+  tackle() { if (!cfree('tackle', 120) || !ac()) return; const t = now(); nz(0.14, 0.07, { t, f: 600, q: 1, sweep: 220 }); osc('sine', 90, t, 0.18, 0.1, { slide: 0.5 }); },
+  dash() { if (!cfree('dash', 150) || !ac()) return; nz(0.18, 0.025, { f: 900, q: 1.5, sweep: 2600, a: 0.04 }); },
+  smash() { if (!cfree('smash', 100) || !ac()) return; const t = now(); nz(0.1, 0.07, { t, f: 2200, q: 2 }); osc('square', 260, t, 0.08, 0.04, { slide: 0.4, cut: 1400 }); osc('sine', 90, t, 0.15, 0.1, { slide: 0.45 }); },
+  save() { if (!cfree('save', 150) || !ac()) return; const t = now(); nz(0.1, 0.06, { t, type: 'lowpass', f: 1200 }); osc('sine', 100, t, 0.12, 0.09, { slide: 0.5 }); crowdCheer(0.45); },
+  count(n = 1) { if (!ac()) return; const t = now(); osc('square', 740 - n * 40, t, 0.2, 0.035, { cut: 2600 }); osc('sine', 740 - n * 40, t, 0.25, 0.06); },
+  whistle(long = false) {
+    if (!ac()) return; const t = now(), d = long ? 0.9 : 0.4;
+    duck(0.4, d + 0.3, ['music']);
+    for (const f of [2860, 3010]) osc('sine', f, t, d, 0.04, { a: 0.02, slide: 1.02, slideT: d * 0.3 });
+    nz(d, 0.02, { t, type: 'highpass', f: 5000 });
+  },
+  goal(big = 1) {
+    if (!ac()) return; const t = now();
+    duck(0.55, 3, ['music']);
+    [57, 61, 64].forEach((n, i) => brass(mtof(n + 12), t + 0.04 * i, 1.1, 0.05, (i - 1) * 0.3));
+    brass(mtof(69), t + 0.5, 1.1, 0.05, 0);
+    nz(0.5, 0.05, { t, type: 'highpass', f: 4000 });
+    crowdCheer(1.3 * big);
+  },
+  miss() { if (!ac()) return; const t = now(); osc('sawtooth', 220, t, 0.45, 0.025, { slide: 0.6, cut: 700 }); crowdCheer(0.3); },
+  crowd(v) { try { ambience.setCrowd(v); } catch { /* */ } },
+  cheer(a = 0.6) { crowdCheer(a); },
+};

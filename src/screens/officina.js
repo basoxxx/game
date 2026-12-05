@@ -89,7 +89,7 @@ function drawBottom() {
       <button class="of-buy part ${s.coins >= pc && !full ? 'ok' : ''}" data-a="of-part" title="Cassa ricambi (P)">${icon('wrench')}<span><b>Ricambi · liv. ${D.partTier}</b><small>motore, aero, gomme o telaio</small></span><em>${coin(pc)}</em></button>
     </div>
     <div class="of-tools">
-      <button class="of-tool ${pairs ? 'ok' : ''}" data-a="of-mergeall" title="Unisci tutte le coppie (M)" ${D.mergeEvery || s.stats.merges >= 10 ? '' : 'disabled'}>${icon('swap')}<span>Unisci</span></button>
+      <button class="of-tool ${pairs ? 'ok' : ''}" data-a="of-mergeall" title="Unisci tutte le coppie (M)" ${D.mergeEvery || s.stats.merges >= 10 || (full && pairs) ? '' : 'disabled'}>${icon('swap')}<span>Unisci</span></button>
       <button class="of-tool adr ${s.charge >= 1 ? 'ok' : ''} ${adr ? 'live' : ''}" data-a="of-adr" title="Adrenalina: incasso ×2 (A)" style="--p:${Math.round((adr ? (s.adrUntil - now()) / (D.adrDur * 1000) : s.charge) * 100)}%">${icon('bolt')}<span>${adr ? C.fmtTime((s.adrUntil - now()) / 1000) : boost ? 'Turbo ' + C.fmtTime((s.boostUntil - now()) / 1000) : 'Adrenalina'}</span></button>
       <div class="of-scrap" data-a="of-scrap" title="Trascina qui per rottamare (X)" tabindex="0">${icon('trash')}<span>Rottama</span></div>
     </div>
@@ -300,10 +300,33 @@ function scrap(i, ask = true) {
 }
 function buy() {
   const s = S(); const r = C.buyCar(s);
-  if (!r.ok) { try { sfx.bad(); } catch {} if (r.why === 'full') toast('Officina piena', 'Unisci le auto uguali o rottama quelle che non servono.', 'bad'); return; }
+  if (!r.ok) { try { sfx.bad(); } catch {} if (r.why === 'full') toast('Officina piena', 'Premi «Unisci» per unire le coppie, o rottama quelle che non servono.', 'bad'); return false; }
   try { sfx.coin(); } catch {}
   advanceTut(1);
   V.g?.sync(s.grid); afterChange();
+  return true;
+}
+// long press on "Compra": keeps buying (faster and faster) while coins and free slots last
+function bindHoldBuy(bot) {
+  let delay = 0, rep = 0, iv = 0, n = 0;
+  const stop = () => { clearTimeout(delay); clearInterval(iv); delay = iv = 0; };
+  const down = (e) => {
+    const b = e.target.closest?.('[data-a="of-buy"]'); if (!b || (e.button !== undefined && e.button > 0)) return;
+    stop(); n = 0;
+    delay = setTimeout(() => {
+      V.holdSwallow = Date.now() + 700; // the click that ends the press must not buy one more
+      const go = () => { if (!buy()) { stop(); return; } V.holdSwallow = Date.now() + 700; n++; if (n === 6 || n === 14) { clearInterval(iv); iv = setInterval(go, n === 6 ? 70 : 40); } };
+      if (!buy()) { stop(); return; }
+      iv = setInterval(go, 120);
+    }, 450);
+  };
+  const click = (e) => { if (V.holdSwallow && Date.now() < V.holdSwallow && e.target.closest?.('[data-a="of-buy"]')) { e.stopPropagation(); e.preventDefault(); V.holdSwallow = 0; } };
+  bot.addEventListener('pointerdown', down); bot.addEventListener('click', click, true);
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, stop);
+  bot.addEventListener('pointerleave', stop);
+  window.addEventListener('blur', stop);
+  return () => { stop(); bot.removeEventListener('pointerdown', down); bot.removeEventListener('click', click, true); for (const ev of ['pointerup', 'pointercancel']) window.removeEventListener(ev, stop);
+    bot.removeEventListener('pointerleave', stop); window.removeEventListener('blur', stop); };
 }
 function buyPartCrate() {
   const s = S(); const r = C.buyPart(s);
@@ -378,7 +401,9 @@ function stopRace() {
 function step() {
   const s = S(); if (!s) return;
   const t = now(), dt = (t - V.lastT) / 1000; V.lastT = t;
-  if (dt > 60) { s.lastSeen = t - dt * 1000; const o = C.applyOffline(s, t); if (o) welcomeBack(o); }
+  // a long gap (hidden tab throttled to a few ticks, sleeping laptop) must not be paid at the full online rate
+  // with boosts: anything over 5 s is paid like time away (offline efficiency); the welcome modal only from 60 s
+  if (dt > 5) { s.lastSeen = t - dt * 1000; const o = C.applyOffline(s, t, 5); if (o && o.away >= 60) welcomeBack(o); }
   else if (dt > 0) {
     const ev = C.tick(s, dt, t);
     for (const e of ev) {
@@ -458,6 +483,7 @@ registerScreen({
       console.error(e);
       stage.innerHTML = `<div class="of-loading">Impossibile avviare la grafica 3D: ${esc(e.message || String(e))}</div>`;
     }
+    V.holdOff?.(); const botEl = document.getElementById('of-bot'); V.holdOff = botEl ? bindHoldBuy(botEl) : null;
     V.lastT = now(); V.saveT = now();
     V.timer = setInterval(step, 200);
     V.onHide = () => { if (document.hidden) save(); else V.lastT = Math.min(V.lastT, now()); };
@@ -468,7 +494,7 @@ registerScreen({
   },
   unmount() {
     save();
-    clearInterval(V.timer); V.timer = 0;
+    clearInterval(V.timer); V.timer = 0; V.holdOff?.(); V.holdOff = null;
     document.removeEventListener('visibilitychange', V.onHide); window.removeEventListener('pagehide', save);
     if (V.race) { V.race.destroy(); V.race = null; }
     V.g?.destroy(); V.g = null; V.sel = -1;

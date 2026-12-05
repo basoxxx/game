@@ -159,12 +159,12 @@ export const App = {
     if (e.key === '?') { e.preventDefault(); this.shortcuts(); return; }
     // Management shell shortcuts
     if (S() && !s?.full) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); globalActions['quick-save'](); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (this.guard && this.guard('quick-save', null, 'key') === false) return; globalActions['quick-save'](); return; }
       if ((e.altKey && e.key === 'ArrowLeft') || e.key === 'Backspace') { e.preventDefault(); this.back(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const m = /^Digit(\d)$/.exec(e.code);
       if (m) { const n = NAV[(+m[1] + 9) % 10]; if (n && n.id !== this.cur) { sfx.click(); this.go(n.id); } return; }
-      if (e.key === 'Enter' && !tgt?.closest?.('button, [data-a]')) { sfx.click(); globalActions.continue(); }
+      if (e.key === 'Enter' && !tgt?.closest?.('button, [data-a]')) { if (this.guard && this.guard('continue', null, 'key') === false) return; sfx.click(); globalActions.continue(); }
     }
   },
   shortcuts() {
@@ -187,11 +187,18 @@ export const App = {
     if (type === 'click') sfx.click();
     if (name === 'nav') { this.go(el.dataset.to, { ...el.dataset }); return; }
     if (name === 'close-modal') { this.closeModal(); return; }
+    // co-op: a pre-hook can refuse an action (the partner's car, a host-only step) or adjust it (speed)
+    if (this.guard) { let ok = true; try { ok = this.guard(name, el, type) !== false; } catch (x) { console.warn('guard', x); } if (!ok) return; }
     const handlers = (document.querySelector('.modal-wrap') && this.modalActions) || screens[this.cur]?.actions || {};
     const fn = handlers[name] || screens[this.cur]?.actions?.[name] || globalActions[name];
     if (fn) fn.call(screens[this.cur], el, e);
+    if (fn && this.afterEvent) { try { this.afterEvent(name, el, type); } catch (x) { console.warn('afterEvent', x); } }
   },
+  // co-op hooks (src/coop): guard(name, el, type) -> false refuses an action; goGuard(id, params) -> false keeps
+  // the current screen; afterEvent(name, el, type) runs after every handled action
+  guard: null, goGuard: null, afterEvent: null,
   go(id, params = {}) {
+    if (this.goGuard) { let ok = true; try { ok = this.goGuard(id, params) !== false; } catch (x) { console.warn('goGuard', x); } if (!ok) return; }
     // code-split screen not here yet: keep the current one on screen until its chunk arrives
     if (!screens[id]) {
       this._want = id;
@@ -336,6 +343,7 @@ export const App = {
           <button class="btn icon-btn ghost" data-a="mixer" data-tip="Audio: musica, motori, effetti" aria-label="Audio">${icon(getSettings().sound === false && getSettings().music === false ? 'mute' : 'volume')}</button>
           <button class="btn icon-btn ghost" data-a="nav" data-to="howto" data-back="${this.cur}" data-tip="Come si gioca: guida e tour (F1)" aria-label="Guida">${icon('help')}</button>
           <button class="btn icon-btn ghost" data-a="shortcuts" data-tip="Comandi: tastiera e controller (?)" aria-label="Comandi">${icon('gamepad')}</button>
+          <button class="btn icon-btn ghost tb-coop" data-a="coop" data-tip="Gioca in co-op: un amico gestisce la squadra con te" aria-label="Gioca in co-op">${icon('users')}</button>
           <button class="btn icon-btn ghost" data-a="quick-save" data-tip="Salvataggio rapido (Ctrl+S)" aria-label="Salva">${icon('save')}</button>
           <button class="btn icon-btn ghost" data-a="nav" data-to="settings" data-back="${this.cur}" data-tip="Impostazioni" aria-label="Impostazioni">${icon('settings')}</button>
         </div>
@@ -485,6 +493,7 @@ const globalActions = {
   'crash-reload-now'() { location.reload(); },
   notes() { App.openNotes(); },
   mixer() { App.audioMixer(); },
+  coop() { import('./coop/panel.js').then((m) => m.openCoopPanel()).catch((e) => console.warn('coop', e)); },
   'quick-save'() { if (saveGame()) { App.toast('Partita salvata', `Slot ${S().slot}`, 'good'); sfx.ok(); } else App.toast('Salvataggio fallito', '', 'bad'); },
   'to-menu'() { App.confirm('Tornare al menu?', 'La partita verrà salvata automaticamente.', () => { saveGame(); App.go('menu'); }); },
   continue() {
