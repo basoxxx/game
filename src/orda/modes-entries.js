@@ -3,9 +3,8 @@
 // only read the saved progress.
 import { icon } from '../ui/icons.js';
 import { esc } from '../ui/dom.js';
-import { dailyInfo, liveStreak, omLoad, omSave, achState, ACHIEVEMENTS, normResult, recordMatch } from './modes.js';
+import { dailyInfo, liveStreak, omLoad, omSave, achState, ACHIEVEMENTS, normResult, recordMatch } from './modes-lite.js';
 import { wallet } from './modes-bridge.js';
-import './modes.css';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 export const diffName = (d) => (d < 0.4 ? 'Tranquilla' : d < 0.55 ? 'Media' : d < 0.7 ? 'Tosta' : d < 0.8 ? 'Dura' : 'Durissima');

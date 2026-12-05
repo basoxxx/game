@@ -102,7 +102,6 @@
 .feed-item.ss-fast .lap { background: color-mix(in srgb, var(--purple) 25%, transparent); color: #e2c9ff; }
 
 /* ---- Pre-race planner ---- */
-.grid-plan { display: grid; grid-template-columns: minmax(380px, 0.85fr) 1.25fr; gap: 16px; align-items: start; }
 .grid-plan .tbl td { padding-top: 5px; padding-bottom: 5px; }
 .planner .plan-card { padding: 12px 14px; }
 .stint-row { display: grid; grid-template-columns: 58px auto 118px 74px 1fr; align-items: center; gap: 8px; padding: 4px 6px; background: var(--bg2); }
@@ -118,10 +117,8 @@
 .plan-svg { display: block; background: var(--bg2); }
 
 /* ---- In-race strategy ---- */
-.ctabs { display: flex; gap: 2px; margin-top: 10px; }
 .ctabs > div { flex: 1; text-align: center; padding: 5px 4px; cursor: pointer; font-family: var(--display); font-weight: 800; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: var(--bg2); border-bottom: 2px solid transparent; position: relative; }
 .ctabs > div.on { color: #fff; background: var(--s3); border-bottom-color: var(--team); }
-.ctab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 4px; vertical-align: 2px; animation: pulseText 1s infinite; }
 .rs-bar { position: relative; }
 .rs-bar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; box-shadow: 0 0 6px #fff; transform: translateX(-1px); }
 .rs-adv { padding: 8px 10px; background: var(--bg2); border-left: 3px solid var(--info); }
@@ -137,13 +134,11 @@
   .ss-screen .ss-hide-sm { display: none; }
   .ss-screen .race-top .ss-sname b { font-size: 20px; }
   .ss-screen .ss-clock { font-size: 24px !important; }
-  .grid-plan { grid-template-columns: 330px 1fr; }
   .grid-plan .tbl td:nth-child(4) { display: none; }
   .grid-plan .tbl td { padding-left: 6px; padding-right: 6px; }
   .stint-row { grid-template-columns: 46px auto 84px 64px 1fr; gap: 6px; }
   .stint-row .sr-box b { min-width: 52px; font-size: 15px; }
 }
-@media (max-width: 1050px) { .grid-plan { grid-template-columns: 1fr; } }
 
 /* weather (crossover) planner */
 .wx-brief { padding: 10px 12px; background: color-mix(in srgb, var(--info) 10%, var(--bg2)); border-left: 3px solid var(--info); }

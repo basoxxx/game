@@ -18,4 +18,4 @@ export const HATS = [
   { id: 'corona', name: 'Corona', cost: 400 },
 ];
 export const hatById = (id) => HATS.find((h) => h.id === id) || HATS[0];
-export const DEFAULT_CHARS = ['baso', 'lella', 'pina', 'tito'];
+export { DEFAULT_CHARS } from './defaults.js';

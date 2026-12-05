@@ -5,6 +5,7 @@ import { hubScreens } from './hub/registry.js';
 // game engine are code-split (the menu chunk is warmed first, on idle)
 import { launchTarget, launchParams } from './screens/launcher.js';
 import * as Audio from './ui/audio.js';
+import { warmAudio } from './ui/audio.js';
 import { S, saveGame } from './engine/state.js';
 import { ensureQuality } from './ui/quality.js';
 import { loadStage } from './ui/stage3d.js';
@@ -62,6 +63,7 @@ const idle = (fn, t = 1200) => (window.requestIdleCallback ? requestIdleCallback
 // screens pull in three.js and the 3D views (~800 kB), which then load when a race is opened.
 const conn = navigator.connection || {};
 const lean = !!conn.saveData || /(^|-)(2g|3g)$/.test(conn.effectiveType || '');
+idle(() => warmAudio(), 2500); // the synthesis engine is its own chunk: fetched after the first paint
 idle(() => {
   preloadScreens(['menu']).catch((e) => console.warn('preload', e)).then(() => ensureQuality()).then(() => {
     window.__apex.perf.quality = performance.now();
@@ -70,3 +72,12 @@ idle(() => {
       .then(() => import('./devtools.js')).then((m) => m.install(window.__apex)).catch((e) => console.warn('preload', e));
   });
 });
+
+// PWA offline support (public/sw.js): not in the Electron app (window.apex), not on file://, not in dev, and not
+// under automation (webdriver) unless the URL carries ?sw, so the browser tests never run against a stale cache.
+try {
+  const qs = new URLSearchParams(location.search);
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.apex && /^https?:$/.test(location.protocol) && !qs.has('nosw') && (!navigator.webdriver || qs.has('sw'))) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('sw', e)); }, { once: true });
+  }
+} catch { /* */ }

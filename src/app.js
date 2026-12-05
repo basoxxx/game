@@ -4,7 +4,7 @@ import { esc } from './ui/dom.js';
 import { sfx, music, setAudioScene, AUDIO_BUSES, applyVolumes } from './ui/audio.js';
 import { S, saveGame, getSettings, setSettings } from './engine/state.js';
 import { initGamepad, moveFocus, rumble } from './ui/gamepad.js';
-import { maybeTour } from './ui/tour.js';
+const maybeTour = (id) => import('./ui/tour.js').then((m) => m.maybeTour(id)).catch((e) => console.warn(e)); // the guided tour is code-split
 import { fmtM, playerTeam, cat, getTrack } from './engine/basics.js';
 import { disposeStage, freezeStage } from './ui/stage3d.js';
 import { installSaveGuard, rescueSnapshot } from './ui/savesafe.js';

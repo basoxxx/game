@@ -1,4 +1,5 @@
 // Rally event: Shakedown → stages (prep, run with live decisions) → service → results
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen, coach } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { helmetSVG, flagSVG, trackSVG } from '../ui/art.js';

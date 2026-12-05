@@ -1,6 +1,6 @@
 // Festa Baso — saved progress: coins (earned by playing, no ads), unlocked characters and hats, the four
 // seats (character, hat, device), options and personal stats. Tiny and synchronous; safe without storage.
-import { DEFAULT_CHARS } from './roster.js';
+import { DEFAULT_CHARS } from './defaults.js';
 
 const KEY = 'baso_festa_v1';
 const fresh = () => ({

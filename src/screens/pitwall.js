@@ -3,6 +3,7 @@
 // its operations room: timing tower with sectors, strategy, telemetry, a live map and the race in 3D.
 // It also answers the calls, boxes the cars and changes the pace: commands go back to the game, which
 // applies them through its own buttons.
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc, fmtTime } from '../ui/dom.js';
