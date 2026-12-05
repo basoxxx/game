@@ -410,7 +410,7 @@ export class RafficaSim {
       this.bossIntro = 2.2;
       this.emit('boss-in', 0, 0, { id: this.o.boss });
     } else {
-      const spec = waveSpec(this.o.arena, this.wave, this.o.seed, this.players.length, { pool: this.o.pool, lvl: this.o.mode === 'sopravvivenza' ? Math.min(14, Math.floor(this.wave / 2)) : (this.o.lvl || 0) + Math.floor(this.wave / 4), diff: this.D, twist: this.twist, survival: this.o.mode === 'sopravvivenza' });
+      const spec = waveSpec(this.o.arena, this.wave, this.o.seed, this.players.length, { pool: this.o.pool, lvl: this.o.mode === 'sopravvivenza' ? Math.min(14, Math.floor(this.wave / 2)) : (this.o.lvl || 0) + Math.floor(this.wave / 4), diff: this.D, twist: this.twist, warm: this.mission?.id === 1 ? 1 : 2, survival: this.o.mode === 'sopravvivenza' });
       for (const g of spec.groups) {
         const gate = this.A.gates[g.gate];
         for (let k = 0; k < g.count; k++) this.spawnQ.push({ t: g.delay + k * 0.16, type: g.type, x: gate[0] + (this.rng.next() - 0.5) * 2.2, y: gate[1] + (this.rng.next() - 0.5) * 2.2, elite: g.elite, mod: g.mod });

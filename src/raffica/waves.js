@@ -18,8 +18,8 @@ export function waveSpec(arena, n, seed, players = 1, o = {}) {
   let pool = (o.pool || ENEMY_IDS).slice();
   // survival opens the roster gradually
   if (survival) pool = ENEMY_IDS.slice(0, Math.min(ENEMY_IDS.length, 2 + Math.floor(n / 2)));
-  // the first two waves of a mission are a warm-up on the cheap types
-  if (n < 2) pool = pool.filter((t) => COST[t] <= 2.2);
+  // the first two waves of a mission are a warm-up on the cheap types (mission 1: only the first, so wave 2 already has an Ariete)
+  if (n < (o.warm ?? 2)) pool = pool.filter((t) => COST[t] <= 2.2);
   if (!pool.length) pool = ['rotella'];
   const coop = 1 + 0.6 * (players - 1);
   const twistK = o.twist === 'sciame' ? 2 : 1;
