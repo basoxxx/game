@@ -74,6 +74,7 @@ function setup(p) {
         <div>
           <h3>Rivali</h3><div class="sp-seg">${Object.entries(DIFFS).map(([id, d]) => `<button class="${p.diff === id ? 'on' : ''}" data-a="sp-diff" data-id="${id}">${d.name}</button>`).join('')}</div>
           <h3 class="mt16">Comandi touch</h3><div class="sp-seg"><button class="${p.touch !== 'steer' ? 'on' : ''}" data-a="sp-touch" data-id="joy">Joystick</button><button class="${p.touch === 'steer' ? 'on' : ''}" data-a="sp-touch" data-id="steer">Sterzo ‹ ›</button></div>
+          <h3 class="mt16">Scatto touch</h3><div class="sp-seg">${[['btn', 'Pulsante'], ['double', 'Doppio tocco'], ['push', 'Spingi a fondo']].map(([id, n]) => `<button class="${(p.boost || 'btn') === id ? 'on' : ''}" data-a="sp-boost" data-id="${id}">${n}</button>`).join('')}</div>
           <h3 class="mt16">Comandi</h3><div class="sp-keys">
             <span><span class="kbd">Mouse</span> la testa insegue il puntatore · <span class="kbd">clic</span> scatto</span>
             <span><span class="kbd">W A S D</span> / <span class="kbd">Frecce</span> direzione · <span class="kbd">Spazio</span> / <span class="kbd">Maiusc</span> scatto</span>
@@ -151,7 +152,7 @@ registerScreen({
     const s = getSettings(), D = V.daily;
     const mode = D ? D.mode : p.mode;
     const g = V.game = new SerpentoneGame(root, {
-      mode, arena: D ? D.arena : p.arena, diff: D ? D.diff : p.diff, daily: D, tier: gfxTier(), touch: p.touch, touchUI: touchUI(),
+      mode, arena: D ? D.arena : p.arena, diff: D ? D.diff : p.diff, daily: D, tier: gfxTier(), touch: p.touch, boost: p.boost, touchUI: touchUI(),
       volume: s.sound === false ? 0 : 0.6,
       looks: [{ skin: p.skin, pattern: p.pattern, hat: p.hat }, { skin: p.skin2 === p.skin ? SKINS.find((k) => k.id !== p.skin && p.owned.skin.includes(k.id))?.id || 'fragola' : p.skin2, pattern: p.pattern, hat: 'nessuno' }],
       onPause: (on) => {
@@ -190,6 +191,7 @@ registerScreen({
     'sp-mode'(el) { const p = spLoad(); p.mode = el.dataset.id; spSave(p); App.refresh(); },
     'sp-arena'(el) { const p = spLoad(); p.arena = el.dataset.id; spSave(p); App.refresh(); },
     'sp-diff'(el) { const p = spLoad(); p.diff = el.dataset.id; spSave(p); App.refresh(); },
+    'sp-boost'(el) { const p = spLoad(); p.boost = el.dataset.id; spSave(p); App.refresh(); },
     'sp-touch'(el) { const p = spLoad(); p.touch = el.dataset.id; spSave(p); App.refresh(); },
     'sp-p2'(el) { const p = spLoad(); p.skin2 = el.dataset.id; spSave(p); App.refresh(); },
     'sp-tab'(el) { V.tab = el.dataset.id; App.refresh(); },

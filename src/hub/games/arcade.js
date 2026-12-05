@@ -1,16 +1,16 @@
-// Baso Hub entry for Arcade Baso (a collection of four arcade games). Light: metadata, a store read,
+// Baso Hub entry for Arcade Baso (a collection of six arcade games). Light: metadata, a store read,
 // the lazy screen. See src/hub/registry.js.
 import { arLoad, best } from '../../arcade/store.js';
 import { GAMES, GAME_IDS, dailySpec } from '../../arcade/meta.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const go = (App, extra = {}) => App.go('arcade', { from: 'launcher', ...extra });
-const ICON = { astro: 'target', rimbalzo: 'burst', corri: 'speed', labirinto: 'compass' };
+const ICON = { astro: 'target', rimbalzo: 'burst', corri: 'speed', labirinto: 'compass', disco: 'trophy', vola: 'bolt' };
 
 export default {
-  id: 'arcade', order: 43, category: 'Arcade', section: 'Arcade', title: 'Arcade Baso', genre: 'Arcade · 4 classici', accent: '#36e0ff',
-  desc: 'Quattro classici da sala giochi al neon: lo sparatutto Astro Baso, lo spaccamattoni Rimbalzo, la corsa infinita Corri Baso e il Labirinto Goloso. Record, sfida del giorno, monete e colori.',
-  stat: () => { const p = arLoad(); const top = GAME_IDS.map((g) => best(p, g)).filter(Boolean).length; return p.games ? `${p.games} partite · ${top}/4 record · ${fmt(p.coins)} monete` : '4 giochi · sfida del giorno · 1-2 giocatori'; },
+  id: 'arcade', order: 43, category: 'Arcade', section: 'Arcade', title: 'Arcade Baso', genre: 'Arcade · 6 giochi', accent: '#36e0ff',
+  desc: 'Sei giochi da sala giochi al neon: lo sparatutto Astro Baso, lo spaccamattoni Rimbalzo, la corsa infinita Corri Baso, il Labirinto Goloso, l’air hockey Disco Baso (anche in due) e il volo a un solo tasto Vola Baso. Record, sfida del giorno, monete e colori.',
+  stat: () => { const p = arLoad(); const top = GAME_IDS.map((g) => best(p, g)).filter(Boolean).length; return p.games ? `${p.games} partite · ${top}/${GAME_IDS.length} record · ${fmt(p.coins)} monete` : `${GAME_IDS.length} giochi · sfida del giorno · 1-2 giocatori`; },
   cover: 'covers/arcade.webp',
   art: () => `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="#07051a"/><g stroke="#ff4fd8" stroke-opacity=".3">${Array.from({ length: 11 }, (_, i) => `<path d="M${i * 32} 100 L${160 + (i - 5) * 90} 180"/>`).join('')}</g>
     <path d="M150 40 l10 -24 l10 24 l14 8 l-14 2 l-10 8 l-10 -8 l-14 -2z" fill="#36e0ff"/>${Array.from({ length: 7 }, (_, c) => `<rect x="${60 + c * 30}" y="70" width="26" height="10" rx="2" fill="${['#ff4f8b', '#ff7a3d', '#ffd23f', '#3dffb0', '#36e0ff', '#7d8cff', '#a65bff'][c]}"/>`).join('')}

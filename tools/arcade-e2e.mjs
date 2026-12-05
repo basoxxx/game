@@ -22,7 +22,7 @@ const VPS = [
   { name: 'phone-portrait', vp: [390, 844], tier: 'low', touch: true, mobile: true },
   { name: 'phone-landscape', vp: [844, 390], tier: 'med', touch: true, mobile: true },
 ];
-const GAMES = (process.env.GAMES || 'astro,rimbalzo,corri,labirinto').split(',');
+const GAMES = (process.env.GAMES || 'astro,rimbalzo,corri,labirinto,disco,vola').split(',');
 const only = process.env.ONLY;
 for (const C of VPS) {
   if (only && !only.split(',').includes(C.name)) continue;
@@ -53,7 +53,7 @@ for (const C of VPS) {
     await page.waitForTimeout(150);
   }
   for (const g of GAMES) {
-    const two = (C.name === 'tablet' && g === 'astro') || (C.name === 'phone-landscape' && g === 'rimbalzo');
+    const two = (C.name === 'tablet' && (g === 'astro' || g === 'vola')) || (C.name === 'phone-landscape' && (g === 'rimbalzo' || g === 'disco'));
     await page.evaluate(() => window.__apex.App.go('arcade', { page: 'home' }));
     await page.waitForSelector(`[data-a=ar-open][data-id=${g}]`);
     await page.click(`[data-a=ar-open][data-id=${g}]`);
@@ -76,7 +76,7 @@ for (const C of VPS) {
       const ms = performance.now() - t0;
       h.render();
       const s = h.sim;
-      return { ms: Math.round(ms), score: s.score, over: s.over, n: game === 'astro' ? s.enemies.length + s.ebullets.length : game === 'rimbalzo' ? s.left : game === 'corri' ? Math.round(s.dist) : s.dotsLeft };
+      return { ms: Math.round(ms), score: s.score, over: s.over, n: game === 'astro' ? s.enemies.length + s.ebullets.length : game === 'rimbalzo' ? s.left : game === 'corri' || game === 'vola' ? Math.round(s.dist) : game === 'disco' ? s.goals.join('-') : s.dotsLeft };
     }, g);
     console.log(C.name, g, JSON.stringify(info));
     if (!(info.score > 0)) issues.push(`${C.name} ${g}: no score after 14 s (${JSON.stringify(info)})`);
@@ -89,12 +89,36 @@ for (const C of VPS) {
       if (a.game === 'rimbalzo') { s.auto = false; s.input.px = null; const x0 = s.paddle.x, k = x0 > 52 ? 'ArrowLeft' : 'ArrowRight'; key(k, true); for (let i = 0; i < 10; i++) h.step(1 / 60); key(k, false); out.left = (s.paddle.x - x0) * (k === 'ArrowLeft' ? 1 : -1); if (a.touch) { touch('pointerdown', R.width * 0.8, R.height * 0.8); h.step(1 / 60); h.step(1 / 60); out.px = s.input.px; touch('pointerup', R.width * 0.8, R.height * 0.8); } s.auto = true; }
       if (a.game === 'corri') { s.auto = false; s.o.god = true; s.obst = s.obst.filter((o) => o.z0 > s.dist + 40); Object.assign(s.p, { lane: 0, x: 0, fromLane: 0, laneT: 1, stumble: 0 }); const l0 = s.p.lane; key('ArrowLeft', true); h.step(1 / 60); key('ArrowLeft', false); out.lane = s.p.lane - l0; for (let i = 0; i < 20; i++) h.step(1 / 60); if (a.touch) { const l1 = s.p.lane; touch('pointerdown', R.width / 2, R.height / 2); touch('pointermove', R.width / 2 + 80, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2 + 80, R.height / 2); out.swipe = s.p.lane - l1; } s.o.god = false; s.auto = true; }
       if (a.game === 'labirinto') { s.auto = false; key('ArrowUp', true); h.step(1 / 60); key('ArrowUp', false); out.want = s.input.want?.join(','); if (a.touch) { touch('pointerdown', R.width / 2, R.height / 2); touch('pointermove', R.width / 2 - 80, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2 - 80, R.height / 2); out.swipe = s.input.want?.join(','); } s.auto = true; }
+      if (a.game === 'disco') {
+        s.auto = false; const two = s.o.players === 2, port = R.height > R.width, P0 = s.pad[0]; P0.x = 30; P0.y = s.W / 2; const x0 = P0.x, y0 = P0.y; // (the pilot may have left it against a wall)
+        key('KeyW', true); for (let i = 0; i < 10; i++) h.step(1 / 60); key('KeyW', false); out.key = Math.hypot(P0.x - x0, P0.y - y0);
+        out.upAxis = port ? P0.x - x0 : P0.y - y0; // screen "up": +y on the table, or towards the middle when the table is turned
+        const ptr = (type, id, x, y) => (type === 'pointerup' ? window : cv).dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y, bubbles: true }));
+        if (a.touch) {
+          const at = (fx, fy) => [R.left + R.width * fx, R.top + R.height * fy];
+          // landscape: halves are left / right; portrait: bottom / top
+          const [lx, ly] = port ? at(0.5, 0.78) : at(0.22, 0.5), [rx, ry] = port ? at(0.5, 0.22) : at(0.78, 0.5);
+          ptr('pointerdown', 21, lx, ly); if (two) ptr('pointerdown', 22, rx, ry);
+          for (let i = 0; i < 40; i++) h.step(1 / 60);
+          out.t0 = s.input[0].tx != null && s.input[0].tx < s.L / 2; out.t1 = !two || (s.input[1].tx != null && s.input[1].tx > s.L / 2);
+          out.reach = Math.hypot(s.pad[0].x - s.input[0].tx, s.pad[0].y - s.input[0].ty);
+          ptr('pointerup', 21, lx, ly); if (two) ptr('pointerup', 22, rx, ry); h.step(1 / 60);
+        }
+        s.auto = true; s.input.forEach((q) => { q.tx = q.ty = null; });
+      }
+      if (a.game === 'vola') {
+        s.auto = false; s.o.god = true; for (let i = 0; i < 25; i++) h.step(1 / 60); const v0 = s.hero.vy; key('Space', true); key('Space', false); h.step(1 / 60); out.key = s.hero.vy - v0;
+        if (a.touch) { for (let i = 0; i < 25; i++) h.step(1 / 60); const v1 = s.hero.vy; touch('pointerdown', R.width / 2, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2, R.height / 2); out.tap = s.hero.vy - v1; }
+        s.o.god = false; s.auto = true;
+      }
       return out;
     }, { game: g, touch: !!C.touch });
     if (g === 'astro' && (!(inp.ax > 0.5) || (C.touch && !(inp.drag > 1)))) issues.push(`${C.name} astro input ${JSON.stringify(inp)}`);
     if (g === 'rimbalzo' && (!(inp.left < -5) || (C.touch && !(inp.px > 60)))) issues.push(`${C.name} rimbalzo input ${JSON.stringify(inp)}`);
     if (g === 'corri' && (inp.lane !== -1 || (C.touch && inp.swipe !== 1))) issues.push(`${C.name} corri input ${JSON.stringify(inp)}`);
     if (g === 'labirinto' && (inp.want !== '0,-1' || (C.touch && inp.swipe !== '-1,0'))) issues.push(`${C.name} labirinto input ${JSON.stringify(inp)}`);
+    if (g === 'disco' && !(inp.key > 2 && inp.upAxis > 2 && (!C.touch || (inp.t0 && inp.t1 && inp.reach < 3)))) issues.push(`${C.name} disco input ${JSON.stringify(inp)}`);
+    if (g === 'vola' && (!(inp.key > 40) || (C.touch && !(inp.tap > 40)))) issues.push(`${C.name} vola input ${JSON.stringify(inp)}`);
     await page.evaluate(() => { const h = window.__arcade; for (let i = 0; i < 30; i++) h.step(1 / 60); h.render(); });
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${OUT}/${C.name}-${g}-game.png` });
@@ -106,13 +130,13 @@ for (const C of VPS) {
     // end the game (both turns when two players alternate)
     const end = await page.evaluate(() => {
       const h = window.__arcade;
-      const kill = () => { const s = h.sim; s.o.god = false; if (s.crash) s.crash({ type: 'block' }); else s.finish(false); };
+      const kill = () => { const s = h.sim; s.o.god = false; if (s.crash) s.crash({ type: 'block' }); else if (h.o.game === 'disco') s.finish(1); else s.finish(false); };
       kill(); for (let i = 0; i < 30; i++) h.step(1 / 60);
       if (h.mode2 === 'alt') { for (let i = 0; i < 60 * 4; i++) h.step(1 / 60); h.render(); for (let i = 0; i < 60 * 3; i++) h.step(1 / 60); kill(); for (let i = 0; i < 30; i++) h.step(1 / 60); }
       return { over: h.over, turns: h.results.length, mode2: h.mode2 };
     });
     if (!end.over) issues.push(`${C.name} ${g}: game did not end ${JSON.stringify(end)}`);
-    if (two && g === 'rimbalzo' && end.turns !== 2) issues.push(`${C.name} ${g}: alternate turns ${JSON.stringify(end)}`);
+    if (two && (g === 'rimbalzo' || (g === 'vola' && end.mode2 === 'alt')) && end.turns !== 2) issues.push(`${C.name} ${g}: alternate turns ${JSON.stringify(end)}`);
     await page.waitForSelector('.ar-res', { timeout: 8000 }).catch(() => issues.push(`${C.name} ${g}: no results`));
     await page.evaluate(() => window.__arcade?.render());
     await page.screenshot({ path: `${OUT}/${C.name}-${g}-results.png` });
@@ -124,13 +148,29 @@ for (const C of VPS) {
     await page.waitForFunction(() => window.__arcade?.sim && window.__arcade !== window.__prevHost, null, { timeout: 30000 }).catch(() => issues.push(`${C.name} ${g}: rematch failed`));
     await page.evaluate(() => { window.__arcade.hold = true; });
   }
+  if (C.name === 'desktop') {
+    // slow frames are split into several steps (a 5 fps frame must not run in slow motion), then capped
+    const adv = await page.evaluate(() => { const h = window.__arcade; const c0 = h.clock, n = h.advance(0.2), c1 = h.clock, n2 = h.advance(2), c2 = h.clock, n3 = h.advance(1 / 60); return { n, d: c1 - c0, n2, d2: c2 - c1, n3 }; });
+    if (adv.n !== 4 || Math.abs(adv.d - 0.2) > 1e-6 || adv.n2 !== 5 || Math.abs(adv.d2 - 0.25) > 1e-6 || adv.n3 !== 1) issues.push(`slow frames: ${JSON.stringify(adv)}`);
+    // losing the window focus releases the keys and pauses
+    const bl = await page.evaluate(() => { const h = window.__arcade; h.I.keys.add('KeyD'); window.dispatchEvent(new Event('blur')); return { keys: h.I.keys.size, paused: h.paused }; });
+    await page.waitForSelector('.ar-pause', { timeout: 3000 }).catch(() => issues.push('blur: no pause dialog'));
+    if (bl.keys !== 0 || !bl.paused) issues.push(`blur: ${JSON.stringify(bl)}`);
+    // the pause dialog works with the keyboard: Enter on "Riprendi" resumes, then Escape, Tab, Tab, Enter leaves the game
+    await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+    if (await page.evaluate(() => window.__arcade?.paused !== false || !!document.querySelector('.ar-pause'))) issues.push('pause: Enter on Riprendi did not resume');
+    await page.keyboard.press('Escape'); await page.waitForSelector('.ar-pause', { timeout: 3000 }).catch(() => issues.push('pause: Escape did not open the dialog'));
+    await page.waitForTimeout(100); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+    await page.waitForSelector('.ar-go [data-a=ar-play]', { timeout: 5000 }).catch(() => issues.push('pause: Escape, Tab, Tab, Enter did not leave the game'));
+    if (await page.evaluate(() => !!window.__arcade)) issues.push('pause: the host is still alive after leaving');
+  }
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('baso_arcade_v1')));
-  if (GAMES.some((g) => !st.scores[g]?.length)) issues.push(`${C.name}: scores not saved ${JSON.stringify(st.scores)}`);
+  if (GAMES.some((g) => !st.scores[g]?.length && !(g === 'disco' && C.name === 'phone-landscape'))) issues.push(`${C.name}: scores not saved ${JSON.stringify(st.scores)}`);
   if (C.name === 'desktop' && !(st.missions?.length === 3)) issues.push(`${C.name}: runner missions missing`);
   // daily challenge
   await page.evaluate(() => window.__apex.App.go('arcade', { daily: 1 }));
   await page.waitForFunction(() => window.__arcade?.sim, null, { timeout: 60000 });
-  const daily = await page.evaluate(() => { const h = window.__arcade; h.hold = true; for (let i = 0; i < 200; i++) h.step(1 / 60); const s = h.sim; s.o.god = false; if (s.crash) s.crash({ type: 'block' }); else s.finish(false); for (let i = 0; i < 30; i++) h.step(1 / 60); return { game: h.o.game, over: h.over, daily: !!h.o.daily }; });
+  const daily = await page.evaluate(() => { const h = window.__arcade; h.hold = true; for (let i = 0; i < 200; i++) h.step(1 / 60); const s = h.sim; s.o.god = false; if (s.crash) s.crash({ type: 'block' }); else s.finish(h.o.game === 'disco' ? 1 : false); for (let i = 0; i < 30; i++) h.step(1 / 60); return { game: h.o.game, over: h.over, daily: !!h.o.daily }; });
   if (!daily.over || !daily.daily) issues.push(`${C.name}: daily ${JSON.stringify(daily)}`);
   await page.waitForSelector('.ar-res', { timeout: 8000 }).catch(() => issues.push(`${C.name}: no daily results`));
   if (C.name === 'desktop') await page.screenshot({ path: `${OUT}/${C.name}-daily-results.png` });

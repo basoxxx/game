@@ -100,6 +100,7 @@ export class SerpentoneGame {
     this.cfg = ARENAS[this.o.arena] || ARENAS.giardino;
     this.seed = this.o.seed ?? this.o.daily?.seed ?? ((Date.now() & 0xffffff) + 11);
     this.paused = false; this.over = false; this.count = 3; this.clock = 0;
+    this.bm = !this.o.touchUI || this.mode.duo || this.o.touch === 'steer' ? 'btn' : (['double', 'push'].includes(this.o.boost) ? this.o.boost : 'btn'); // touch boost: button / double tap / push the stick all the way
     this.keys = new Set(); this.mouse = null; this.mouseDown = false; this.mouseOn = false; this.touches = new Map(); this.steer = [0, 0]; this.boostBtn = false;
     this.detail = 1; this.vis = []; this.feed = [];
   }
@@ -107,7 +108,7 @@ export class SerpentoneGame {
   async start() {
     const o = this.o, root = this.root, duo = !!this.mode.duo;
     this.sim = new Sim({ mode: o.mode, arena: o.arena, diff: o.diff, seed: this.seed, twist: o.daily?.twist || null, playerLooks: o.looks });
-    root.innerHTML = `<canvas class="sp-cv"></canvas><div class="sp-hud ${duo ? 'duo' : 'solo'} ${o.touchUI ? 'touch' : ''} ${o.touch === 'steer' ? 'steer' : ''}">
+    root.innerHTML = `<canvas class="sp-cv"></canvas><div class="sp-hud ${duo ? 'duo' : 'solo'} bm-${this.bm} ${o.touchUI ? 'touch' : ''} ${o.touch === 'steer' ? 'steer' : ''}">
       <div class="sp-top" id="sp-top"><div class="sp-timer" id="sp-timer"></div><div class="sp-mode">${o.daily ? 'Arena del giorno · ' : ''}${esc(this.mode.name)} · ${esc(this.cfg.name)}</div></div>
       ${duo ? '' : '<ol class="sp-board" id="sp-board"></ol><ul class="sp-miss" id="sp-miss"></ul>'}
       <div class="sp-feed" id="sp-feed"></div>
@@ -117,6 +118,7 @@ export class SerpentoneGame {
       <div class="sp-count" id="sp-count"></div><div class="sp-toast" id="sp-toast"></div>
       ${duo ? '' : '<button class="sp-boost" id="sp-boost" aria-label="Scatto">Scatto</button><div class="sp-steer" id="sp-steer"><button data-s="-1" aria-label="Sinistra">‹</button><button data-s="1" aria-label="Destra">›</button></div>'}
     </div>`;
+    root.classList.add('dz-root'); // we read the pad ourselves while playing (src/ui/gamepad.js stands aside); togglePause hands it back to the pause menu
     this.cv = root.querySelector('.sp-cv'); this.$ = (id) => root.querySelector('#' + id);
     const tier = this.tier = o.tier;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.cv, antialias: tier !== 'low', powerPreference: 'high-performance' });
@@ -347,9 +349,11 @@ export class SerpentoneGame {
     this.onPD = (e) => {
       if (e.pointerType === 'mouse') { this.mouse = { x: e.clientX, y: e.clientY }; this.mouseOn = true; if (e.button === 0) this.mouseDown = true; return; }
       const vi = viewAt(e.clientX, e.clientY);
-      if ([...this.touches.values()].some((t) => t.v === vi)) return;
+      if (this.touchOf(vi)) return;
       if (this.o.touch === 'steer' && !duo) return;
-      this.touches.set(e.pointerId, { v: vi, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY });
+      const now = performance.now(), dbl = this.bm === 'double' && this.tapAt && now - this.tapAt.t < 320 && Math.hypot(e.clientX - this.tapAt.x, e.clientY - this.tapAt.y) < 70;
+      this.tapAt = { t: now, x: e.clientX, y: e.clientY };
+      this.touches.set(e.pointerId, { v: vi, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, boost: !!dbl });
       try { cv.setPointerCapture?.(e.pointerId); } catch {}
       this.drawJoy();
     };
@@ -381,10 +385,11 @@ export class SerpentoneGame {
     }
     this.padPrev = [];
   }
+  touchOf(vi) { for (const t of this.touches.values()) if (t.v === vi) return t; return null; }
   drawJoy() {
     for (const v of this.views) {
       const el = v.el.querySelector('.sp-joy'); if (!el) continue;
-      const t = [...this.touches.values()].find((x) => x.v === v.i);
+      const t = this.touchOf(v.i);
       if (!t) { el.classList.remove('on'); continue; }
       const R = v.el.getBoundingClientRect();
       el.classList.add('on'); el.style.left = `${t.ox - R.left}px`; el.style.top = `${t.oy - R.top}px`;
@@ -395,7 +400,8 @@ export class SerpentoneGame {
   }
   readInput() {
     const duo = !!this.mode.duo, K = this.keys;
-    const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean);
+    const pads = this._pads || (this._pads = []); pads.length = 0;
+    for (const q of navigator.getGamepads?.() || []) if (q) pads.push(q);
     for (const v of this.views) {
       const p = v.p, inp = p.input;
       if (p.ai) continue;
@@ -416,8 +422,8 @@ export class SerpentoneGame {
         const st = !!pad.buttons[9]?.pressed, key = pad.index; if (st && !this.padPrev[key]) this.togglePause(); this.padPrev[key] = st;
       }
       // touch: floating stick in this player's half (pushed all the way = boost in split screen)
-      const t = [...this.touches.values()].find((q) => q.v === v.i);
-      if (t) { const dx = t.x - t.ox, dy = t.y - t.oy, l = Math.hypot(dx, dy); if (l > 8) inp.ta = Math.atan2(dy, dx); if (duo && l > 74) inp.boost = true; }
+      const t = this.touchOf(v.i);
+      if (t) { const dx = t.x - t.ox, dy = t.y - t.oy, l = Math.hypot(dx, dy); if (l > 8) inp.ta = Math.atan2(dy, dx); if ((duo || this.bm === 'push') && l > 74) inp.boost = true; if (t.boost) inp.boost = true; }
       if (!duo) {
         if (this.boostBtn) inp.boost = true;
         if (this.steer[0] || this.steer[1]) inp.turn = this.steer[1] - this.steer[0];
@@ -442,6 +448,8 @@ export class SerpentoneGame {
     if (this.over) return;
     this.paused = force ?? !this.paused;
     this.keys.clear(); this.mouseDown = false; this.boostBtn = false;
+    for (const t of this.touches.values()) t.boost = false;
+    this.root.classList.toggle('dz-root', !this.paused);
     this.o.onPause?.(this.paused);
   }
 
@@ -550,6 +558,8 @@ export class SerpentoneGame {
         const s = sim.snakes[e.s];
         if (s.player >= 0) { this.snd.power(); const P = POWERS[e.type]; this.pop(this.views[s.player], `${P.name}! ${P.desc}`, false, P.color); }
         if (near(e.x, e.z)) { tc.set(POWERS[e.type].color); for (let i = 0; i < 30; i++) { const a = Math.random() * 6.28; this.fx.emit(e.x, 2, e.z, Math.cos(a) * 8, 3 + Math.random() * 4, Math.sin(a) * 8, tc.r, tc.g, tc.b, 0.8, 0.7); } }
+      } else if (e.t === 'near') {
+        const v = this.views[sim.snakes[e.s].player]; if (v) { this.pop(v, 'Sfiorata!', false, '#ffe14d'); this.snd.coin(); }
       } else if (e.t === 'mission') {
         this.snd.coin(); this.toast(`Missione: ${e.m.text} · +${e.m.coins}`); this.renderMissions();
       } else if (e.t === 'spawn') {
@@ -648,7 +658,7 @@ export class SerpentoneGame {
 
   finish() {
     if (this.over) return;
-    this.over = true;
+    this.over = true; this.root.classList.remove('dz-root');
     const sim = this.sim, R = sim.result, p = R.players[0];
     const r = {
       mode: sim.modeId, arena: this.o.arena, diff: this.o.diff, daily: this.o.daily?.key || null, why: R.why,
@@ -669,6 +679,7 @@ export class SerpentoneGame {
     this.scene?.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach((x) => { x.map?.dispose?.(); x.dispose?.(); }); });
     this.composer?.dispose?.();
     this.renderer?.dispose(); this.renderer?.forceContextLoss?.();
+    this.root.classList.remove('dz-root');
     this.root.innerHTML = '';
   }
 }

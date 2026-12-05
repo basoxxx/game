@@ -33,7 +33,7 @@ export const themeVars = (id) => { const t = THEME[id] || THEMES[0]; return Obje
 
 // ------------------------------------------------------------------ daily challenges (same for everyone)
 const SD_WEEK = ['esperto', 'facile', 'medio', 'medio', 'difficile', 'difficile', 'esperto']; // Sun … Sat
-const MJ_ROT = ['quadrato', 'piramide', 'fortezza', 'farfalla', 'ponte', 'piramide', 'fortezza'];
+const MJ_ROT = ['quadrato', 'piramide', 'fortezza', 'farfalla', 'ponte', 'croce', 'scacchi']; // 7 distinct (tartaruga is the big one, not in the rotation)
 export function dailyInfo(d = new Date()) {
   const key = dayKey(d), num = dayNumber(d), wd = d.getDay(), weekend = wd === 0 || wd === 6;
   const seed = (g) => hashStr(`rompicapo:${g}:${key}`);

@@ -1,12 +1,14 @@
 // Arcade Baso — node logic tests: collisions, scoring, combo, the four simulations end to end with
-// their autopilots, Rimbalzo levels solvable and clearable, Corri rows always passable, Labirinto mazes
+// their autopilots (plus Disco Baso and Vola Baso), Rimbalzo levels solvable and clearable, Corri rows always passable, Labirinto mazes
 // connected / symmetric / braided and completable.   node tools/arcade-test.mjs
 import { hitCC, hitCB, rng } from '../src/arcade/rng.js';
 import { AstroSim, SECTORS } from '../src/arcade/astro.js';
 import { RimbalzoSim, levelDef, genLevel, validate, reachable, parseRows, LEVEL_COUNT, breakable } from '../src/arcade/rimbalzo.js';
 import { CorriSim, rowGen, passable, newMission, missionText } from '../src/arcade/corri.js';
 import { LabirintoSim, genMaze, mazeInfo, MW, MH } from '../src/arcade/labirinto.js';
-import { dailySpec, GAMES, GAME_IDS } from '../src/arcade/meta.js';
+import { DiscoSim, L as DL, WD as DW, GAP as DGAP } from '../src/arcade/disco.js';
+import { VolaSim, H as VH, POWERS } from '../src/arcade/vola.js';
+import { dailySpec, dailyGame, GAMES, GAME_IDS, TWISTS } from '../src/arcade/meta.js';
 
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
@@ -23,7 +25,16 @@ ok(hitCB(5, 5, 0.1, 5, 5, 1, 1), 'circle inside box');
 // ---------- daily
 { const d1 = dailySpec(new Date(2026, 10, 19)), d2 = dailySpec(new Date(2026, 10, 19)), d3 = dailySpec(new Date(2026, 10, 20));
   ok(d1.seed === d2.seed && d1.game === d2.game, 'daily stable for a date'); ok(d1.game !== d3.game, 'daily game rotates');
-  ok(GAME_IDS.every((g) => GAMES[g].coins(10000) > 0), 'coin payouts'); }
+  ok(GAME_IDS.every((g) => GAMES[g].coins(10000) > 0), 'coin payouts');
+  // the rotation is append-only: dates before the Disco / Vola epoch keep their original game and twist
+  const was = (y, m, d) => { const q = dailySpec(new Date(y, m, d)); return `${q.key} ${q.game}/${q.twist.id}`; };
+  ok(was(2026, 10, 19) === '2026-11-19 astro/tempesta' && was(2026, 10, 20) === '2026-11-20 rimbalzo/veloce' && was(2026, 11, 1) === '2026-12-01 astro/arsenale' && was(2026, 11, 5) === '2026-12-05 astro/unavita' && was(2026, 11, 6) === '2026-12-06 rimbalzo/multi', 'daily unchanged for past dates');
+  const legacy = ['astro', 'rimbalzo', 'corri', 'labirinto']; let legacyOk = true;
+  for (let i = 0; i < 500; i++) { const dt = new Date(2025, 5, 1 + i); if (dt >= new Date(2026, 11, 7)) break; if (dailySpec(dt).game !== legacy[Math.floor(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()) / 86400000) % 4]) legacyOk = false; }
+  ok(legacyOk, 'every date before 7 Dec 2026 keeps the four-game rotation');
+  const seen = new Set(); for (let i = 0; i < 6; i++) seen.add(dailySpec(new Date(2026, 11, 7 + i)).game);
+  ok(seen.size === GAME_IDS.length && GAME_IDS.length === 6, 'the new rotation cycles through all six games');
+  ok(GAME_IDS.every((g) => TWISTS[g]?.length >= 3), 'every game has daily twists'); ok(dailyGame(0) === 'astro', 'rotation index is stable'); }
 
 // ---------- Astro Baso
 {
@@ -150,6 +161,60 @@ ok(hitCB(5, 5, 0.1, 5, 5, 1, 1), 'circle inside box');
   while (!m.over && t < 2400) { m.step(1 / 60); t += 1 / 60; m.events.length = 0; }
   ok(m.over && m.score > 500, `labirinto game ends (level ${m.level}, score ${m.score})`);
   ok(MW === 19 && MH === 21, 'maze size');
+}
+
+// ---------- Disco Baso
+{
+  const quiet = (s, sec) => { for (let i = 0; i < sec * 60 && !s.over; i++) { s.step(1 / 60); s.events.length = 0; } };
+  const play = (o) => { const s = new DiscoSim(o); s.auto = true; let i = 0; while (!s.over && i < 60 * 400) { s.step(1 / 60); s.events.length = 0; i++; } return s; };
+  // a puck shot into the open mouth is a goal for the other side; off the wall it is not
+  const a = new DiscoSim({ seed: 1 }); a.state = 'play'; Object.assign(a.puck, { x: DL - 15, y: DW / 2, vx: 80, vy: 0 }); a.pad[1].y = 8; quiet(a, 1);
+  ok(a.goals[0] === 1 && a.goals[1] === 0, `goal scored (${a.goals})`);
+  const b = new DiscoSim({ seed: 1 }); b.state = 'play'; Object.assign(b.puck, { x: DL - 15, y: DW / 2 + DGAP + 6, vx: 80, vy: 0 }); b.pad[1].y = 8; quiet(b, 1);
+  ok(b.goals[0] === 0 && b.puck.vx < 0, 'the wall beside the goal bounces the puck back');
+  // a paddle sends the puck away fast, and keeps to its own half
+  const c = new DiscoSim({ seed: 1, players: 2 }); c.state = 'play'; Object.assign(c.puck, { x: 40, y: 45, vx: -60, vy: 0 }); c.pad[0].x = 30; c.pad[0].y = 45; quiet(c, 0.3);
+  ok(c.puck.vx > 15 && c.last === 0, `paddle returns the puck (${c.puck.vx.toFixed(0)})`);
+  c.input[0].ax = 1; quiet(c, 3); ok(c.pad[0].x <= DL / 2 - 4, 'paddle cannot cross the centre line'); c.input[1].ax = -1; quiet(c, 3); ok(c.pad[1].x >= DL / 2 + 4, 'paddle 2 cannot cross the centre line');
+  // a two-player match does not move paddle 2 by itself (no CPU), a one-player match does
+  const d1 = new DiscoSim({ seed: 2, players: 2 }); quiet(d1, 4); ok(d1.pad[1].y === DW / 2 && d1.pad[1].x === DL - 14, '2 players: nobody drives the second paddle');
+  const d2 = new DiscoSim({ seed: 2, players: 1, level: 2 }); quiet(d2, 6); ok(d2.pad[1].y !== DW / 2 || d2.pad[1].x !== DL - 14, '1 player: the CPU moves');
+  // an orb touched by the last player to hit the puck gives its effect
+  const e = new DiscoSim({ seed: 3 }); e.state = 'play'; e.last = 0; e.orb = { x: 75, y: 45, r: 3.4, type: 'largo', t: 0 }; Object.assign(e.puck, { x: 74, y: 45, vx: 5, vy: 0 }); quiet(e, 0.1);
+  ok(!e.orb && e.pad[0].big > 0 && e.padR(0) > 6, 'orb makes the paddle bigger'); const f = new DiscoSim({ seed: 3 }); f.state = 'play'; f.last = 1; f.orb = { x: 75, y: 45, r: 3.4, type: 'gelo', t: 0 }; Object.assign(f.puck, { x: 74, y: 45, vx: 5, vy: 0 }); quiet(f, 0.1); ok(f.pad[0].slow > 0, 'orb slows the rival');
+  const g = new DiscoSim({ seed: 3 }); g.barrier[1] = 5; g.state = 'play'; Object.assign(g.puck, { x: DL - 15, y: DW / 2, vx: 80, vy: 0 }); quiet(g, 1); ok(g.goals[0] === 0, 'a shielded goal cannot be scored on');
+  // determinism, and every match ends; the CPU levels are ordered (the pilot is level 2)
+  const m1 = play({ seed: 7, level: 1 }), m2 = play({ seed: 7, level: 1 });
+  ok(m1.over && m1.goals.join() === m2.goals.join() && m1.time === m2.time && m1.score === m2.score, `disco deterministic (${m1.goals}, ${m1.time.toFixed(1)} s)`);
+  const wins = [0, 0, 0]; let allEnd = true;
+  for (let lv = 0; lv < 3; lv++) for (let seed = 1; seed <= 8; seed++) { const m = play({ seed, level: lv }); if (!m.over) allEnd = false; if (m.result?.win) wins[lv]++; }
+  ok(allEnd, 'every disco match ends (overtime breaks stalemates)'); ok(wins[0] >= 7 && wins[0] > wins[2], `CPU levels get harder (pilot wins ${wins.join('/')} of 8)`);
+  const w = play({ seed: 2, level: 0 }); ok(w.result.game === 'disco' && w.result.score > 0 && w.result.win && w.result.goals.length === 2, 'disco result');
+  const t = new DiscoSim({ seed: 5, players: 2, timeLimit: 3 }); t.state = 'play'; t.goals = [1, 0]; quiet(t, 4); ok(t.over && t.result.winner === 0, 'time limit: the leader wins');
+}
+
+// ---------- Vola Baso
+{
+  const quiet = (s, sec) => { for (let i = 0; i < sec * 60 && !s.over; i++) { s.step(1 / 60); s.events.length = 0; } };
+  const fly = (o, sec = 300) => { const s = new VolaSim(o); s.auto = true; quiet(s, sec); return s; };
+  const a = new VolaSim({ seed: 1 }); quiet(a, 2); ok(a.state === 'ready' && a.dist === 0 && a.hero.y === VH / 2, 'the hero hovers until the first tap');
+  a.flap(); a.step(1 / 60); ok(a.state === 'play' && a.hero.vy > 40, 'first tap starts the flight'); const y1 = a.hero.y; quiet(a, 0.5); ok(a.hero.y < y1 + 12 && a.hero.vy < 0, 'gravity pulls the hero down after a flap');
+  const f = new VolaSim({ seed: 1 }); f.flap(); f.step(1 / 60); quiet(f, 4); ok(f.over && f.result.game === 'vola', 'a falling hero hits the floor');
+  const sh = new VolaSim({ seed: 1 }); sh.flap(); sh.step(1 / 60); sh.hero.shield = 1; quiet(sh, 1.5); ok(!sh.over && sh.hero.inv > 0 && !sh.hero.shield, 'the shield saves the hero once');
+  // gates are always reachable: the gap fits the screen and the centre moves a bounded amount
+  const g = new VolaSim({ seed: 9 }); g.genTo(40000); let fair = true, prev = null;
+  for (const q of g.gates) { if (q.y - q.gap / 2 - q.sway < 5 || q.y + q.gap / 2 + q.sway > VH - 5) fair = false; if (prev && (q.y - prev.y > 27 || prev.y - q.y > 25) && q.x < 3000) fair = false; if (prev && q.x - prev.x < 40) fair = false; prev = q; }
+  ok(g.gates.length > 600 && fair, `gates stay fair (${g.gates.length} gates)`);
+  ok(g.gates[2].gap > g.gates[500].gap && g.gates[500].gap >= 24, 'the gates narrow, but never below 24');
+  // powers, stars, score
+  const p = new VolaSim({ seed: 2 }); p.flap(); p.step(1 / 60); const v0 = p.speed; p.power('lento'); ok(p.speed < v0 * 0.75, 'slow-motion power slows the world'); p.power('doppio'); const sc = p.score; p.award(100); ok(p.score - sc === 200, 'double points');
+  const s2 = new VolaSim({ seed: 2 }); s2.flap(); s2.step(1 / 60); s2.stars.push({ x: s2.dist + 0.5, y: s2.hero.y, got: false, r: 2.2 }); s2.step(1 / 60); ok(s2.coins === 1 && s2.score >= 25, 'stars score');
+  const m = new VolaSim({ seed: 2 }); m.flap(); m.step(1 / 60); m.power('magnete'); m.stars.push({ x: m.dist + 14, y: m.hero.y + 8, got: false, r: 2.2 }); quiet(m, 0.5); ok(m.coins === 1, 'magnet pulls stars in');
+  // determinism and a competent autopilot
+  const r1 = fly({ seed: 4 }), r2 = fly({ seed: 4 }); ok(r1.over && r1.score === r2.score && r1.gatesPassed === r2.gatesPassed && r1.result.dist === r2.result.dist, `vola deterministic (${r1.gatesPassed} gates)`);
+  let min = 1e9; for (const seed of [1, 2, 3, 5, 6, 7]) { const q = fly({ seed }); min = Math.min(min, q.gatesPassed); ok(q.result && q.result.score > 0, `vola run ${seed} scores`); }
+  ok(min >= 18, `autopilot flies at least 18 gates on every seed (${min})`);
+  const gd = fly({ seed: 6 }, 40); ok(gd.gatesPassed > 5, 'gate passing counts'); ok(POWERS.scudo.name && Object.keys(POWERS).length === 5, 'five power-ups');
 }
 
 console.log(`${n - fails}/${n} ok · ${((Date.now() - t0) / 1000).toFixed(1)} s`);

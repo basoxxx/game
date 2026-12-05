@@ -39,7 +39,7 @@ export class FestaSession {
     this.layer = root.querySelector('#fz-layer'); this.ui = root.querySelector('#fz-ui'); this.hud = root.querySelector('#fz-hud');
     this.stage = new Stage(root.querySelector('.fz-cv'), c.tier || 'high');
     this.labels = new Labels(root.querySelector('.fz-labs'), this.stage);
-    this.input = new PartyInput(this.players.map((p) => p.dev), { onPause: () => this.togglePause() });
+    this.input = new PartyInput(this.players.map((p) => p.dev), { onPause: () => this.togglePause(), isPaused: () => this.paused });
     const touch = this.players.filter((p) => p.dev === 'touch');
     if (touch.length) this.touch = new TouchZones(root, touch.map((p) => ({ i: p.i, color: p.sc, label: p.short })), this.input, { flat: !!c.flat });
     this.inp = this.players.map(() => blankInput());
