@@ -4,6 +4,8 @@
 //   cfg = { mode: 'board' | 'torneo' | 'train', n, seats: [{ char, hat, dev }], rounds, target, minis, diff, flat, tier, mini }
 // Tests: window.__festa = session; session.hold = true stops the rAF loop; session.step(dt) advances it
 // (render = false skips WebGL); session.press(i) taps player i's action button; session.next() continues.
+// Phones (devices net0-3, src/festa/net.js): their input lands in input.virt[i]; padUi(k) is what slot k's
+// phone shows (sent when it changes), plus a few vibrations (your turn, «Via!», results).
 import { Stage, disposeScene, Labels } from './stage.js';
 import { VIEWS, boardView, podiumView } from './views/index.js';
 import { MINI, cpuSkill } from './mini/index.js';
@@ -16,11 +18,14 @@ import { feLoad, feSave, noteMini, feSaveBoard, feClearBoard } from './store.js'
 import { disposeModelCaches } from '../kart/models.js';
 import { disposeMats } from '../bastione/models.js';
 import { sfx } from '../ui/audio.js';
+import { FestaNet } from './net.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = (f) => { try { f(); } catch {} };
 const DT = 1 / 60;
 const ord = (n) => `${n}°`;
+// the action button's label on the phones, per minigame
+const ALABEL = { tiro: 'Tira!', kart: 'Turbo', palloncini: 'Spara', autoscontro: 'Spinta', serpenti: 'Scatto', territorio: 'Spruzzo', bastione: 'Azione', golf: 'Tiro', ingorgo: 'Prendi', officina: 'Prendi', riflessi: 'Ora!', ritmo: 'Batti' };
 
 export class FestaSession {
   constructor(root, cfg, hooks = {}) {
@@ -33,7 +38,8 @@ export class FestaSession {
     const c = this.cfg, root = this.root;
     this.players = c.seats.slice(0, this.n).map((s, i) => {
       const ch = charById(s.char), dev = s.dev || 'cpu';
-      return { i, name: dev === 'cpu' ? `${ch.name.split(' ')[0]} (CPU)` : `G${i + 1} · ${ch.name.split(' ')[0]}`, short: `G${i + 1}`, sc: SLOT_COLORS[i], color: ch.color, accent: ch.accent, hat: s.hat, kart: ch.kart, cpu: dev === 'cpu', dev, char: ch };
+      const nick = s.nick ? String(s.nick).slice(0, 14) : '';
+      return { i, nick, name: dev === 'cpu' ? `${ch.name.split(' ')[0]} (CPU)` : `G${i + 1} · ${nick || ch.name.split(' ')[0]}`, short: `G${i + 1}`, sc: SLOT_COLORS[i], color: ch.color, accent: ch.accent, hat: s.hat, kart: ch.kart, cpu: dev === 'cpu', dev, char: ch };
     });
     root.innerHTML = `<canvas class="fz-cv"></canvas><div class="fz-layer" id="fz-layer"><div class="fz-labs"></div><div class="fz-hud" id="fz-hud"></div></div><div class="fz-ui" id="fz-ui"></div><button class="fz-pause" data-fz="pause" aria-label="Pausa">II</button>`;
     this.layer = root.querySelector('#fz-layer'); this.ui = root.querySelector('#fz-ui'); this.hud = root.querySelector('#fz-hud');
@@ -43,6 +49,7 @@ export class FestaSession {
     const touch = this.players.filter((p) => p.dev === 'touch');
     if (touch.length) this.touch = new TouchZones(root, touch.map((p) => ({ i: p.i, color: p.sc, label: p.short })), this.input, { flat: !!c.flat });
     this.inp = this.players.map(() => blankInput());
+    this.netSetup();
     this.onClick = (e) => { const b = e.target.closest('[data-fz]'); if (!b) return; e.preventDefault(); const a = b.dataset.fz; S(() => sfx.click()); this.action(a, b); };
     root.addEventListener('click', this.onClick);
     window.__festa = this;
@@ -67,6 +74,7 @@ export class FestaSession {
   }
   // advance everything by dt seconds
   step(dt, render = this.renderOn) {
+    if (this.net) this.netTick();
     if (this.paused) { if (render) this.stage.render(0); return; }
     this.t += dt;
     for (const tm of this.timers.slice()) { tm.t -= dt; if (tm.t <= 0) { this.timers.splice(this.timers.indexOf(tm), 1); tm.f(); } }
@@ -164,14 +172,14 @@ export class FestaSession {
     const B = this.B, i = B.turn, r = boardMove(B);
     if (!r) { this.rolling = false; return; }
     S(() => sfx.tick());
-    if (r.star) { this.bview.burst(i, '#ffd23f'); S(() => sfx.win()); }
+    if (r.star) { this.bview.burst(i, '#ffd23f'); S(() => sfx.win()); this.netVib((j) => (j === i ? [100, 50, 100, 50, 100] : 0)); }
     const msg = document.getElementById('fz-msg'); if (msg) msg.textContent = B.last?.text || '';
     const left = B.phase === 'move' ? B.steps : 0;
     const el = this.ui; if (left) el.innerHTML = `<div class="fz-steps">${left}</div>`;
     if (B.phase === 'move') this.after(r.star || r.noStar ? 1.1 : 0.3, () => this.hop());
     else {
       this.ui.innerHTML = '';
-      if (r.landed) { this.bview.burst(i, r.landed.coins > 0 ? '#ffd23f' : r.landed.coins < 0 ? '#ff4d4d' : '#2fd36b'); S(() => (r.landed.coins < 0 ? sfx.bad() : sfx.coin())); }
+      if (r.landed) { this.bview.burst(i, r.landed.coins > 0 ? '#ffd23f' : r.landed.coins < 0 ? '#ff4d4d' : '#2fd36b'); S(() => (r.landed.coins < 0 ? sfx.bad() : sfx.coin())); this.netVib((j) => (j === i ? (r.landed.coins < 0 ? 220 : 40) : 0)); }
       this.boardHud();
       this.after(1.2, () => { this.rolling = false; this.boardTurn(); });
     }
@@ -211,7 +219,7 @@ export class FestaSession {
     if (this.mph === 'intro') {
       const left = 3.2 - this.mt, el = document.getElementById('fz-count');
       const txt = left > 2.2 ? '3' : left > 1.2 ? '2' : left > 0.2 ? '1' : 'Via!';
-      if (el && el.textContent !== txt) { el.textContent = txt; S(() => (txt === 'Via!' ? sfx.go() : sfx.beep?.())); }
+      if (el && el.textContent !== txt) { el.textContent = txt; S(() => (txt === 'Via!' ? sfx.go() : sfx.beep?.())); if (txt === 'Via!') this.netVib(() => 120); }
       if (left <= 0) { this.mph = 'play'; this.card(''); }
       for (const i of this.humans) this.input.read(i, this.inp[i]); // keep edges fresh
       this.miniHud(); return;
@@ -258,6 +266,7 @@ export class FestaSession {
     const head = res.coop ? (res.teamWin ? 'Castello salvo!' : 'Il castello è caduto…') : res.teams ? (res.winTeam === -2 ? 'Pareggio!' : `Vince la squadra ${res.winTeam ? 'B' : 'A'}!`) : `Vince ${esc(this.players[order[0]].name)}!`;
     this.card(`<div class="fz-k">${esc(M.name)} · risultati</div><h2>${head}</h2><ol class="fz-rank">${order.map((i) => `<li style="--c:${this.players[i].sc}"><span>${ord(res.places[i])}</span><b>${esc(this.players[i].name)}</b><i>${this.fmtScore(res, i)}</i>${reward(i)}</li>`).join('')}</ol>${gain ? `<div class="fz-gain">+${gain} monete festa</div>` : ''}${this.mode === 'train' ? `<div class="fz-btns"><button class="btn primary big" data-fz="again">Rigioca</button><button class="btn" data-fz="quit">Altro minigioco</button></div>` : this.continueBtn()}`, 'res');
     for (const i of order) if (res.places[i] === 1) this.view?.burst?.(i, '#ffd23f');
+    this.netVib((i) => (res.places[i] === 1 ? [80, 40, 80, 40, 220] : 50));
     if (this.mode === 'board') this.waitFor(() => { boardAfterMini(this.B, res); this.enterBoard(); });
     else if (this.mode === 'torneo') this.waitFor(() => this.tourneyCard(res));
     else this.waitFor(() => this.hooks.onExit?.('again'), 1e9);
@@ -279,7 +288,7 @@ export class FestaSession {
     let podium, title, awards = [];
     if (this.mode === 'board') { podium = this.B.podium; awards = this.B.awards; title = 'Re della festa'; feClearBoard(); }
     else { const T = this.T, pl = this.players.map((p, i) => 1 + T.wins.filter((w) => w > T.wins[i]).length); podium = this.players.map((p, i) => ({ i, place: pl[i], wins: T.wins[i] })).sort((a, b) => a.place - b.place); title = 'Campione del torneo'; }
-    const king = podium[0].i;
+    const king = podium[0].i; this.podium = podium;
     const d = feLoad(), hum = this.humans, humanKing = hum.includes(king);
     const bonus = hum.length ? 10 + (humanKing ? 15 : 0) : 0;
     d.coins += bonus; d.stats.coinsEarned += bonus; this.earned += bonus;
@@ -299,6 +308,64 @@ export class FestaSession {
     requestAnimationFrame(() => this.ui.querySelector('.btn.primary')?.focus({ preventScroll: true }));
   }
 
+  // ───────────────────────── phones as controllers
+  netSetup() {
+    const map = {}; // phone slot -> player
+    this.players.forEach((p) => { const k = devById(p.dev).net; if (k != null) map[k] = p.i; });
+    if (!Object.keys(map).length) return;
+    const net = this.net = FestaNet.ensure(); net.session = this; this.netMap = map; this.netTurn = {}; this.netT = 0;
+    const put = (k, st) => { const i = map[k]; if (i == null) return; Object.assign(this.input.virt[i], { x: st.x, y: st.y, a: st.a || st.b, b: st.b, n: st.n }); };
+    net.pads.forEach((p) => p && put(p.k, p.inp));
+    this.netOffs = [
+      net.on('input', put),
+      net.on('cmd', (k, c) => { if (map[k] == null) return; if (c === 'pause' && !this.paused) this.togglePause(true); else if (c === 'resume' && this.paused) this.togglePause(false); }),
+      net.on('pads', () => { this.netT = 0; }),
+    ];
+    this.netWarn = document.createElement('div'); this.netWarn.className = 'fz-netwarn'; this.netWarn.hidden = true; this.root.appendChild(this.netWarn);
+  }
+  // vibrate the phones: f(i) -> pattern (0 / null = nothing) for player i
+  netVib(f) { if (!this.net) return; for (const [k, i] of Object.entries(this.netMap)) { const p = f(i); if (p) this.net.vib(+k, p); } }
+  netTick() {
+    const t = performance.now(); if (t - this.netT < 150) return; this.netT = t;
+    const net = this.net; net.sync();
+    for (const [k, i] of Object.entries(this.netMap)) { const on = !!this.padUi(+k)?.turn; if (on && !this.netTurn[k]) net.vib(+k, [70, 50, 70]); this.netTurn[k] = on; }
+    // a phone that is not (or no longer) connected: say so on the TV, with the room code to come back
+    const off = Object.entries(this.netMap).filter(([k]) => !net.pads[k]?.connected).map(([, i]) => this.players[i].short);
+    const txt = off.length ? `Telefono di ${off.join(', ')} non collegato · codice ${net.code.slice(0, 3)} ${net.code.slice(3)}` : '';
+    if (this.netWarn._t !== txt) { this.netWarn._t = txt; this.netWarn.textContent = txt; this.netWarn.hidden = !txt; }
+  }
+  // what phone slot k shows: title, hint, labels of A / B, stick on or off, "tap fast", your turn…
+  padUi(k) {
+    const i = this.netMap?.[k];
+    if (i == null) return { ph: 'spect', tag: `T${+k + 1}`, color: '#8892a6', name: this.net?.nameOf(k), title: 'La festa è già cominciata', hint: 'Guarda la TV: giocherai alla prossima festa.', stick: false, a: null, b: null };
+    const P = this.players[i], B = this.B, M = this.mini;
+    const o = { ph: this.ph, tag: P.short, color: P.sc, name: P.nick || this.net?.nameOf(k) || P.name, title: '', hint: '', sub: '', score: '', a: null, b: null, stick: false, mash: false, turn: false, paused: this.paused };
+    const who = (j) => this.players[j].name;
+    if (this.paused) return { ...o, ph: 'pause', title: 'Pausa', hint: 'La festa è in pausa: tocca «Riprendi» per continuare.' };
+    if (this.ph === 'board' && B) {
+      const me = B.turn === i, sc = `★ ${B.players[i].stars} · ● ${B.players[i].coins}`;
+      if (B.phase === 'roll') return me && !this.rolling ? { ...o, turn: true, title: 'Tocca a te!', hint: 'Premi A per tirare il dado.', a: 'Tira il dado', b: 'Tira', score: sc } : { ...o, title: me ? 'Il dado gira…' : `Turno di ${who(B.turn)}`, hint: 'Guarda la TV.', score: sc };
+      if (B.phase === 'move') return { ...o, title: me ? `Avanti di ${B.steps}…` : `${who(B.turn)} si muove`, hint: B.last?.text || '', score: sc };
+      if (B.phase === 'mini' && B.mini) { const N = MINI[B.mini]; return { ...o, ph: 'ann', title: N.name, hint: N.desc, score: sc }; }
+      return { ...o, title: 'Tabellone', hint: B.last?.text || '', score: sc };
+    }
+    if (this.ph === 'mini' && M) {
+      const h = M.how || {}, mash = M.id === 'tiro', label = ALABEL[M.id] || (h.a ? 'A' : null);
+      const hint = mash ? 'Tocca A e B a ripetizione, più veloce che puoi!' : [h.move && `Levetta: ${h.move.replace(/^Stick:\s*/i, '')}`, h.a && `A: ${h.a}`].filter(Boolean).join(' · ');
+      const base = { ...o, title: M.name, hint, stick: !!h.move, mash, a: label || 'A', b: mash ? 'Tira!' : label || 'B' };
+      if (this.mph === 'intro') return { ...base, sub: 'Pronti… si parte tra un attimo' };
+      if (this.mph === 'end') return { ...base, sub: 'Fine!', score: this.sim?.hud(i) || '' };
+      return { ...base, ph: 'play', score: this.sim?.hud(i) || '' };
+    }
+    if (this.ph === 'result' && this.lastRes) {
+      const pl = this.lastRes.places[i];
+      return { ...o, ph: 'res', turn: false, title: this.lastRes.coop ? (this.lastRes.teamWin ? 'Vittoria di squadra!' : 'Sconfitta di squadra') : `${pl}° posto`, hint: `${M?.name || ''} · ${this.fmtScore(this.lastRes, i)}`, a: this.mode === 'train' ? 'Rigioca' : 'Continua', b: this.mode === 'train' ? 'Rigioca' : 'Continua' };
+    }
+    if (this.ph === 'tourney' && this.T) return { ...o, ph: 'res', title: 'Classifica del torneo', hint: `Hai ${this.T.wins[i]} vittorie su ${this.T.target}.`, a: 'Avanti', b: 'Avanti' };
+    if (this.ph === 'end') { const pp = this.podium?.find((q) => q.i === i), king = pp?.place === 1; return { ...o, ph: 'end', title: king ? (this.mode === 'board' ? 'Sei il Re della festa!' : 'Hai vinto il torneo!') : 'Fine della festa', hint: pp ? `${pp.place}° posto · guarda il podio sulla TV.` : 'Guarda il podio sulla TV.' }; }
+    return { ...o, title: 'Festa Baso', hint: 'Guarda la TV.' };
+  }
+
   state() {
     return { ph: this.ph, mph: this.mph, mode: this.mode, mini: this.mini?.id, done: this.sim?.done, board: this.B ? { phase: this.B.phase, round: this.B.round, turn: this.B.turn } : null, tourney: this.T ? { wins: this.T.wins, champion: this.T.champion, next: this.T.next } : null, waiting: !!this.wait };
   }
@@ -307,6 +374,7 @@ export class FestaSession {
     this.root.removeEventListener('click', this.onClick);
     this.setView(null); if (this.bview) disposeScene(this.bview.scene); this.bview = null;
     this.input.destroy(); this.touch?.destroy();
+    if (this.net) { for (const f of this.netOffs) f(); if (this.net.session === this) this.net.session = null; S(() => this.net.sync()); this.net = null; }
     S(() => disposeModelCaches()); S(() => disposeMats());
     this.stage.dispose();
     if (window.__festa === this) window.__festa = null;
