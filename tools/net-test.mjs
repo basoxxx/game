@@ -296,6 +296,11 @@ section('Carte online: partite intere host + ospite + CPU, nessuna carta nascost
     ['scala40', { variant: undefined, n: 2, target: 101 }, 1],
     ['burraco', { variant: 'due', n: 2, target: 1 }, 1],
     ['poker', { variant: 'cash', n: 3, target: 4 }, 2],
+    ['briscola', { variant: 'tre', n: 3, target: 1 }, 1],
+    ['tressette', { variant: 'due', n: 2, target: 21 }, 1],
+    ['tressette', { variant: 'coppie', n: 4, target: 21 }, 2],
+    ['rubamazzo', { variant: undefined, n: 3, target: 1 }, 1],
+    ['settemezzo', { variant: undefined, n: 3, target: 3 }, 2],
   ];
   for (const [id, base, humans] of cases) {
     const game = await load(id);
