@@ -1,14 +1,16 @@
 // Raffica simulation tests (no browser): node tools/raffica-test.mjs
 // Determinism, snapshot round-trip, no NaN over a long run, pools under stress, weapon kill times,
 // arenas (gates reach the centre), wave composer, cards and caps, bosses (3 phases then death), every
-// campaign mission winnable by the autopilot (>= 60% over 5 seeds), daily spec, store merge, net packing.
+// campaign mission winnable by the autopilot (>= 60% over 5 seeds), daily spec, store merge, net packing,
+// online co-op: snapshot size budget, input windows, a host / guest loop over a fake transport pair.
 //   QUICK=1 node tools/raffica-test.mjs   (3 seeds per mission instead of 5)
 import { RafficaSim, DT, MAXE, MAXPB, MAXEB } from '../src/raffica/sim.js';
 import { autopilot, pickCard, startBoss, bossHurt } from '../src/raffica/ai.js';
 import { waveSpec } from '../src/raffica/waves.js';
 import { ARENAS } from '../src/raffica/levels.js';
 import { MISSIONS, WEAPONS, WEAPON_IDS, CARDS, CARD_IDS, BOSSES, ARENA_IDS, ENEMY_IDS, PERKS, SHELLS, TRAILS, SHOTS, dailySpec, missionStars, runGettoni, totalStars, weaponOpen, gadgetOpen, missionOpen } from '../src/raffica/meta.js';
-import { packInput, unpackInput, viewState } from '../src/raffica/net.js';
+import { packInput, unpackInput, viewState, worldSnap, applyWorld } from '../src/raffica/net.js';
+import { InputRing, InputAccept } from '../src/net/realtime.js';
 
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.error('FAIL', msg); } else if (process.env.V) console.log('ok  ', msg); };
@@ -227,6 +229,160 @@ for (const id of Object.keys(BOSSES)) {
   ok(Object.keys(rec).every((k) => (typeof rec[k] === 'number' ? Math.abs(rec[k] - back[k]) < 0.011 : rec[k] === back[k])), 'input record survives packing');
   const S = new RafficaSim({ seed: 1, arena: 'reattore', mode: 'sopravvivenza', players: [{}] }); play(S, 30);
   const v = viewState(S); ok(v.p.length === 1 && Array.isArray(v.E) && JSON.stringify(v).length < 20000, `view state is light (${JSON.stringify(v).length} bytes)`);
+}
+
+// --- online: snapshot size budget, input windows, a host / guest loop over a fake transport pair
+{
+  // a typical 4-player survival run stays far below one fast-channel message (CHUNK = 14000 chars)
+  const S = new RafficaSim({ seed: 3, arena: 'condotti', mode: 'sopravvivenza', players: [{}, {}, {}, {}] });
+  const inp = S.players.map(() => ({})); let mx = 0;
+  for (let i = 0; i < 60 * 90; i++) { bots(S, inp); S.step(DT, inp); S.ev.length = 0; if (i % 4 === 0) mx = Math.max(mx, JSON.stringify(worldSnap(S, [0, 1, 2, 3])).length); }
+  ok(mx > 100 && mx < 4000, `online snapshot of a 4-player run is small (max ${mx} chars)`);
+  // stress: a full enemy pool, 300 enemy bullets, 200 pickups, a boss with decoys
+  const T = new RafficaSim({ seed: 4, arena: 'nucleo', mode: 'sopravvivenza', players: [{}, {}, {}, {}] });
+  for (let i = 0; i < MAXE; i++) T.spawnEnemy(ENEMY_IDS[i % ENEMY_IDS.length], -20 + (i % 40), -8 + Math.floor(i / 40) * 3, i % 9 === 0, i % 9 === 0 ? 'veloce' : null);
+  for (let i = 0; i < 300; i++) T.addEB(-20 + (i % 40) * 1.1, -10 + (i % 17), i * 0.3, 7, 10, 0.3, i % 3);
+  for (let i = 0; i < 200; i++) T.drop(i % 3, -20 + (i % 40), 5 + (i % 5), 5);
+  startBoss(T, 'custode');
+  const big = JSON.stringify(worldSnap(T, [0, 1, 2, 3])).length;
+  ok(T.ne === MAXE && big < 14000, `stress snapshot fits one fast message (${big} chars, ${T.ne} enemies)`);
+  const M = new RafficaSim({ seed: 4, arena: 'nucleo', mode: 'sopravvivenza', players: [{}, {}, {}, {}] }), w = JSON.parse(JSON.stringify(worldSnap(T)));
+  applyWorld(M, w, w, 1);
+  let worst = 0; for (const e of T.E) if (e.alive) worst = Math.max(worst, Math.hypot(M.E[e.i].x - e.x, M.E[e.i].y - e.y));
+  ok(M.ne === T.ne && worst <= 0.051 && M.eb.n === 300 && M.pu.n === 200 && M.boss?.id === 'custode' && M.boss.decoys.length === 2, `mirror rebuilt from a snapshot (enemies ±${worst.toFixed(3)}, ${M.eb.n} bullets, ${M.pu.n} pickups, boss)`);
+  // interpolation half way between two snapshots
+  const a = JSON.parse(JSON.stringify(worldSnap(T))); for (const e of T.E) if (e.alive) e.x += 2; const b = worldSnap(T);
+  applyWorld(M, a, b, 0.5); const e0 = T.E.find((e) => e.alive);
+  ok(Math.abs(M.E[e0.i].x - (e0.x - 1)) < 0.06, 'enemies interpolated between snapshots');
+  // the unacknowledged input window: repeated packets bring only new inputs, in order
+  const ring = new InputRing(64), acc = new InputAccept(), got = [];
+  for (let i = 0; i < 5; i++) { ring.push(packInput({ mx: i / 10, fire: i % 2 === 0, dash: i === 3 })); got.push(...acc.take(1, ring.packet(8))); got.push(...acc.take(1, ring.packet(8))); }
+  ok(got.length === 5 && got.map((a2) => unpackInput(a2)).every((r, i) => Math.abs(r.mx - i / 10) < 0.011 && r.fire === (i % 2 === 0) && r.dash === (i === 3)), 'packed inputs in a window: no duplicates, order and buttons kept');
+  ok(JSON.stringify(ring.packet(8)).length < 260, `input packet is light (${JSON.stringify(ring.packet(8)).length} chars for 5 inputs)`);
+}
+{
+  const { Room } = await import('../src/net/room.js');
+  const { NetHost, NetGuest, CHOOSE_MAX } = await import('../src/raffica/online.js');
+  const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  // fake transport pair (same callbacks / methods as src/net/transport.js), async in-memory delivery
+  const net = { log: [] }, hosts = new Map();
+  net.createHost = (o) => {
+    const H = { viewers: new Map(), closed: false }; hosts.set(o.code, H);
+    const pub = () => [...H.viewers.values()].map(({ peer, ...v }) => v);
+    H.deliver = (v, msg) => setTimeout(() => { if (!H.closed && H.viewers.get(v.id) === v) v.peer.deliver(JSON.parse(JSON.stringify(msg))); }, 0);
+    H.handle = (msg, v) => {
+      if (H.closed) return;
+      if (msg.t === 'hello') { let cur = H.viewers.get(v.id); const isNew = !cur; if (isNew) { H.viewers.set(v.id, v); cur = v; } for (const k in msg) if (!['t', 'need', 'name'].includes(k)) cur[k] = msg[k]; if (isNew || msg.need) for (const x of o.getHello?.(cur) || []) H.deliver(cur, x); if (isNew) o.onViewers?.(pub()); return; }
+      if (msg.t === 'bye') { H.drop(v.id); return; }
+      o.onMessage?.(msg, v);
+    };
+    H.drop = (id) => { if (H.viewers.delete(id)) o.onViewers?.(pub()); };
+    return { startRemote() {}, stopRemote() {}, send(id, m) { const v = H.viewers.get(id); if (v) H.deliver(v, m); }, sendFast(id, m) { this.send(id, m); }, kick(id) { H.drop(id); }, close() { H.closed = true; hosts.delete(o.code); }, get viewers() { return pub(); } };
+  };
+  net.createViewer = (code, o) => {
+    const id = `v${net.log.length + 1}`; let status = 'searching', cut = false, closed = false;
+    const v = { id }; const setStatus = (s) => { if (s !== status) { status = s; o.onStatus?.({ state: s, error: null }); } };
+    v.peer = { deliver(m) { if (cut || closed) return; setStatus('live'); o.onMessage?.(m); } };
+    const up = (m) => { if (cut || closed) return; const H = hosts.get(code); if (H) setTimeout(() => H.handle(JSON.parse(JSON.stringify(m)), v), 0); };
+    const hello = () => up({ t: 'hello', need: 1, ...(o.hello?.() || {}) });
+    setTimeout(hello, 0);
+    const T = { id, sendRaw: up, sendFast: up, retry: hello, close() { up({ t: 'bye' }); closed = true; }, cut() { cut = true; setStatus('lost'); hosts.get(code)?.drop(id); }, restore() { cut = false; hello(); } };
+    net.log.push(T); return T;
+  };
+  const host = Room.host({ game: 'rf', max: 4, transport: net, fast: true });
+  const groom = Room.join(host.code, { game: 'rf', transport: net, cid: 'rf-guest', fast: true });
+  await wait(20);
+  host.start({}); await wait(10);
+  ok(groom.mySeat === 1 && groom.started, 'guest seated in a started room');
+  const cfg = { seed: 21, arena: 'serra', mode: 'sopravvivenza', players: [{ weapon: 'chiodi' }, { weapon: 'spargi' }] };
+  const H = new RafficaSim(cfg), M = new RafficaSim(cfg);
+  let vt = 1000;
+  const NH = new NetHost(host, H, { order: [0, 1], now: () => vt });
+  const NG = new NetGuest(groom, M, { me: 1, now: () => vt + 7777 }); // the guest page has its own clock
+  const pend = [null, null], away = [], evs = []; let syncs = 0, endR = null;
+  NH.onPick = (i, k) => { pend[i] = k; }; NH.onAway = (i, a2) => away.push([i, a2]);
+  NG.onSync = () => syncs++; NG.onEnd = (r) => { endR = r; };
+  const inH = [{}, {}], grec = { mx: 0, my: 0, ax: 0, ay: 0 };
+  let steer = null, heal = true, autoPick = true;
+  async function frames(n) {
+    for (let f = 0; f < n; f++) {
+      vt += 1000 / 60;
+      autopilot(H, 0, inH[0]); NH.input(1, H, inH[1]);
+      if (H.state === 'choose') inH[1].pick = pend[1] ?? (NH.away(1) ? pickCard(H.players[1].offer) : -1);
+      H.step(DT, inH);
+      if (H.players[1].picked) pend[1] = null;
+      for (const e of H.ev) NH.event(e); H.ev.length = 0;
+      if (heal) for (const p of H.players) { p.hp = p.maxHp; if (p.down) { p.down = 0; } }
+      NH.update(DT);
+      grec.mx = 0; grec.my = 0; steer?.(grec);
+      NG.sendInput(grec, DT); NG.update(DT, grec);
+      for (const e of NG.takeEvents()) { evs.push(e); if (autoPick && e.k === 'levelup') NG.pick(pickCard(e.offers[1])); }
+      await wait(0);
+    }
+  }
+  await frames(60 * 8);
+  ok(NG.got > 90 && NG.pings >= 3, `guest receives snapshots (${NG.got}) and syncs its clock (${NG.pings} pings)`);
+  ok(Math.abs(NG.clock.offset + 7777) < 40, `clock offset estimated (${Math.round(NG.clock.offset)} ms vs -7777)`);
+  ok(evs.some((e) => e.k === 'wave') && evs.some((e) => e.k === 'spawn'), 'wave and spawn events reach the guest');
+  ok(syncs >= 1, 'guest got the cards sync on joining');
+  // enemies near the host's positions (the guest draws ~100 ms in the past)
+  let close = 0, seen = 0;
+  while (H.state !== 'play') await frames(5);
+  for (let k = 0; k < 24; k++) H.spawnEnemy(ENEMY_IDS[k % 3], -10 + (k % 8) * 2.5, -6 + Math.floor(k / 8) * 3);
+  for (let k = 0; k < 14; k++) {
+    await frames(20);
+    for (const e of M.E) { if (!e.alive || e.spawnT > 0) continue; const h = H.E[e.i]; if (!h.alive || (h.id & 1023) !== e.id) continue; seen++; if (Math.hypot(h.x - e.x, h.y - e.y) < 1.4) close++; }
+  }
+  ok(seen >= 12 && close / seen > 0.9, `guest sees enemies near the host's positions (${close}/${seen})`);
+  ok(Math.abs(M.ne - H.ne) <= 4, `same crowd on both sides (${M.ne} / ${H.ne})`);
+  // the guest moves: the host's copy of its robot follows, the prediction agrees
+  while (H.state !== 'play') await frames(5);
+  const p1 = H.players[1], x0 = p1.x, y0 = p1.y, dir = p1.x > 0 ? -1 : 1;
+  steer = (r) => { r.mx = dir; };
+  await frames(60);
+  steer = null;
+  const moved = (p1.x - x0) * dir;
+  ok(moved > 3, `guest's movement reaches the host (${moved.toFixed(2)} units)`);
+  ok(Math.abs(M.players[1].x - x0) * 1 > 2.5 && Math.sign(M.players[1].x - x0) === dir, 'the guest sees its own robot move (prediction)');
+  await frames(40);
+  const err = Math.hypot(M.players[1].x - p1.x, M.players[1].y - p1.y);
+  ok(err < 0.5, `prediction and host agree after stopping (${err.toFixed(2)} units)`);
+  void y0;
+  // level-up: both pick (the host's own robot via its autopilot here, the guest from its cards)
+  autoPick = false; while (H.state === 'choose') await frames(5);
+  evs.length = 0;
+  H.level++; H.pending = 1;
+  let lv = null;
+  for (let k = 0; k < 40 && !lv; k++) { await frames(3); lv = evs.find((e) => e.k === 'levelup'); }
+  ok(lv && JSON.stringify(lv.offers[1]) === JSON.stringify(H.players[1].offer), 'level-up offers reach the guest');
+  const card = H.players[1].offer[1];
+  NG.pick(1);
+  await frames(30);
+  ok(H.state !== 'choose' && H.players[1].cards[card] >= 1, `guest's pick applied on the host (${card})`);
+  ok(evs.some((e) => e.k === 'pick' && e.p === 1 && e.card === card), 'the pick event comes back to the guest');
+  // a guest that does not pick: the host picks for it after CHOOSE_MAX s
+  const lvBefore = Object.values(H.players[1].cards).reduce((a2, b2) => a2 + b2, 0);
+  H.level++; H.pending = 1;
+  await frames(60 * 2);
+  ok(H.state === 'choose', 'waiting for the guest’s pick');
+  await frames(Math.round(60 * (CHOOSE_MAX - 1)));
+  ok(H.state !== 'choose' && Object.values(H.players[1].cards).reduce((a2, b2) => a2 + b2, 0) === lvBefore + 1, `after ${CHOOSE_MAX} s the host picks for the late player`);
+  // disconnect: the autopilot takes the seat until the guest is back
+  const vtr = net.log[net.log.length - 1];
+  vtr.cut(); await frames(10);
+  ok(NH.away(1) && away.some(([i, a2]) => i === 1 && a2), 'a dropped guest is marked away');
+  await frames(30);
+  ok(NH.away(1) && JSON.stringify(NH.input(1, H, {})) === JSON.stringify(autopilot(H, 1, {})), 'the autopilot plays the away seat');
+  const syncBefore = syncs;
+  vtr.restore(); await frames(20);
+  ok(!NH.away(1) && away.some(([i, a2]) => i === 1 && !a2), 'the guest is back');
+  ok(syncs > syncBefore, 'coming back resends the cards sync');
+  // the end: results shared
+  heal = false; H.finish(true); for (const e of H.ev) NH.event(e); H.ev.length = 0; NH.end({ won: true, score: Math.round(H.score), mode: 'sopravvivenza' });
+  await frames(20);
+  ok(endR && endR.won && endR.score === Math.round(H.score), 'results reach the guest');
+  ok(evs.some((e) => e.k === 'won'), 'the won event reaches the guest');
+  NH.dispose(); NG.dispose(); groom.close(); host.close(); await wait(200);
 }
 
 console.log(`${fails ? 'FAILED' : 'OK'} — ${n - fails}/${n} checks in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

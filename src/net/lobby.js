@@ -9,6 +9,7 @@
 //     startCfg: (room) => cfg,    host: the cfg passed to room.start
 //     onStart(room, cfg),         both sides, when the host starts: the lobby closes and hands the room over
 //     fast: false,                rooms with the unreliable side channel (real-time games)
+//     onRoom(room),               both sides, as soon as the room object exists (e.g. to swap loadouts)
 //     canHost: false              'choose' shows only "Entra con un codice"
 //   }) -> { close() }
 import { App } from '../app.js';
@@ -85,6 +86,7 @@ export function openLobby(o) {
       'nl-start'() { if (!room.canStart(min)) return; room.start(o.startCfg ? o.startCfg(room) : {}); },
     }, 'wide nl-modal');
     hook(room); watch();
+    try { o.onRoom?.(room); } catch (e) { console.error(e); }
   }
 
   // ── guest
@@ -104,6 +106,7 @@ export function openLobby(o) {
     }, 'wide nl-modal');
     L.ready = true;
     hook(room); watch();
+    try { o.onRoom?.(room); } catch (e) { console.error(e); }
   }
 
   function hook(room) {

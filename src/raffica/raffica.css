@@ -216,6 +216,7 @@
 .rf-reroll { padding: 8px 14px; border-radius: 99px; border: 1px solid #ffffff33; background: #0008; color: #fff; font: 600 13px system-ui; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; } .rf-reroll svg { width: 14px; height: 14px; }
 .rf-picked { display: none; font: 600 13px system-ui; color: var(--c); }
 .rf-col.done .rf-cl, .rf-col.done .rf-reroll { display: none; } .rf-col.done .rf-picked { display: block; padding: 30px 10px; }
+.rf-col.other .rf-card { pointer-events: none; opacity: .5; filter: saturate(.6); } .rf-col.other .rf-reroll { display: none; }
 .rf-hud.n2 .rf-card, .rf-hud.n3 .rf-card, .rf-hud.n4 .rf-card { width: 132px; min-height: 0; padding: 10px 8px; } .rf-hud.n2 .rf-cl, .rf-hud.n3 .rf-cl, .rf-hud.n4 .rf-cl { flex-direction: column; gap: 6px; }
 .rf-hud.n3 .rf-card span, .rf-hud.n4 .rf-card span { font-size: 11.5px; } .rf-hud.n2 .rf-card > i, .rf-hud.n3 .rf-card > i, .rf-hud.n4 .rf-card > i { width: 34px; height: 34px; } .rf-hud.n2 .rf-card b, .rf-hud.n3 .rf-card b, .rf-hud.n4 .rf-card b { font-size: 15px; }
 
@@ -276,3 +277,6 @@
 .rf-wallet-s { margin-top: 12px; font-size: 13px; color: #9aa1b0; display: flex; gap: 6px; justify-content: center; align-items: center; } .rf-wallet-s svg { width: 14px; height: 14px; color: #ffd23f; }
 @media (max-width: 520px) { .rf-res-card { padding: 16px; } .rf-res-card h2 { font-size: 28px; } .rf-res-stars { font-size: 42px; } .rf-res-stats b { font-size: 18px; } .rf-res-btns .btn { flex: 1 1 45%; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .rf-hero-art svg, .rf-mult.hot, .rf-hud.danger .rf-vig { animation: none; } }
+/* online co-op */
+.rf-netlook { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; } .rf-netlook > div { display: flex; flex-direction: column; gap: 6px; } .rf-netlook .rf-sw { margin-bottom: 6px; }
+.rf-wait { align-self: center; font-size: 14px; }
