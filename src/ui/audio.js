@@ -546,7 +546,7 @@ for (const k of Object.keys(osfx)) { const f = osfx[k]; osfx[k] = (...a) => { if
 // `p` is the stereo position -1..1 (left to right of the board).
 // ---------------------------------------------------------------------------
 const CS = { shotT: 0, bT: 0, cT: 0 };
-export const csfx = {
+export const tsfx = {
   shot(p = 0, rocket = false) {
     const t = ctx.currentTime; if (t - CS.shotT < 0.02) return; CS.shotT = t;
     if (rocket) { nz(0.35, 0.05, { t, f: 500, q: 1.2, sweep: 3200, pan: p, a: 0.05 }); osc('sawtooth', 120, t, 0.3, 0.035, { slide: 2.4, cut: 1800, pan: p }); return; }

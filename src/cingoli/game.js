@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
-import { csfx, sfx as uisfx } from '../ui/audio.js';
+import { tsfx as csfx, sfx as uisfx } from '../ui/audio.js';
 import { rumble } from '../ui/gamepad.js';
 import { CingoliSim, blankInput, rayPath } from './sim.js';
 import { CingoliInput, TouchSticks, aidOf } from './input.js';
