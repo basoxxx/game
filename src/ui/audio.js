@@ -567,7 +567,7 @@ export const tsfx = {
   go() { vsfx.beep(true); },
   count() { vsfx.beep(false); },
 };
-for (const k of Object.keys(csfx)) { const f = csfx[k]; csfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('csfx', k, e); } }; }
+for (const k of Object.keys(tsfx)) { const f = tsfx[k]; tsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn("tsfx", k, e); } }; }
 
 // ---------------------------------------------------------------------------
 // MUSIC — generative but composed: each theme has chords per bar, a section
