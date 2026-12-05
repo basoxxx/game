@@ -291,6 +291,8 @@ function pause(on) {
   V.paused = on;
   const ov = document.getElementById('cb-over'); if (!ov) return;
   if (!on) { ov.innerHTML = ''; V.token++; V.busy = false; clearTimers(); loop(); return; }
+  // a move chooser may be waiting for an answer: settle it (no move) before the pause card takes over #cb-over
+  V.choose?.(null); V.table?.cancelPending();
   V.token++; clearTimers();
   ov.innerHTML = `<div class="cb-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p class="cb-note">La partita è salvata: puoi riprenderla anche più tardi dal menu Carte.</p>
     <button class="btn primary" data-a="cb-resume-play">${icon('play')} Riprendi</button><button class="btn" data-a="cb-rules">${icon('book')} Regole</button><button class="btn ghost" data-a="cb-quit">${icon('left')} Esci al menu</button></div>`;

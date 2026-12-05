@@ -8,6 +8,7 @@
 //  · Unisci: slide/merge rules in all four directions, scoring, no-move detection, determinism
 import * as SD from '../src/rompicapo/sudoku.js';
 import * as MJ from '../src/rompicapo/mahjong.js';
+import { dailyInfo } from '../src/rompicapo/meta.js';
 import { Blocks, SHAPES, kicks, W, H, TYPES } from '../src/rompicapo/blocks.js';
 import * as MG from '../src/rompicapo/merge.js';
 
@@ -83,6 +84,11 @@ for (let k = 0; k < 30; k++) {
 }
 { const L = MJ.LAYOUT.tartaruga; ok(L.n === 144, 'tartaruga: 144 tessere'); }
 for (const L of MJ.LAYOUTS) ok(L.n % 2 === 0, `${L.id}: numero pari di tessere (${L.n})`);
+// the daily rotation: 7 different layouts in a week, all of them real layouts
+{
+  const wk = []; for (let k = 0; k < 7; k++) wk.push(dailyInfo(new Date(2026, 0, 4 + k)).mahjong.layout);
+  ok(new Set(wk).size === 7 && wk.every((l) => MJ.LAYOUT[l]), `mahjong: rotazione settimanale ${wk}`);
+}
 // free-tile rule
 {
   const pos = [[0, 0, 0], [2, 0, 0], [4, 0, 0], [2, 0, 1]], topo = MJ.topology(pos), pr = [true, true, true, true];

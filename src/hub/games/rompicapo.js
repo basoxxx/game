@@ -21,7 +21,7 @@ export default {
     { id: 'sudoku', icon: 'board', name: 'Sudoku', desc: () => { const s = rpLoad().sudoku; return s.save ? 'Hai un sudoku in corso: riprendilo.' : s.won ? `${s.won} risolti · 4 difficoltà con soluzione unica` : '4 difficoltà, note, aiuti ragionati, soluzione unica.'; }, go: (App) => go(App, { tab: 'sudoku' }), tag: 'Logica' },
     { id: 'unisci', icon: 'plus', name: 'Unisci', desc: () => { const b = rpLoad().unisci.best; return b[4] ? `Record 4×4: ${fmt(b[4])} punti` : 'Fai scorrere e unisci i numeri fino al 2048: 4×4, 5×5, 6×6.'; }, go: (App) => go(App, { tab: 'unisci' }) },
     { id: 'mattoncini', icon: 'chart', name: 'Mattoncini', desc: () => { const b = rpLoad().mattoncini.best; return b.maratona ? `Record maratona: ${fmt(b.maratona)}` : 'Pezzi che cadono: Maratona, Sprint 40 linee, Ultra 2 minuti.'; }, go: (App) => go(App, { tab: 'mattoncini' }) },
-    { id: 'mahjong', icon: 'target', name: 'Mahjong', desc: () => { const s = rpLoad().mahjong; return s.won ? `${s.won} tavoli sgombrati` : 'Coppie di tessere libere su 6 disposizioni a strati.'; }, go: (App) => go(App, { tab: 'mahjong' }) },
+    { id: 'mahjong', icon: 'target', name: 'Mahjong', desc: () => { const s = rpLoad().mahjong; return s.won ? `${s.won} tavoli sgombrati` : 'Coppie di tessere libere su 8 disposizioni a strati.'; }, go: (App) => go(App, { tab: 'mahjong' }) },
     { id: 'daily', icon: 'calendar', name: 'Rompicapo del giorno', desc: () => { const n = doneToday(); return n ? `${n}/4 sfide fatte oggi · le stesse per tutti` : 'Quattro sfide al giorno, uguali per tutti: una per gioco.'; }, get tag() { return doneToday() < 4 ? 'Nuova' : ''; }, go: (App) => go(App, { tab: 'daily' }) },
   ],
   screens: { rompicapo: () => import('../../screens/rompicapo.js') },

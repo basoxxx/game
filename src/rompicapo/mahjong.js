@@ -29,6 +29,8 @@ const DEF = [
   { id: 'ponte', name: 'Ponte', desc: 'Due piloni e un ponte lungo da smontare.', layers: [
     L(0, 0, Array(6).fill('XXXXXXXXXX')), L(0, 0, ['XX......XX', 'XX......XX', 'XXXXXXXXXX', 'XXXXXXXXXX', 'XX......XX', 'XX......XX']),
     L(4, 4, ['XXXXXX', 'XXXXXX']), L(8, 4, ['XX', 'XX'])] },
+  { id: 'croce', name: 'Croce', desc: 'Una croce di tessere con un piano centrale in rilievo.', layers: [L(0, 0, ['..XX..', '..XX..', 'XXXXXX', 'XXXXXX', '..XX..', '..XX..']), L(4, 4, ['XXXX', 'XXXX']), L(6, 6, ['XX'])] },
+  { id: 'scacchi', name: 'Scacchi', desc: 'Una scacchiera con buchi alternati e un ponticello sopra.', layers: [L(0, 0, ['XXXXXXXX', 'XX....XX', 'XXXXXXXX', 'XX....XX', 'XXXXXXXX']), L(2, 0, ['XXXXXX']), L(4, 0, ['XX'])] },
   { id: 'tartaruga', name: 'Tartaruga', desc: 'La disposizione classica da 144 tessere. Meglio su schermi larghi.', big: true, layers: [
     L(2, 0, ['XXXXXXXXXXXX', '..XXXXXXXX..', '.XXXXXXXXXX.', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX', '.XXXXXXXXXX.', '..XXXXXXXX..', 'XXXXXXXXXXXX']),
     L(8, 2, Array(6).fill('XXXXXX')), L(10, 4, Array(4).fill('XXXX')), L(12, 6, ['XX', 'XX'])],
