@@ -164,3 +164,4 @@
   .cg-pause h2, .cg-res h2 { font-size: 32px; }
   .cg-stars { font-size: 44px; }
 }
+.cg-hud.portrait .cg-toast, .cg-hud.compact .cg-toast { bottom: auto; top: calc(100% + 4px); z-index: 3; }
