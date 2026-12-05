@@ -1,4 +1,4 @@
-// Rompicapo end-to-end: plays the four puzzles THROUGH THE UI in a real browser (clicks, taps,
+// Rompicapo end-to-end: plays the six puzzles THROUGH THE UI in a real browser (clicks, taps,
 // swipes, keys, on-screen buttons) at 1440x900, 1024x768, 390x844 and 844x390, checks results,
 // coins, saves, the daily, themes and pause, and fails on any console error. Needs a running preview:
 //   npx vite preview --port 4681 --strictPort &   node tools/rompicapo-e2e.mjs [baseUrl] [outDir]
@@ -192,6 +192,147 @@ async function mahjong(page, tag, touch, daily = false) {
   if (daily) ok(st.daily?.done?.mahjong, `${tag} mahjong: sfida del giorno segnata`);
   await page.click('[data-a="rp-quit"]'); await page.waitForSelector('.rp-menu');
 }
+// ------------------------------------------------------------------ Campo minato
+async function cellPoint(page, i) {
+  return page.evaluate((i) => { const el = document.querySelector(`.ms-c[data-i="${i}"]`); el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, i);
+}
+async function clickCell(page, i, touch) { const p = await cellPoint(page, i); await tapAt(page, p.x, p.y, touch); }
+// flag: right click with a mouse, a long press (pointer events of type touch) on a phone
+async function flagCell(page, i, touch) {
+  const p = await cellPoint(page, i);
+  if (!touch) { await page.mouse.click(p.x, p.y, { button: 'right' }); return; }
+  await page.evaluate(([i, x, y]) => { const el = document.querySelector(`.ms-c[data-i="${i}"]`); const o = { bubbles: true, pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0, clientX: x, clientY: y }; el.dispatchEvent(new PointerEvent('pointerdown', o)); }, [i, p.x, p.y]);
+  await page.waitForTimeout(650);
+  await page.evaluate(([i, x, y]) => { const el = document.querySelector(`.ms-c[data-i="${i}"]`); el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0, clientX: x, clientY: y })); }, [i, p.x, p.y]);
+}
+async function campo(page, tag, touch, daily = false) {
+  if (daily) { await tab(page, 'daily'); await page.click('[data-a="rp-daily"][data-g="campo"]'); }
+  else { await tab(page, 'campo'); await shot(page, `${tag}-campo-menu`); await page.click('[data-a="rp-ms"]'); }
+  await game(page); await page.waitForTimeout(500);
+  const eng = (f, a) => page.evaluate(f, a);
+  if (!daily) {
+    ok(await eng(() => window.__rompicapo.eng.state === 'ready'), `${tag} campo: si parte da un campo ancora da generare`);
+    // a flag before the first reveal is refused, the first tap is always safe and opens an area
+    await clickCell(page, 0 + 20 * 0 + 10, touch);
+  } else {
+    ok(await eng(() => window.__rompicapo.eng.state === 'playing' && window.__rompicapo.eng.nRevealed > 1), `${tag} campo del giorno: apertura già scoperta`);
+  }
+  ok(await eng(() => window.__rompicapo.eng.state === 'playing' && window.__rompicapo.eng.nRevealed > 1), `${tag} campo: il primo tocco apre un'area senza mine`);
+  await shot(page, `${tag}-campo-play`);
+  // flag a certain mine through the UI, then unflag it
+  let st = await eng(() => window.__rompicapo.solveStep());
+  if (st.mine.length) {
+    await flagCell(page, st.mine[0], touch);
+    ok(await eng((i) => window.__rompicapo.eng.flags[i] === 1, st.mine[0]), `${tag} campo: bandierina ${touch ? 'con pressione lunga' : 'con tasto destro'}`);
+    await flagCell(page, st.mine[0], touch);
+    ok(await eng((i) => window.__rompicapo.eng.flags[i] === 0, st.mine[0]), `${tag} campo: bandierina tolta`);
+  }
+  // the Bandiera tool (the way touch players flag a lot of cells)
+  if (st.mine.length > 1) {
+    await page.click('[data-t="flag"]'); await clickCell(page, st.mine[1], touch);
+    ok(await eng((i) => window.__rompicapo.eng.flags[i] === 1, st.mine[1]), `${tag} campo: strumento Bandiera`);
+    await clickCell(page, st.mine[1], touch); await page.click('[data-t="flag"]');
+    ok(await eng((i) => window.__rompicapo.eng.flags[i] === 0, st.mine[1]), `${tag} campo: strumento Bandiera, la seconda volta toglie`);
+  }
+  // chord: flag every mine around a number that still has hidden safe neighbours, then tap the number
+  const cand = await eng(() => { const e = window.__rompicapo.eng; for (let i = 0; i < e.n; i++) { if (!e.revealed[i] || !e.num[i]) continue; const hid = e.nb[i].filter((j) => !e.revealed[j]), safe = hid.filter((j) => !e.mines[j]), mi = hid.filter((j) => e.mines[j]); if (safe.length && mi.length === e.num[i] && hid.length === safe.length + mi.length && mi.length <= 3) return { i, mi, safe: safe.length }; } return null; });
+  if (cand) {
+    for (const j of cand.mi) await flagCell(page, j, touch);
+    const before = await eng(() => window.__rompicapo.eng.nRevealed);
+    await clickCell(page, cand.i, touch);
+    ok(await eng((b) => window.__rompicapo.eng.nRevealed > b && window.__rompicapo.eng.state !== 'lost', before), `${tag} campo: accordo sul numero scopre i vicini`);
+  } else ok(true, `${tag} campo: nessun numero adatto all'accordo (saltato)`);
+  // one hint
+  if (await eng(() => window.__rompicapo.eng.state === 'playing')) { await page.click('[data-t="hint"]'); ok(await eng(() => window.__rompicapo.hints === 1 && window.__rompicapo.hintCell >= 0), `${tag} campo: aiuto`); }
+  // finish by logic alone, clicking the certain cells
+  for (let g = 0; g < 400; g++) {
+    const d = await eng(() => window.__rompicapo.solveStep());
+    if (!d || !d.safe.length) break;
+    for (const i of d.safe.slice(0, 40)) { if (await eng((k) => window.__rompicapo.eng.revealed[k], i)) continue; await clickCell(page, i, touch); }
+  }
+  const fin = await eng(() => { const e = window.__rompicapo.eng; return { state: e.state, shown: e.nRevealed, need: e.n - e.total, flags: e.nFlags, step: window.__rompicapo.solveStep() }; });
+  if (fin.state !== 'won') console.log('   campo: finale inatteso', JSON.stringify({ ...fin, step: fin.step && { safe: fin.step.safe.length, mine: fin.step.mine.length } }));
+  await results(page, 25000); await shot(page, `${tag}-campo-results`);
+  const sv = await store(page);
+  ok(sv.campo.won >= 1 && sv.campo.played >= 1, `${tag} campo: vittoria senza mine, statistiche salvate`);
+  if (daily) ok(sv.daily?.done?.campo, `${tag} campo: sfida del giorno segnata`);
+  await page.click('[data-a="rp-quit"]'); await page.waitForSelector('.rp-menu');
+  if (daily) return;
+  // a loss: the first tap is safe, a mine afterwards ends the game
+  await tab(page, 'campo'); await page.click('[data-a="rp-ms"]'); await game(page); await page.waitForTimeout(400);
+  await clickCell(page, 40, touch);
+  if (!touch) {
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('f');
+    ok(await eng(() => { const g = window.__rompicapo; return g.eng.flags[g.cur] === 1 || g.eng.revealed[g.cur] === 1; }), `${tag} campo: tastiera, freccia e F`);
+  }
+  const mine = await eng(() => { const e = window.__rompicapo.eng; return e.mines.findIndex((m, i) => m && !e.flags[i]); });
+  await clickCell(page, mine, touch);
+  await results(page, 15000);
+  ok(await page.locator('.rp-res-card.fail').count() === 1, `${tag} campo: una mina chiude la partita`);
+  await shot(page, `${tag}-campo-boom`);
+  const sl = await store(page); ok(sl.campo.streak === 0 && sl.campo.played >= 2, `${tag} campo: serie azzerata dalla sconfitta`);
+  await page.click('[data-a="rp-quit"]'); await page.waitForSelector('.rp-menu');
+}
+
+// ------------------------------------------------------------------ Nonogrammi
+async function nonoPoint(page, i) { return page.evaluate((i) => window.__rompicapo.screenOf(i), i); }
+async function nonogrammi(page, tag, touch, daily = false) {
+  if (daily) { await tab(page, 'daily'); await page.click('[data-a="rp-daily"][data-g="nonogrammi"]'); }
+  else { await tab(page, 'nonogrammi'); await shot(page, `${tag}-nono-menu`); await page.click('[data-a="rp-ng-lv"].btn'); }
+  await game(page); await page.waitForTimeout(500);
+  const info = await page.evaluate(() => ({ n: window.__rompicapo.n, grid: Array.from(window.__rompicapo.puz.grid), name: window.__rompicapo.puz.name }));
+  const n = info.n, G = info.grid;
+  await shot(page, `${tag}-nono-play`);
+  // a wrong cell, then undo; an X mark (right click / tool); a hint
+  const wrong = G.findIndex((v) => !v), right = G.findIndex((v) => v);
+  let pt = await nonoPoint(page, wrong); await tapAt(page, pt.x, pt.y, touch);
+  ok(await page.evaluate((i) => window.__rompicapo.cur[i] === 1, wrong), `${tag} nonogrammi: la casella si riempie`);
+  await page.click('[data-t="undo"]');
+  ok(await page.evaluate((i) => window.__rompicapo.cur[i] === 0, wrong), `${tag} nonogrammi: annulla`);
+  if (touch) { await page.click('[data-t="mark"]'); await tapAt(page, pt.x, pt.y, true); await page.click('[data-t="fill"]'); }
+  else await page.mouse.click(pt.x, pt.y, { button: 'right' });
+  ok(await page.evaluate((i) => window.__rompicapo.cur[i] === 2, wrong), `${tag} nonogrammi: casella segnata con la X`);
+  await page.click('[data-t="hint"]');
+  ok(await page.evaluate(() => window.__rompicapo.hints === 1), `${tag} nonogrammi: aiuto`);
+  // fill every run: dragged with the mouse, tapped cell by cell on touch
+  for (let r = 0; r < n; r++) {
+    let c = 0;
+    while (c < n) {
+      if (!G[r * n + c]) { c++; continue; }
+      let e = c; while (e + 1 < n && G[r * n + e + 1]) e++;
+      const cur = await page.evaluate(([a, b]) => { const g = window.__rompicapo; let all = true; for (let k = a; k <= b; k++) if (g.cur[k] !== 1) all = false; return all; }, [r * n + c, r * n + e]);
+      if (!cur) {
+        if (!touch && e > c) {
+          const a = await nonoPoint(page, r * n + c), b = await nonoPoint(page, r * n + e);
+          // the stroke toggles from the first cell: make sure it starts on a non-filled one
+          const first = await page.evaluate((i) => window.__rompicapo.cur[i], r * n + c);
+          if (first !== 1) { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up(); continue; }
+        }
+        for (let k = c; k <= e; k++) { if (await page.evaluate((i) => window.__rompicapo.cur[i] === 1, r * n + k)) continue; const q = await nonoPoint(page, r * n + k); await tapAt(page, q.x, q.y, touch); }
+      }
+      c = e + 1;
+    }
+  }
+  // stray X marks do not count as filled: clean the board by hand if anything is off, then finish
+  for (let i = 0; i < n * n; i++) {
+    const v = await page.evaluate((i) => window.__rompicapo.cur[i], i);
+    if (G[i] && v !== 1 || !G[i] && v === 1) { const q = await nonoPoint(page, i); await tapAt(page, q.x, q.y, touch); }
+  }
+  await results(page, 15000); await shot(page, `${tag}-nono-results`);
+  const sv = await store(page);
+  ok(sv.nonogrammi.played >= 1 && sv.nonogrammi.cells >= G.filter(Boolean).length, `${tag} nonogrammi: «${info.name}» risolto, statistiche salvate`);
+  if (daily) ok(sv.daily?.done?.nonogrammi, `${tag} nonogrammi: sfida del giorno segnata`);
+  else ok(sv.nonogrammi.solved['s5-1'] >= 1, `${tag} nonogrammi: livello segnato come risolto`);
+  await page.click('[data-a="rp-quit"]'); await page.waitForSelector('.rp-menu');
+  if (!daily) return;
+  // a random (generated) puzzle, solved from the clues' answer
+  await tab(page, 'nonogrammi'); await page.click('[data-a="rp-ng-random"]'); await game(page); await page.waitForTimeout(400);
+  const g2 = await page.evaluate(() => ({ n: window.__rompicapo.n, grid: Array.from(window.__rompicapo.puz.grid) }));
+  for (let i = 0; i < g2.n * g2.n; i++) if (g2.grid[i]) { const q = await nonoPoint(page, i); await tapAt(page, q.x, q.y, touch); }
+  await results(page, 15000);
+  const s2 = await store(page); ok(s2.nonogrammi.random >= 1, `${tag} nonogrammi: disegno a sorpresa risolto`);
+  await page.click('[data-a="rp-quit"]'); await page.waitForSelector('.rp-menu');
+}
 async function themes(page, tag) {
   await tab(page, 'temi');
   const st = await store(page); const coins = st.coins;
@@ -206,13 +347,15 @@ for (const [w, h] of SIZES) {
   console.log(`\n== ${tag}`);
   const page = await newPage(w, h);
   await shot(page, `${tag}-home`);
-  ok(await page.locator('.rp-gcard').count() === 4, `${tag}: quattro rompicapo in vetrina`);
+  ok(await page.locator('.rp-gcard').count() === 6, `${tag}: sei rompicapo in vetrina`);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1 || [...document.querySelectorAll('.rp-menu *')].some((e) => e.getBoundingClientRect().right > innerWidth + 2 && getComputedStyle(e).position !== 'fixed' && !e.closest('.rp-tabs')));
   ok(!overflow, `${tag}: niente sbordi orizzontali nel menu`);
   await sudoku(page, tag, touch);
   await unisci(page, tag, touch);
   await blocks(page, tag, touch);
   await mahjong(page, tag, touch, w === 1440 || w === 390);
+  await campo(page, tag, touch, w === 1440 || w === 390);
+  await nonogrammi(page, tag, touch, w === 1440 || w === 390);
   await themes(page, tag);
   // the new theme in a live puzzle
   if (w === 1440 || w === 390) { await page.click('[data-a="rp-quick"][data-g="unisci"]').catch(async () => { await tab(page, 'home'); await page.click('[data-a="rp-quick"][data-g="unisci"]'); }); await game(page); await page.waitForTimeout(500); await shot(page, `${tag}-unisci-tema`); await page.keyboard.press('Escape'); await page.click('[data-a="rp-quit"]'); }
@@ -226,7 +369,8 @@ for (const [w, h] of SIZES) {
   await page.goto(BASE); await page.waitForFunction(() => window.__apex?.App?.cur === 'launcher' || document.querySelector('.launcher, .hub-root, [data-a]'), null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   const ok1 = await page.evaluate(async () => { const { App } = window.__apex; App.go('rompicapo', { from: 'launcher', tab: 'daily' }); await new Promise((r) => setTimeout(r, 1200)); return App.cur === 'rompicapo' && !!document.querySelector('.rp-dlist'); });
-  ok(ok1, 'hub: «Rompicapo del giorno» apre le quattro sfide');
+  ok(await page.evaluate(() => document.querySelectorAll('.rp-ditem').length) === 6, 'hub: sei sfide del giorno in elenco');
+  ok(ok1, 'hub: «Rompicapo del giorno» apre le sei sfide');
   await page.screenshot({ path: `${OUT}hub-daily.png` });
   await ctx.close();
 }
