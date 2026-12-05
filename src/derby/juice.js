@@ -34,6 +34,27 @@ export function juiceDrive(game, car, inp, dt) {
   } else car.driftHeld = 0;
 }
 
+// ---------------------------------------------------------------- vitals
+// under 25% chassis: a red vignette that beats like a pulse, and a double-thump heartbeat in the pad
+const ZONE_IT = { front: 'frontale', rear: 'posteriore', left: 'sinistra', right: 'destra' }, KIND_IT = { wall: 'muro', prop: 'ostacolo', ground: 'suolo', car: 'auto' };
+export function juiceVitals(game, dt) {
+  const P = game.player, vig = game.hud?.vig; if (!P || !vig) return;
+  const low = game.state === 'race' && P.hp > 0 && P.hp < 25 && !game.spectate, sev = low ? 1 - P.hp / 25 : 0;
+  if (!low) { if (vig.style.opacity !== '0') vig.style.opacity = '0'; game._hbT = 0; return; }
+  const period = 1.05 - 0.45 * sev;
+  game._hbT = (game._hbT || 0) + dt; const ph = (game._hbT % period) / period;
+  // lub-dub: two quick bumps early in each period
+  const bump = (c, w) => Math.exp(-(((ph - c) / w) ** 2));
+  vig.style.opacity = (0.3 + 0.7 * sev) * (0.35 + 0.65 * Math.max(bump(0.1, 0.06), 0.7 * bump(0.3, 0.07))) + '';
+  if (game._hbPh !== undefined && ph < game._hbPh) { game.rumble(0.45 + 0.4 * sev, 0.12, 80); setTimeout(() => { if (!game.dead && game.state === 'race') game.rumble(0.3 + 0.3 * sev, 0.08, 60); }, 190); }
+  game._hbPh = ph;
+}
+// what finished a car off: "last hit" description for the kill feed
+export function lastHitText(car, now) {
+  const h = car.lastHitInfo; if (!h || now - h.t > 4) return '';
+  return `ultimo colpo: ${ZONE_IT[h.zone] || h.zone} -${Math.round(h.dmg)}%${h.kind ? ' · ' + (KIND_IT[h.kind] || h.kind) : ''}`;
+}
+
 // ---------------------------------------------------------------- landings
 export function juiceLand(game, car, vel, up) {
   const vy = Math.max(0, -vel.y);

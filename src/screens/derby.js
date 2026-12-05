@@ -240,6 +240,7 @@ function driveTab() {
       <span class="lbl">Aiuto derapata</span><div><input type="range" min="0" max="100" step="5" value="${drift}" data-k="drift" class="dz-range"> <b>${drift}%</b> ${o.drift != null ? '<button class="btn sm" data-a="dz-dopt" data-k="drift" data-v="null">Come il modello</button>' : '<span class="tiny muted">(dal modello)</span>'}</div>
       <span class="lbl">Tastiera</span><div>${tog('kbSmooth', 'Sterzo progressivo')}</div>
       <span class="lbl">Controller</span><div>${tog('rumble', 'Vibrazione')}</div>
+      <span class="lbl">Touch</span><div>${tog('autoGas', 'Gas automatico sul touch')}</div>
     </div></div><div>
     <div class="dz-section">Gara</div>
     <div class="dz-opts5">
