@@ -12,6 +12,7 @@ import { makeView, award, resultCard, pauseCard, wait } from './common.js';
 import { CellOverlay } from '../view/overlay.js';
 import { tvLoad, tvSave, addCoins, daily, notePuzzleDay } from '../store.js';
 import { pieceIcon } from './icons.js';
+import { NetPlay } from './netplay.js';
 
 const TL = ' PNBRQK';
 const NAMES = ['', 'pedone', 'cavallo', 'alfiere', 'torre', 'donna', 're'];
@@ -22,21 +23,24 @@ const idOf = (s) => `${s & 7},${s >> 4}`;
 const fr = (s) => [s & 7, s >> 4];
 
 export class ChessGame {
-  constructor(root, cfg, { onExit }) {
+  constructor(root, cfg, { onExit, room }) {
     this.cfg = cfg; this.onExit = onExit;
+    if (cfg.mode === 'online') { if (!room) throw new Error('Stanza online non disponibile'); Object.assign(cfg, { clock: 0, hints: false, noSave: true, resume: null, fen: null }); }
     this.puzzle = cfg.mode === 'puzzle' ? cfg.puzzle : null;
     const startFen = this.puzzle ? this.puzzle.fen : cfg.fen || START_FEN;
     this.pos = new Position(startFen); this.startFen = startFen;
     let me = cfg.color === 'b' ? 1 : cfg.color === 'r' ? (Math.random() < 0.5 ? 0 : 1) : 0;
     if (this.puzzle) me = this.pos.side;
     if (cfg.resume && !this.puzzle) { const r = cfg.resume; me = r.me ?? me; if (r.startFen) { this.pos = new Position(r.startFen); this.startFen = r.startFen; } Object.assign(cfg, { mode: r.mode || cfg.mode, level: r.level ?? cfg.level, clock: 0 }); }
+    if (cfg.mode === 'online') { this.net = new NetPlay(this, room, cfg); me = this.net.myC; }
     this.me = me;
     this.humans = cfg.mode === '2p' ? [true, true] : [me === 0, me === 1];
     this.level = cfg.level ?? 2;
     this.moves = []; this.sel = -1; this.over = null; this.busy = false; this.hint = null; this.tries = 0;
     const ck = CLOCKS[cfg.clock || 0];
     this.clock = ck.base && !this.puzzle ? { left: [ck.base * 60e3, ck.base * 60e3], inc: ck.inc * 1000, running: false, last: 0 } : null;
-    const tools = this.puzzle
+    const tools = this.net ? [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'view', ic: 'eye', label: 'Vista', key: 'v' }, { id: 'export', ic: 'download', label: 'PGN / FEN', key: 'e' }]
+      : this.puzzle
       ? [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'retry', ic: 'replay', label: 'Riprova', key: 'r' }, { id: 'hint', ic: 'bulb', label: 'Aiuto', key: 'h' }, { id: 'view', ic: 'eye', label: 'Vista', key: 'v' }]
       : [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'undo', ic: 'left', label: 'Annulla', key: 'u' }, ...(cfg.hints !== false ? [{ id: 'hint', ic: 'bulb', label: 'Suggerimento', key: 'h' }] : []), { id: 'view', ic: 'eye', label: 'Vista', key: 'v' }, { id: 'export', ic: 'download', label: 'PGN / FEN', key: 'e' }];
     this.shell = new Shell(root, {
@@ -69,6 +73,7 @@ export class ChessGame {
     if (this.clock) this.tickT = setInterval(() => this.tickClock(), 100);
     if (this.puzzle) this.shell.msg(`${this.pos.side === WHITE ? 'Il Bianco' : 'Il Nero'} muove e dà matto in 2`, 'big', 3500);
     requestAnimationFrame(() => this.overlay?.focus(idOf(this.pos.kings[this.me])));
+    this.net?.ready();
     this.maybeCPU();
   }
   initIds() { this.ids = new Int16Array(128); let n = 1; for (let s = 0; s < 120; s++) if (!(s & 0x88) && this.pos.board[s]) this.ids[s] = n++; }
@@ -126,7 +131,9 @@ export class ChessGame {
     const acts = {}; for (const t of [5, 4, 3, 2]) acts['pr' + t] = () => { this.shell.closeDialog(); this.play(cands.find((m) => mPromo(m) === t), { dragged }); };
     this.shell.dialog(`<h2>Promozione</h2><p class="tv-note">Scegli il pezzo che prende il posto del pedone.</p><div class="tv-promos">${opts}</div>`, acts, { cancel: () => { this.shell.closeDialog(); this.view.drop(); this.select(-1); }, rot: this.shell.flat && side === 1 });
   }
-  async play(m, { dragged = false, cpu = false } = {}) {
+  async play(m, { dragged = false, cpu = false, net = false } = {}) {
+    // online: my move goes to the host first, then the board plays it in the shared queue
+    if (this.net && !net) { if (this.net.ended) { this.view.drop?.(); return; } this.busy = true; return this.net.playLocal(this.pos.uci(m), () => { this.busy = false; return this.play(m, { dragged, cpu, net: true }); }); }
     const pos = this.pos, san = pos.san(m), sanIt = pos.san(m, true), cap = pos.board[mTo(m)] || mFlag(m) & FLAG_EP, mover = pos.side;
     if (!cpu) this.view.drop?.();
     this.moveIds(m); pos.make(m); pos.stack.length = 0;
@@ -149,8 +156,21 @@ export class ChessGame {
     this.marks(); this.hud(); this.overlay.relabel();
     this.maybeCPU();
   }
+  // online: the host's move list (src/tavolo/play/netplay.js); end: { resign: colour }
+  async netSync(moves, end) {
+    const loc = this.moves.map((x) => x.uci);
+    const prefix = loc.length <= moves.length && loc.every((u, i) => u === moves[i]);
+    if (!prefix) {
+      this.pos = new Position(this.startFen); this.initIds(); this.moves = [];
+      for (const u of moves) { const m = this.pos.parse(u); if (!m) break; this.moves.push({ m, uci: u, san: this.pos.san(m), sanIt: this.pos.san(m, true) }); this.moveIds(m); this.pos.make(m); this.pos.stack.length = 0; }
+      this.over = null; this.sel = -1; this.hint = null; this.busy = false;
+      this.view.clearTrays?.(); this.view.reset(); this.sync(true); this.marks(); this.hud(); this.overlay.relabel();
+      const st = this.pos.status(); if (st.over) this.finish(st);
+    } else for (let i = loc.length; i < moves.length; i++) { if (!this.shell || this.over) return; const m = this.pos.parse(moves[i]); if (!m) break; await this.play(m, { cpu: true, net: true }); }
+    if (end?.resign != null && !this.over && this.shell) this.finish({ over: true, result: end.resign ? '1-0' : '0-1', why: 'abbandono' });
+  }
   async maybeCPU() {
-    if (this.over || this.humans[this.pos.side] || this.busy) return;
+    if (this.net || this.over || this.humans[this.pos.side] || this.busy) return;
     this.busy = true; this.shell.thinking(true); this.hud();
     const job = { kind: 'chess', startFen: this.startFen, history: this.moves.map((x) => x.uci), level: this.level };
     const gen = this.gen = (this.gen || 0) + 1;
@@ -274,10 +294,11 @@ export class ChessGame {
     const S = this.shell, pos = this.pos, cpuName = `Computer · ${LEVELS[this.level].name}`;
     for (const color of [0, 1]) {
       const human = this.humans[color], turn = !this.over && pos.side === color;
-      const name = this.cfg.mode === '2p' ? (color ? 'Nero' : 'Bianco') : human ? 'Tu' : cpuName;
+      const name = this.net ? this.net.name(color) : this.cfg.mode === '2p' ? (color ? 'Nero' : 'Bianco') : human ? 'Tu' : cpuName;
       let sub = color ? 'Neri' : 'Bianchi';
       if (turn) sub = this.busy && !human ? 'sta pensando…' : pos.inCheck() ? '<em class="tv-chk">Scacco!</em> tocca a ' + (human && this.cfg.mode !== '2p' ? 'te' : 'lui') : human ? (this.cfg.mode === '2p' ? 'tocca a te' : 'tocca a te') : 'tocca al computer';
       if (this.puzzle) sub = color === this.me ? `matto in 2 · ${turn ? 'tocca a te' : ''}` : 'si difende';
+      else if (this.net && turn) sub = (pos.inCheck() ? '<em class="tv-chk">Scacco!</em> ' : '') + this.net.sub(color, true);
       S.seat(this.viewSeat(color), { name, sub, color: color ? '#26201c' : '#efe3c8', active: turn, clock: this.clock ? fmtClock(this.clock.left[color]) : null, extra: this.puzzle ? '' : this.material(color) });
     }
     // move list
@@ -292,7 +313,7 @@ export class ChessGame {
     }
     this.movesEl.innerHTML = h || `<li class="tv-empty">${this.puzzle ? 'Trova il matto in due mosse.' : 'Nessuna mossa'}</li>`;
     this.movesEl.scrollTop = 1e6; this.movesEl.scrollLeft = 1e6;
-    this.sideF.innerHTML = this.puzzle ? `<p class="tv-note">${this.puzzle.daily ? 'Puzzle del giorno' : `Puzzle n. ${this.puzzle.n + 1}`} · ${pos.side === WHITE ? 'muove il Bianco' : 'muove il Nero'}</p>` : `<p class="tv-note">${this.cfg.mode === '2p' ? 'Due giocatori' : `Contro il computer · ${LEVELS[this.level].name} (${LEVELS[this.level].elo})`}${this.clock ? ` · ${CLOCKS[this.cfg.clock].name}` : ''}</p>`;
+    this.sideF.innerHTML = this.puzzle ? `<p class="tv-note">${this.puzzle.daily ? 'Puzzle del giorno' : `Puzzle n. ${this.puzzle.n + 1}`} · ${pos.side === WHITE ? 'muove il Bianco' : 'muove il Nero'}</p>` : `<p class="tv-note">${this.net ? this.net.note() : this.cfg.mode === '2p' ? 'Due giocatori' : `Contro il computer · ${LEVELS[this.level].name} (${LEVELS[this.level].elo})`}${this.clock ? ` · ${CLOCKS[this.cfg.clock].name}` : ''}</p>`;
     S.enableTool('undo', !!this.moves.length && !this.busy);
     S.enableTool('hint', !this.over);
   }
@@ -302,21 +323,23 @@ export class ChessGame {
     this.marks(); this.hud();
     const res = st.result, winner = res === '1-0' ? 0 : res === '0-1' ? 1 : -1;
     let title, outcome;
-    if (this.cfg.mode === '2p') { title = winner < 0 ? 'Patta' : `Vince il ${winner ? 'Nero' : 'Bianco'}`; outcome = '2p'; }
+    if (this.net) { outcome = this.net.outcome(winner); title = st.why === 'abbandono' ? (outcome === 'win' ? `${this.net.oppName} abbandona: hai vinto!` : 'Hai abbandonato') : outcome === 'draw' ? 'Patta' : this.net.title(outcome); }
+    else if (this.cfg.mode === '2p') { title = winner < 0 ? 'Patta' : `Vince il ${winner ? 'Nero' : 'Bianco'}`; outcome = '2p'; }
     else { outcome = winner < 0 ? 'draw' : winner === this.me ? 'win' : 'loss'; title = outcome === 'win' ? 'Hai vinto!' : outcome === 'loss' ? 'Ha vinto il computer' : 'Patta'; }
-    const r = award('chess', outcome, { level: this.level, mode: this.cfg.mode === '2p' ? '2p' : 'cpu' });
+    const r = award('chess', outcome, { level: this.level, mode: this.cfg.mode === '2p' || this.net ? '2p' : 'cpu' });
     snd(outcome === 'win' ? 'win' : outcome === 'loss' ? 'bad' : 'ok');
     if (outcome === 'win' || outcome === '2p') setTimeout(() => snd('coin'), 900);
     setTimeout(() => {
       if (!this.shell) return;
       this.shell.dialog(resultCard({ title, sub: `${WHY[st.why] || ''} · ${res.replace('1/2', '½').replace('1/2', '½')} · ${this.moves.length} semimosse`, coins: r.coins, record: r.record,
         buttons: [{ id: 'again', label: 'Rivincita', ic: 'replay', primary: true }, { id: 'export', label: 'PGN / FEN', ic: 'download' }, { id: 'look', label: 'Guarda la scacchiera', ic: 'eye', ghost: true }, { id: 'menu', label: 'Menu Tavolo', ic: 'left', ghost: true }] }),
-      { again: () => this.onExit('again'), export: () => this.exportDlg(), look: () => this.shell.closeDialog(), menu: () => this.onExit('menu') }, { cancel: () => this.shell.closeDialog() });
+      { again: () => (this.net ? (this.shell.closeDialog(), this.net.rematch()) : this.onExit('again')), export: () => this.exportDlg(), look: () => this.shell.closeDialog(), menu: () => this.onExit('menu') }, { cancel: () => this.shell.closeDialog() });
     }, 700);
   }
   pgn() {
     const res = this.over?.result && this.over.result !== 'puzzle' ? this.over.result : '*';
     const cpu = `Computer (${LEVELS[this.level].name})`;
+    if (this.net) return toPGN({ moves: this.moves.map((x) => x.san), result: res, startFen: this.startFen, white: this.me === 0 ? 'Giocatore' : this.net.oppName, black: this.me === 1 ? 'Giocatore' : this.net.oppName });
     return toPGN({ moves: this.moves.map((x) => x.san), result: res, startFen: this.startFen, white: this.cfg.mode === '2p' ? 'Bianco' : this.me === 0 ? 'Giocatore' : cpu, black: this.cfg.mode === '2p' ? 'Nero' : this.me === 1 ? 'Giocatore' : cpu });
   }
   exportDlg() {
@@ -332,6 +355,7 @@ export class ChessGame {
     void back;
   }
   pause() {
+    if (this.net) return this.net.pause();
     const can = !this.over && !this.puzzle;
     this.shell.dialog(pauseCard({ title: 'Pausa', lines: [this.puzzle ? 'Puzzle: trova il matto in due.' : `${this.cfg.mode === '2p' ? 'Partita a due' : `Contro il computer · ${LEVELS[this.level].name}`} · ${this.moves.length} semimosse`],
       buttons: [{ id: 'resume', label: 'Riprendi', ic: 'play', primary: true }, ...(can ? [{ id: 'resign', label: 'Abbandona', ic: 'flag' }, { id: 'drawo', label: 'Patta d’accordo', ic: 'scales' }] : []), { id: 'restart', label: 'Ricomincia', ic: 'replay' }, { id: 'menu', label: 'Esci al menu', ic: 'left', ghost: true }] }), {
@@ -357,9 +381,9 @@ export class ChessGame {
     this.initIds(); this.view.reset(); this.sync(true); this.marks(); this.hud();
   }
   // test hooks
-  state() { return { fen: this.pos.fen(), moves: this.moves.map((x) => x.uci), over: this.over, busy: this.busy, turn: this.pos.side, sel: this.sel }; }
+  state() { return { fen: this.pos.fen(), moves: this.moves.map((x) => x.uci), over: this.over, busy: this.busy, turn: this.pos.side, sel: this.sel, me: this.me, online: !!this.net }; }
   dispose() {
-    this.gen = (this.gen || 0) + 1; cancelThinking(); clearInterval(this.tickT);
+    this.gen = (this.gen || 0) + 1; cancelThinking(); clearInterval(this.tickT); this.net?.dispose();
     this.overlay?.dispose(); this.view?.stage?.dispose ? this.view.stage.dispose() : this.view?.dispose?.();
     this.shell?.dispose(); this.shell = null;
     if (window.__tavolo === this) window.__tavolo = null;
