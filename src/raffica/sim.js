@@ -96,7 +96,7 @@ export class RafficaSim {
     const p = {
       i, bot: !!c.bot, autoAim: !!c.autoAim, assist: !!c.assist, shell: c.shell || 0, perks,
       weapons: [{ id: w, lv: perks.arsenale ? 2 : 1 }, null], gadget: GADGETS[c.gadget] ? c.gadget : 'torretta', cards: {},
-      input: { mx: 0, my: 0, ax: 0, ay: 0, fire: false, dash: false, gadget: false, swap: false, pick: -1 },
+      input: { mx: 0, my: 0, ax: 0, ay: 0, fire: false, dash: false, gadget: false, swap: false, pick: -1, auto: false, assist: false },
       offer: [],
     };
     for (const k of PF) p[k] = 0;
@@ -538,10 +538,10 @@ export class RafficaSim {
       // aim
       let ax = I.ax || 0, ay = I.ay || 0, al = Math.hypot(ax, ay), fire = !!I.fire;
       if (al > 0.15) { ax /= al; ay /= al; } else { ax = 0; ay = 0; }
-      if (!ax && !ay && (p.autoAim || p.bot)) {
+      if (!ax && !ay && (p.autoAim || p.bot || I.auto)) {
         const t = this.autoTarget(p, 13);
         if (t) { ax = t[0]; ay = t[1]; fire = true; }
-      } else if ((ax || ay) && p.assist) {
+      } else if ((ax || ay) && (p.assist || I.assist)) {
         const t = this.autoTarget(p, 15, [ax, ay, Math.cos(0.21)]);
         if (t) { ax = t[0]; ay = t[1]; }
       }

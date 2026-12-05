@@ -211,7 +211,7 @@ export function updateBoss(S, B, dt, slow) {
   const toP = p ? Math.atan2(p.y - B.y, p.x - B.x) : 0;
   const ph = B.phase, kd = dt * k;
   if (B.id === 'trebbia') {
-    const n = [2, 3, 3][ph], spd = [0.7, 0.9, -1.05][ph], len = [6.2, 7, 7.6][ph];
+    const n = [2, 3, 3][ph], spd = [0.7, 0.85, -0.92][ph], len = [6.2, 6.8, 7.2][ph];
     if (B.arms.length !== n) { for (const q of B.arms) S.beams[q].on = 0; B.arms = []; for (let j = 0; j < n; j++) { const q = S.addBeam(1, B.x, B.y, 0, len, ph ? 0.8 : 1.6, 0, 16, -1, { w: 0.42 }); if (q >= 0) B.arms.push(q); } }
     B.ang += spd * kd;
     B.arms.forEach((q, j) => { const b = S.beams[q], a = B.ang + (j / n) * TAU; b.x = B.x + Math.cos(a) * B.r * 0.7; b.y = B.y + Math.sin(a) * B.r * 0.7; b.ang = a; b.len = len; });
@@ -230,23 +230,23 @@ export function updateBoss(S, B, dt, slow) {
     const want = [2, 3, 2][ph];
     B.nestT -= kd;
     if (B.nestT <= 0) { B.nestT = [11, 9, 13][ph]; if (nests < want) { const s = S.rng.next() < 0.5 ? -1 : 1; const e = S.spawnEnemy('nido', s * S.rng.range(5, 8), S.rng.range(-3, 4), false, null, 1); if (e) S.emit('nest', e.x, e.y, {}); } }
-    if (ph === 2 && p) { const mx = p.x - B.x, my = p.y - B.y, ml = Math.hypot(mx, my); if (ml > 5) { B.x += (mx / ml) * 0.8 * kd; B.y += (my / ml) * 0.8 * kd; } }
+    if (ph === 2 && p) { const mx = p.x - B.x, my = p.y - B.y, ml = Math.hypot(mx, my), bd = Math.hypot(B.x, B.y); if (ml > 8 && bd < 6) { B.x += (mx / ml) * 0.6 * kd; B.y += (my / ml) * 0.6 * kd; } }
     B.ang += 0.4 * kd;
-    B.a1 -= kd; if (B.a1 <= 0) { B.a1 = [2.6, 2.4, 3][ph]; ring(S, B, 18, 5, B.t * 1.3, 3); S.emit('bshot', B.x, B.y, {}); }
+    B.a1 -= kd; if (B.a1 <= 0) { B.a1 = [2.8, 2.7, 3.2][ph]; ring(S, B, 18, 4.8, B.t * 1.3, 4); S.emit('bshot', B.x, B.y, {}); }
     if (ph >= 1) {
-      B.a2 -= kd; if (B.a2 <= 0) { B.a2 = 0.15; B.sp += 0.29; for (let j = 0; j < 3; j++) S.addEB(B.x, B.y, B.sp + (j * TAU) / 3, 5.4, 12, 0.3, 1); }
-      B.a4 -= kd; if (B.a4 <= 0) { B.a4 = 6; for (let j = 0; j < 2; j++) S.spawnEnemy('botto', B.x + (j ? 2 : -2), B.y + 1.5, false, null, 0.4); }
+      B.a2 -= kd; if (B.a2 <= 0) { B.a2 = 0.18; B.sp += 0.29; for (let j = 0; j < 3; j++) S.addEB(B.x, B.y, B.sp + (j * TAU) / 3, 5, 11, 0.3, 1); }
+      B.a4 -= kd; if (B.a4 <= 0) { B.a4 = 8; for (let j = 0; j < ph; j++) S.spawnEnemy('botto', B.x + (j ? 2 : -2), B.y + 1.5, false, null, 0.6); }
     }
     if (ph >= 2) {
       B.a3 -= kd;
       if (B.a3 <= 0) {
-        B.a3 = 4.6;
+        B.a3 = 5.4;
         // a sweeping wall of needles with one gap
         const R = S.A.round || 13, gap = S.rng.range(-8, 8);
         for (let x = -R + 0.8; x < R; x += 1.15) { if (Math.abs(x - gap) < 2.1) continue; const y0 = -Math.sqrt(Math.max(0, R * R - x * x)) + 0.6; S.addEB(x, y0, Math.PI / 2, 4.6, 14, 0.3, 2); }
         S.emit('wall', 0, -R, { gap });
       }
-      if (p) { B.fanT -= kd; if (B.fanT <= 0) { B.fanT = 2.2; fan(S, B.x, B.y, toP, 5, 0.5, 7.5); } }
+      if (p) { B.fanT -= kd; if (B.fanT <= 0) { B.fanT = 2.7; fan(S, B.x, B.y, toP, 5, 0.5, 7); } }
     }
   } else if (B.id === 'custode') {
     const R = S.A.round || 13, interval = [4.6, 3.8, 3][ph];
