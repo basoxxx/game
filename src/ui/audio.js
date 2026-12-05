@@ -16,7 +16,8 @@
 // Additions: setAudioScene(screenId), crowdCheer(amount), audioUnlocked(),
 //   AUDIO_BUSES (mixer metadata), audioDebug() (levels for tests).
 //   duck(depth, hold, buses) — dip music/ambience/engines under an important sound
-//   csfx.* — Cingoli tank-arena kit (shot, bounce, crate, boom, die, pick, mine, laser)
+//   tsfx.* — Cingoli tank-arena kit (shot, bounce, crate, boom, die, pick, mine, laser)
+//   csfx.* — Calcetto Baso kit (kick, boards, posts, whistle, goal horn, crowd)
 //   vsfx.* — Voragine sound kit (gulp(size, kind), level, rival, rivalGone, lost, beep, tick, end)
 // Mixing / performance: master → limiter → soft safety clipper (ceiling ≈ -0.6 dBFS);
 //   one-shot effect voices are counted and capped (background ones first), every
@@ -567,7 +568,7 @@ export const tsfx = {
   go() { vsfx.beep(true); },
   count() { vsfx.beep(false); },
 };
-for (const k of Object.keys(csfx)) { const f = csfx[k]; csfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('csfx', k, e); } }; }
+for (const k of Object.keys(tsfx)) { const f = tsfx[k]; tsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('tsfx', k, e); } }; }
 
 // ---------------------------------------------------------------------------
 // MUSIC — generative but composed: each theme has chords per bar, a section
