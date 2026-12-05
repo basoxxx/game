@@ -8,6 +8,7 @@
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { installPadStub, setPad } from './gamepad-stub.mjs';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
 const BASE = (process.argv[2] || 'http://127.0.0.1:4693/').replace(/\/?$/, '/');
@@ -66,6 +67,7 @@ for (const C of VPS) {
   if (only && !only.split(',').includes(C.name)) continue;
   const ctx = await browser.newContext({ viewport: { width: C.vp[0], height: C.vp[1] }, hasTouch: !!C.touch, isMobile: !!C.mobile, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
+  if (C.name === 'desktop') await installPadStub(page);
   page.on('pageerror', (e) => issues.push(`${C.name} pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) issues.push(`${C.name} console: ${m.text()}`); });
   await page.addInitScript(([c, st]) => {
@@ -205,6 +207,25 @@ for (const C of VPS) {
     await page.screenshot({ path: `${OUT}/desktop-split-results.png` });
     await page.click('[data-a=cm-back]');
     await page.waitForSelector('.cm-menu');
+    // a controller on index 1 (index 0 empty): left stick steers, RT fires, A boosts, Start pauses and resumes
+    await page.evaluate(() => window.__cometaPlay({ mode: 'sopravvivenza' }));
+    await waitGame(page);
+    r = await steps(page, 2.4);
+    const pfy = r.ships[0].fy;
+    await setPad(page, 1, { axes: [0, -1, 0, 0] });
+    r = await steps(page, 0.7);
+    check(r.ships[0].fy > pfy + 0.15, `desktop: pad left stick pitches up (${pfy.toFixed(2)} -> ${r.ships[0].fy.toFixed(2)})`);
+    const psp = r.ships[0].spd;
+    await setPad(page, 1, { buttons: [0, 7] });
+    r = await steps(page, 0.8);
+    check(r.ships[0].spd > psp + 10 && r.bolts > 0, `desktop: pad A boosts and RT fires (${psp.toFixed(0)} -> ${r.ships[0].spd.toFixed(0)}, ${r.bolts} bolts)`);
+    await setPad(page, 1, {}); await steps(page, 0.1);
+    await setPad(page, 1, { buttons: [9] }); await steps(page, 0.1); await setPad(page, 1, {}); await steps(page, 0.1);
+    check(await page.evaluate(() => window.__cometa.game.paused && !!document.querySelector('.cm-pause')), 'desktop: pad Start pauses');
+    await setPad(page, 1, { buttons: [9] }); await steps(page, 0.1); await setPad(page, 1, {}); await steps(page, 0.1);
+    check(await page.evaluate(() => !window.__cometa.game.paused), 'desktop: pad Start resumes (polled while paused)');
+    await setPad(page, 1, { remove: true });
+    await quitRun(page);
   }
 
   if (C.name === 'phone-portrait') {
