@@ -167,6 +167,60 @@ const sectionIds = (p, label) => p.$$eval(`section[aria-label="${label}"] .hb-ca
   await p.context().close();
 }
 
+// ---- phone Home layout (F1-F4, G1): first card near the top, dailies as a strip, profile chip in the logo row
+{
+  const PH = { hasTouch: true, isMobile: true };
+  const p = await open(390, 844, { ctxOpts: PH });
+  await home(p);
+  const vh = 844;
+  const y0 = await p.$eval('.hb-card', (e) => e.getBoundingClientRect().top);
+  ok(y0 < vh * 1.2, `390x844 fresh profile: first game card within 1.2 viewports (y ${Math.round(y0)})`);
+  const dl = await p.$eval('.hb-dailies', (e) => ({ h: e.getBoundingClientRect().height, sw: e.scrollWidth, cw: e.clientWidth, ox: getComputedStyle(e).overflowX }));
+  ok(dl.h < 130 && dl.sw > dl.cw && /auto|scroll/.test(dl.ox), `dailies are a horizontal snap strip (h ${Math.round(dl.h)}, ${dl.sw}/${dl.cw})`);
+  const geo = await p.evaluate(() => { const c = document.querySelector('.pf-chip').getBoundingClientRect(), l = document.querySelector('.bh-logo').getBoundingClientRect(), t = document.querySelector('.bh-tabs').getBoundingClientRect(); return { cy: c.top + c.height / 2, ly: l.top + l.height / 2, ch: c.height, cw: c.width, tt: t.top, cb: c.bottom }; });
+  ok(Math.abs(geo.cy - geo.ly) < 14 && geo.cb <= geo.tt && geo.cw < 200, `profile chip sits in the logo row (${Math.round(geo.cw)}x${Math.round(geo.ch)})`);
+  ok(await p.$('.pf-chip .pf-go') !== null, 'profile chip has a chevron');
+  const nTabs = (await p.$$('.bh-tab')).length;
+  ok((await p.$eval('[data-hb="count"]', (e) => e.textContent)) === `${nTabs - 1} giochi`, `header count derives from the game list (${nTabs - 1})`);
+  ok(await p.$eval('.bh-tabs', (e) => /gradient/.test(getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage || '')), 'tab strip has an edge fade on phones');
+  // first-visit name prompt
+  ok(await p.$('.hb-name') !== null, 'first visit: name prompt shown');
+  await p.fill('#hb-nm', 'Ada'); await p.keyboard.press('Enter');
+  await p.waitForFunction(() => !document.querySelector('.hb-name'));
+  const pn = await prof(p);
+  ok(pn.name === 'Ada' && pn.named === true, 'name prompt saves the profile name');
+  await p.reload(); await home(p);
+  ok(await p.$('.hb-name') === null && /Ada/.test(await p.$eval('.pf-chip', (e) => e.textContent)), 'prompt does not return after naming');
+  await p.context().close();
+  const q = await open(390, 844, { ctxOpts: PH });
+  await home(q);
+  await q.click('[data-a="hb-name-skip"]');
+  await q.reload(); await home(q);
+  ok(await q.$('.hb-name') === null, 'dismissed name prompt stays dismissed');
+  await q.context().close();
+  // phone with a populated profile: Continua comes first
+  const r = await open(390, 844, { ctxOpts: PH, init: { baso_profile_v1: { name: 'Marco', named: true, favs: ['kart'], recent: ['tavolo'] } } });
+  await home(r);
+  ok(await r.$eval('.hb-home .hb-sec', (e) => e.getAttribute('aria-label')) === 'Continua', 'phone Home starts with Continua');
+  ok(await r.$eval('.hb-card', (e) => e.getBoundingClientRect().top) < 400, 'Continua card is in the first screen');
+  await r.context().close();
+  // deep link to the profile
+  const d = await open(1280, 800, { url: '?game=profile' });
+  await d.waitForFunction(() => window.__apex?.App?.cur === 'profile', null, { timeout: 30000 });
+  ok(await d.waitForSelector('#pf-name', { timeout: 10000 }).then(() => true, () => false), '?game=profile opens the profile');
+  await d.context().close();
+  // landscape phone
+  const l = await open(844, 390, { ctxOpts: PH });
+  await home(l);
+  ok(await l.$eval('.hb-card', (e) => e.getBoundingClientRect().top) < 390 * 1.2, '844x390: first card within 1.2 viewports');
+  await l.context().close();
+  // entrance is never held at opacity 0 (F4)
+  const f = await open(390, 844, { ctxOpts: PH });
+  await f.waitForSelector('.lg-screen');
+  ok(await f.$eval('.lg-screen', (e) => parseFloat(getComputedStyle(e).opacity)) === 1, 'launcher root is opaque from the first frame');
+  await f.context().close();
+}
+
 // ---- phone portrait + tablet + landscape: no overflow
 for (const [w, h] of [[390, 844], [360, 640], [768, 1024], [844, 390]]) {
   const p = await open(w, h, { ctxOpts: { hasTouch: true, isMobile: w < 800 }, init: { baso_profile_v1: { name: 'Nome Lunghissimo X', favs: ['kart', 'quiz', 'tavolo'], recent: ['kart', 'tavolo'] } } });

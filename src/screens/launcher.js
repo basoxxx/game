@@ -11,7 +11,7 @@ import { ordaLoad, ordaStars } from '../orda/store.js';
 import { launcherModes, dailyStatus as ordaDaily } from '../orda/modes-entries.js';
 import { baseDesc, baseSummary } from '../orda/base/badge.js';
 import { HUB_GAMES } from '../hub/registry.js';
-import { getProfile, isFav, toggleFav, avatarSvg, levelInfo, dailyStreak } from '../platform/profile.js';
+import { getProfile, setIdentity, isFav, toggleFav, avatarSvg, levelInfo, dailyStreak } from '../platform/profile.js';
 import { initProgress, registerScreens, syncDailies, checkAchievements } from '../platform/progress.js';
 import '../styles/launcher.css';
 import '../styles/platform.css';
@@ -157,7 +157,7 @@ function card(g, extra = '') {
   return `<div class="hb-card" role="button" data-a="bh-game" data-id="${g.id}" style="--acc:${g.accent}" tabindex="0" aria-label="${esc(g.title)}">
     <div class="lg-art hb-art">${ART[g.id]()}${coverOf(g.id, true)}<div class="bh-cover-shade"></div></div>
     <button class="hb-star ${fav ? 'on' : ''}" data-a="hb-fav" data-id="${g.id}" aria-pressed="${fav}" aria-label="${fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}: ${esc(g.title)}">${icon('star')}</button>
-    <div class="hb-body"><b>${esc(g.title)}</b><small>${esc(g.genre)}</small>${extra}</div>
+    <div class="hb-body"><b>${esc(g.title)}</b>${extra || `<small>${esc(g.genre)}</small>`}</div>
   </div>`;
 }
 const grid = (list, extra) => `<div class="hb-grid">${list.map((g) => card(g, extra ? extra(g) : '')).join('')}</div>`;
@@ -175,7 +175,7 @@ function sectionTogether() {
   const jg = onl.some((g) => g.id === JG) ? JG : onl[0]?.id || '';
   return `<section class="hb-sec" aria-label="Gioca insieme"><h3 class="hb-h">${icon('users')} Gioca insieme</h3>
     <div class="hb-chips" role="group" aria-label="Tipo di partita">${[['', 'Tutti'], ['local', 'Locale'], ['online', 'Online']].map(([v, l]) => `<button class="hb-chip ${TOG === v ? 'on' : ''}" aria-pressed="${TOG === v}" data-a="hb-tog" data-v="${v}">${l}</button>`).join('')}</div>
-    ${list.length ? grid(list, (g) => `<span class="hb-pl">${esc(players(g))}</span>`) : '<p class="hb-empty">Nessun gioco con questa modalità.</p>'}
+    ${list.length ? grid(list, (g) => { const t = players(g); return t ? `<span class="hb-pl">${esc(t)}</span>` : ''; }) : '<p class="hb-empty">Nessun gioco con questa modalità.</p>'}
     ${onl.length ? `<div class="hb-join"><label for="hb-code">${icon('link')} Entra con codice</label>
       <input id="hb-code" class="hb-code" data-input="hb-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODICE" value="${esc(JC)}" aria-label="Codice della stanza">
       <select id="hb-jg" data-change="hb-jg" aria-label="Gioco">${onl.map((g) => `<option value="${g.id}" ${g.id === jg ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}</select>
@@ -185,14 +185,36 @@ function sectionTogether() {
 const CATS = () => { const m = new Map(); for (const g of GAMES) m.set(catOf(g), (m.get(catOf(g)) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]).map((x) => x[0]); };
 const chips = () => `<button class="hb-chip ${CAT ? '' : 'on'}" aria-pressed="${!CAT}" data-a="hb-cat" data-v="">Tutti</button>${CATS().map((c) => `<button class="hb-chip ${CAT === c ? 'on' : ''}" aria-pressed="${CAT === c}" data-a="hb-cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}`;
 
+// first visit: ask for a name once (it is the default player name in every online lobby); dismissible, never a modal
+const NAMEQ = 'baso_name_asked';
+const nameAsked = () => { try { return localStorage.getItem(NAMEQ) === '1'; } catch { return true; } };
+const setNameAsked = () => { try { localStorage.setItem(NAMEQ, '1'); } catch { /* */ } };
+function nameBanner() {
+  if (getProfile().named || nameAsked()) return '';
+  return `<div class="hb-name" role="group" aria-label="Il tuo nome"><label for="hb-nm">Come ti chiami?</label>
+    <input id="hb-nm" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Il tuo nome" aria-label="Il tuo nome">
+    <button type="button" class="btn primary sm" data-a="hb-name">Salva</button>
+    <button type="button" class="hb-x" data-a="hb-name-skip" aria-label="Più tardi">${icon('x')}</button></div>`;
+}
+
+function submitName() {
+  const v = (document.getElementById('hb-nm')?.value || '').trim();
+  if (!v) { document.getElementById('hb-nm')?.focus(); return; }
+  setIdentity({ name: v }); setNameAsked(); sfx.ok?.();
+  try { checkAchievements(); } catch { /* */ }
+  App.toast?.('Piacere!', `Ti chiamerai ${getProfile().name} nei giochi online.`, 'good');
+  App.refresh();
+}
+
 function homeBody() {
   const filtering = !!(Q.trim() || CAT);
   const all = GAMES.filter((g) => (!CAT || catOf(g) === CAT) && matches(g, Q));
   const p = getProfile();
   let h = '';
   if (!filtering) {
+    h += nameBanner();
     const rec = p.recent.map(game).filter(Boolean).slice(0, 4);
-    if (rec.length) h += `<section class="hb-sec" aria-label="Continua"><h3 class="hb-h">${icon('play')} Continua</h3>${grid(rec, (g) => `<span class="hb-pl">${g.stat() || ''}</span>`)}</section>`;
+    if (rec.length) h += `<section class="hb-sec" aria-label="Continua"><h3 class="hb-h">${icon('play')} Continua</h3>${grid(rec, (g) => { const t = g.stat(); return t ? `<span class="hb-pl">${t}</span>` : ''; })}</section>`;
     const fav = p.favs.map(game).filter(Boolean);
     if (fav.length) h += `<section class="hb-sec" aria-label="Preferiti"><h3 class="hb-h">${icon('star')} Preferiti</h3>${grid(fav)}</section>`;
     h += sectionDaily() + sectionTogether();
@@ -236,17 +258,17 @@ function panel(g) {
 
 function profileChip() {
   const p = getProfile(), li = levelInfo(p);
-  return `<button class="pf-chip" data-a="lg-profile" aria-label="Profilo di ${esc(p.name)}, livello ${li.level}">${avatarSvg(p.avatar, 40)}<span class="pf-meta"><b>${esc(p.name)}</b><small>Lv ${li.level} · ${li.xp.toLocaleString('it-IT')} XP</small><i class="pf-bar"><u style="width:${(li.pct * 100).toFixed(1)}%"></u></i></span></button>`;
+  return `<button class="pf-chip ${p.named ? '' : 'new'}" data-a="lg-profile" aria-label="Profilo di ${esc(p.name)}, livello ${li.level}. Apri il profilo" data-tip="Profilo: nome, avatar e obiettivi">${avatarSvg(p.avatar, 40)}<span class="pf-meta"><b>${esc(p.name)}</b><small>Lv ${li.level}<span class="pf-xp"> · ${li.xp.toLocaleString('it-IT')} XP</span></small><i class="pf-bar"><u style="width:${(li.pct * 100).toFixed(1)}%"></u></i></span><span class="pf-go" aria-hidden="true">${icon('right')}</span></button>`;
 }
 
 registerScreen({
   id: 'launcher', full: true,
   render() {
     const g = cur();
-    return `<div class="lg-screen bh">
+    return `<div class="lg-screen bh ${g ? 'is-game' : 'is-home'}">
       <div class="lg-bg" aria-hidden="true"><i></i><i></i><i></i></div>
       <header class="lg-head bh-head">
-        <div class="bh-logo"><span class="bh-mark">B</span><div><div class="bh-word">Baso<span>Hub</span></div><div class="lg-eyebrow">${GAMES.length} giochi · ${[...new Set(GAMES.map(catOf))].slice(0, 5).map(esc).join(' · ')}</div></div></div>
+        <div class="bh-logo"><span class="bh-mark">B</span><div><div class="bh-word">Baso<span>Hub</span></div><div class="lg-eyebrow"><span data-hb="count">${GAMES.length} giochi</span><span class="bh-cats"> · ${[...new Set(GAMES.map(catOf))].slice(0, 5).map(esc).join(' · ')}</span></div></div></div>
         ${profileChip()}
         <nav class="bh-tabs many" role="tablist" aria-label="Giochi">
           <div class="bh-tab bh-home-tab ${g ? '' : 'on'}" role="tab" aria-selected="${!g}" data-a="bh-game" data-id="home" style="--acc:#ffffff" tabindex="0"><span class="kbd">0</span><b>Home</b><small>Tutto il hub</small></div>
@@ -270,7 +292,7 @@ registerScreen({
     // header tablist. The launcher must NOT poll the pad itself (that loop used to be re-created on every refresh).
     keyH = (e) => {
       if (App.cur !== 'launcher' || document.querySelector('.modal-wrap') || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target?.closest?.('input, textarea, select')) { if (e.code === 'Enter' && e.target.id === 'hb-code') { e.preventDefault(); joinWithCode(JC, document.getElementById('hb-jg')?.value || JG); } if (e.code === 'Escape' && e.target.id === 'hb-q' && Q) { Q = ''; e.target.value = ''; refreshHome(); } return; }
+      if (e.target?.closest?.('input, textarea, select')) { if (e.code === 'Enter' && e.target.id === 'hb-nm') { e.preventDefault(); submitName(); } if (e.code === 'Enter' && e.target.id === 'hb-code') { e.preventDefault(); joinWithCode(JC, document.getElementById('hb-jg')?.value || JG); } if (e.code === 'Escape' && e.target.id === 'hb-q' && Q) { Q = ''; e.target.value = ''; refreshHome(); } return; }
       const order = ORDER(), i = Math.max(0, order.indexOf(sel));
       const d = /^Digit([0-9])$/.exec(e.code);
       let n = null;
@@ -291,6 +313,8 @@ registerScreen({
     'lg-play'(el) { const g = game(el.dataset.id); if (!g) return; setLast(g.id); sel = g.id; sfx.ok?.(); g.play(); },
     'lg-quit'() { App.confirm('Uscire?', 'Il gioco verrà chiuso.', () => window.apex?.quit?.()); },
     'lg-profile'() { sfx.ok?.(); App.go('profile', { from: 'launcher' }); },
+    'hb-name'() { submitName(); },
+    'hb-name-skip'() { setNameAsked(); document.querySelector('.hb-name')?.remove(); },
     'hb-fav'(el, e) {
       e?.stopPropagation?.();
       const on = toggleFav(el.dataset.id);
@@ -330,6 +354,7 @@ export function launchTarget() {
   if (new URLSearchParams(location.search).has('coop')) return 'coop'; // ?coop=CODE|local: join an Apex co-op game
   const q = new URLSearchParams(location.search);
   const g = q.has('join') ? q.get('g') : q.get('game'); // ?join=CODE&g=<game>: an online room link (src/net/lobby.js)
+  if (g === 'profile') return 'profile'; // ?game=profile: the player profile
   if (g === 'apex') return 'menu';
   if (g === 'derby' || g === 'voragine' || g === 'orda') return g;
   const h = g && HUB_GAMES.find((x) => x.id === g);
