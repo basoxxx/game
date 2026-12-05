@@ -2,20 +2,21 @@
 // host (src/tavolo/online.js validates every move); each side plays its own moves at once and the host's
 // echo is a no-op, the other side's moves are animated, anything else (refused move, reconnect) rebuilds
 // the board from the list. The controller provides netSync(moves, end) and uses move(enc) / resign().
+// Hidden-information games pass opts { turns(room, cfg, cb), init() } and get netState(view) instead (navale).
 import { tavoloTurns, colorOfSeat, newOnlineState } from '../online.js';
 import { CLOSED_WHY } from '../../net/lobby.js';
 import { esc } from '../../ui/dom.js';
 import { pauseCard } from './common.js';
 
 export class NetPlay {
-  constructor(ctl, room, cfg) {
+  constructor(ctl, room, cfg, opts = {}) {
     this.ctl = ctl; this.room = room; this.cfg = cfg;
     this.myC = colorOfSeat(cfg, room.mySeat);
     this.q = new Promise((r) => { this.go = r; }); // opened by the controller once its board is on screen (ready())
-    this.T = tavoloTurns(room, cfg, {
-      onState: (s) => { const moves = s.moves.slice(), end = s.end ? { ...s.end } : null; this.run(() => ctl.netSync(moves, end)); },
+    this.T = (opts.turns || tavoloTurns)(room, cfg, {
+      onState: opts.turns ? (v) => { const c = JSON.parse(JSON.stringify(v)); this.run(() => ctl.netState(c)); } : (s) => { const moves = s.moves.slice(), end = s.end ? { ...s.end } : null; this.run(() => ctl.netSync(moves, end)); },
       // a refused move: the guest resyncs by itself (turns.js); the host redraws from its own list
-      onReject: (msg) => { ctl.shell?.msg(msg, 'bad'); if (room.isHost && this.T.state) { const s = this.T.state; this.run(() => ctl.netSync(s.moves.slice(), s.end)); } },
+      onReject: (msg) => { ctl.shell?.msg(msg, 'bad'); if (opts.turns) { ctl.netReject?.(msg); return; } if (room.isHost && this.T.state) { const s = this.T.state; this.run(() => ctl.netSync(s.moves.slice(), s.end)); } },
     });
     this.offs = [
       room.on('left', (seat, { quit }) => this.left(quit)),
@@ -27,7 +28,7 @@ export class NetPlay {
         else if (s.state === 'live' && this.lost) { this.lost = false; ctl.shell.msg('Di nuovo collegato', 'good'); }
       }),
     ];
-    if (room.isHost) this.T.reset(newOnlineState()); else this.T.sync();
+    if (room.isHost) this.T.reset((opts.init || newOnlineState)()); else this.T.sync();
   }
   ready() { this.go?.(); this.go = null; }
   get oppName() { const s = (this.room.seats || []).find((x) => x.seat !== this.room.mySeat); return s?.name || 'Avversario'; }
