@@ -17,6 +17,9 @@ export default {
   stat: () => { const p = bsLoad(), n = bsNext(p, N); return p.games ? `Livello ${Math.min(n, N)} · ★ ${bsStars(p)}/${N * 3} · ${p.wins} vittorie` : '24 livelli in 4 mondi, 9 torri, 4 eroi'; },
   cover: 'covers/bastione.webp',
   art,
+  tags: ['strategia','tower defense','difesa'], players: { local: [1, 1] },
+  daily: () => ({ name: 'Sfida del giorno', done: !!bsLoad().daily[dayKey()]?.won, go: (App) => App.go('bastione', { from: 'launcher', daily: 1 }) }),
+  achievements: [{ id: 'w3', name: 'Capitano', desc: 'Vinci 3 livelli', wins: 3 }, { id: 'w15', name: 'Generale', desc: 'Vinci 15 livelli', wins: 15 }],
   play: (App) => App.go('bastione', { from: 'launcher' }),
   modes: [
     { id: 'campagna', icon: 'play', name: 'Campagna', tag: 'Via!', desc: () => { const n = bsNext(bsLoad(), N); return n > N ? 'Campagna completata: punta alle tre stelle.' : `Livello ${n}: continua la difesa.`; }, go: (App) => App.go('bastione', { from: 'launcher', quick: 1 }) },

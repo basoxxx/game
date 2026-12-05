@@ -10,6 +10,8 @@ export default {
   stat: () => { const p = read(); return p.games ? `${cups(p)}/4 coppe · ${p.wins || 0} vittorie · ${(p.coins || 0).toLocaleString('it-IT')} monete` : '8 piloti, 8 piste, 4 coppe, battaglia'; },
   cover: 'covers/kart.webp',
   art: () => '<svg viewBox="0 0 320 180" aria-hidden="true"><defs><linearGradient id="kbs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4fb8ff"/><stop offset="1" stop-color="#d4f1ff"/></linearGradient></defs><rect width="320" height="180" fill="url(#kbs)"/><path d="M0 120 Q160 80 320 120 V180 H0z" fill="#5cc24a"/><path d="M60 180 Q160 100 260 180" fill="#5d6270"/><rect x="138" y="118" width="44" height="22" rx="8" fill="#ff3b6b"/><circle cx="160" cy="108" r="12" fill="#f6c69a"/><circle cx="142" cy="142" r="8" fill="#22252b"/><circle cx="178" cy="142" r="8" fill="#22252b"/></svg>',
+  tags: ['corse','kart','multigiocatore'], players: { local: [1, 4] },
+  achievements: [{ id: 'p10', name: 'Pilota', desc: 'Apri Kart Baso 10 volte', plays: 10 }, { id: 'w5', name: 'Podio', desc: 'Vinci 5 gare', wins: 5 }],
   play: (App) => App.go('kart', { from: 'launcher' }),
   modes: [
     { id: 'gp', icon: 'trophy', name: 'Gran Premio', desc: () => { const p = read(); return p.gp ? `Gran Premio in corso: gara ${(p.gp.round || 0) + 1} di 4.` : 'Quattro gare, punti e trofei: vinci le coppe.'; }, go: go('gp'), get tag() { return read().gp ? 'In corso' : ''; } },

@@ -3,7 +3,7 @@ import { App, lazyScreens, preloadScreens } from './app.js';
 import { hubScreens } from './hub/registry.js';
 // first paint needs only the shell + the Baso Hub launcher; the Apex menu, the title screen and the
 // game engine are code-split (the menu chunk is warmed first, on idle)
-import { launchTarget } from './screens/launcher.js';
+import { launchTarget, launchParams } from './screens/launcher.js';
 import * as Audio from './ui/audio.js';
 import { S, saveGame } from './engine/state.js';
 import { ensureQuality } from './ui/quality.js';
@@ -34,6 +34,7 @@ lazyScreens({
   weekend: () => import('./screens/weekend.js'),
   rally: () => import('./screens/rallyweekend.js'),
   pitwall: () => import('./screens/pitwall.js'),
+  profile: () => import('./screens/profile.js'),
   ...hubScreens, // plug-in games of the Baso Hub (src/hub/games/*.js)
   ...Object.fromEntries(['hub', 'inbox', 'standings', 'calendar', 'career', 'halloffame', 'car', 'drivers', 'market', 'staff', 'finance', 'paddock', 'results', 'seasonend'].map((id) => [id, career])),
 });
@@ -41,7 +42,7 @@ lazyScreens({
 App.init();
 initOrientation();
 // the Baso Hub comes first; ?game=… opens a game directly, ?intro forces the Apex title screen
-App.go(launchTarget() || (new URLSearchParams(location.search).has('intro') ? 'intro' : 'launcher'));
+App.go(launchTarget() || (new URLSearchParams(location.search).has('intro') ? 'intro' : 'launcher'), launchParams());
 window.addEventListener('beforeunload', () => { if (S()) saveGame(); });
 window.__apex = { App, S, audio: audioDebug, sound: Audio, perf: { boot: performance.now() } };
 // Muretto box: a pit wall window opened on this computer finds the game by itself (no network involved)

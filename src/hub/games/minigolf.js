@@ -8,6 +8,9 @@ export default {
   desc: 'Minigolf con fisica vera: mulini, giri della morte, lava, teletrasporti e gravità bassa. 45 buche, fino a 4 giocatori sullo stesso schermo ed editor di percorsi.',
   stat: () => { const { p, done, holes } = prog(); return holes ? `${done}/5 percorsi · ${holes}/45 buche · ${p.coins} monete` : '5 percorsi, 45 buche, editor e buca del giorno'; },
   cover: 'covers/minigolf.webp',
+  tags: ['party','minigolf','precisione'], players: { local: [1, 4] },
+  daily: () => { const k = new Date(), key = `${k.getFullYear()}-${String(k.getMonth() + 1).padStart(2, '0')}-${String(k.getDate()).padStart(2, '0')}`; return { name: 'Buca del giorno', done: !!mgLoad().daily[key]?.done, go: (App) => App.go('minigolf', { from: 'launcher', tab: 'daily' }) }; },
+  achievements: [{ id: 'p10', name: 'Caddie', desc: 'Apri Minigolf Baso 10 volte', plays: 10 }, { id: 'w5', name: 'Buca in uno', desc: 'Completa 5 percorsi', wins: 5 }],
   play: (App) => App.go('minigolf', { from: 'launcher' }),
   modes: [
     { id: 'gioca', icon: 'play', name: 'Gioca', desc: 'Riprendi dal prossimo percorso da completare.', go: (App) => App.go('minigolf', { from: 'launcher', quick: 1 }), tag: 'Via!' },

@@ -16,6 +16,9 @@ export default {
     <g transform="translate(18 26)">${Array.from({ length: 9 }, (_, i) => `<rect x="${(i % 3) * 38}" y="${Math.floor(i / 3) * 38}" width="36" height="36" rx="4" fill="#1a2440" stroke="#2b3a62"/>`).join('')}<text x="57" y="70" font-size="30" font-weight="800" fill="#6fd0ff" text-anchor="middle">7</text></g>
     <g transform="translate(150 30)">${[['#ffd23f', 2], ['#ff7a3d', 8], ['#ff4d6d', 32], ['#8a5cff', 128]].map(([c, v], i) => `<rect x="${(i % 2) * 52}" y="${Math.floor(i / 2) * 52}" width="48" height="48" rx="9" fill="${c}"/><text x="${(i % 2) * 52 + 24}" y="${Math.floor(i / 2) * 52 + 32}" font-size="20" font-weight="800" fill="#fff" text-anchor="middle">${v}</text>`).join('')}</g>
     <g transform="translate(266 40)">${[[0, 0, '#3fe0f0'], [0, 22, '#3fe0f0'], [0, 44, '#3fe0f0'], [0, 66, '#3fe0f0'], [22, 66, '#b35cff'], [22, 44, '#b35cff']].map(([x, y, c]) => `<rect x="${x}" y="${y}" width="20" height="20" rx="4" fill="${c}"/>`).join('')}</g></svg>`,
+  tags: ['puzzle','logica','sudoku'], players: { local: [1, 1] },
+  daily: () => ({ name: 'Rompicapo del giorno', done: doneToday() >= 4, go: (App) => go(App, { tab: 'daily' }) }),
+  achievements: [{ id: 'w5', name: 'Enigmista', desc: 'Risolvi 5 rompicapo', wins: 5 }, { id: 'w25', name: 'Maestro di logica', desc: 'Risolvi 25 rompicapo', wins: 25 }],
   play: (App) => go(App),
   modes: [
     { id: 'sudoku', icon: 'board', name: 'Sudoku', desc: () => { const s = rpLoad().sudoku; return s.save ? 'Hai un sudoku in corso: riprendilo.' : s.won ? `${s.won} risolti · 4 difficoltà con soluzione unica` : '4 difficoltà, note, aiuti ragionati, soluzione unica.'; }, go: (App) => go(App, { tab: 'sudoku' }), tag: 'Logica' },

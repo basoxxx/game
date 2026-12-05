@@ -11,6 +11,8 @@ import { installSaveGuard, rescueSnapshot } from './ui/savesafe.js';
 import { openPalette } from './ui/palette.js';
 import { hubOwnGL, hubMoods } from './hub/registry.js';
 import { applyAccessibility } from './ui/a11y.js';
+import { onScreen } from './platform/progress.js';
+import { setWakeLock } from './platform/wakelock.js';
 
 const screens = {};
 const PHONE = window.matchMedia('(max-width: 760px)'); // same breakpoint as the phone shell in v5.css
@@ -218,6 +220,9 @@ export const App = {
     // the live race views own a WebGL context of their own: hand ours back before they start
     if (id === 'weekend' || id === 'rally' || id === 'derby' || id === 'voragine' || id === 'orda' || id === 'orda-modes' || id === 'orda-versus' || hubOwnGL.has(id)) disposeStage();
     this.cur = id; this.params = params;
+    // platform: XP for entering a game screen (once per entry), and no screen dimming inside a game
+    const gid = onScreen(id);
+    setWakeLock(!!gid && gid !== 'apex' || id === 'weekend' || id === 'rally');
     this.closeModal();
     document.querySelector('.coach')?.remove();
     setAudioScene(id);

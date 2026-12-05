@@ -14,6 +14,9 @@ export default {
   stat: () => { const p = peek(), s = p.stats; const n = s ? ['chess', 'dama', 'four', 'navale'].reduce((a, g) => a + (s[g]?.played || 0), 0) : 0; return n ? `${n} partite · ${s.puzzles || 0} puzzle · ${(p.coins || 0).toLocaleString('it-IT')} monete` : '4 giochi classici · puzzle del giorno'; },
   cover: 'covers/tavolo.webp',
   art: () => `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="#2a1d14"/><g transform="translate(60 40) skewX(-20)">${Array.from({ length: 36 }, (_, i) => `<rect x="${(i % 6) * 26}" y="${Math.floor(i / 6) * 18}" width="26" height="18" fill="${(i + Math.floor(i / 6)) % 2 ? '#87552e' : '#e6c99a'}"/>`).join('')}</g><path d="M150 120h20l-3-10c6-4 7-12 2-17 4-4 3-10-3-12-6 2-7 8-3 12-5 5-4 13 2 17z" fill="#f3e6cc"/><path d="M196 120h22l-3-8c4-6 2-16-6-22l-4 6-4-4c-4 8-4 18 0 20z" fill="#2a1a12" stroke="#cfc6b8" stroke-width="1.5"/></svg>`,
+  tags: ['tavolo','scacchi','dama','classici'], players: { local: [1, 2], online: [2, 2] }, online: true,
+  daily: () => { const p = peek(), d = p.daily?.key === today() ? p.daily : null; return { name: 'Puzzle del giorno', done: !!d && ['chess', 'four', 'navale'].every((k) => d[k]?.done), go: (App) => go(App, 'daily') }; },
+  achievements: [{ id: 'w5', name: 'Stratega', desc: 'Vinci 5 partite', wins: 5 }, { id: 'w30', name: 'Gran maestro', desc: 'Vinci 30 partite', wins: 30 }],
   play: (App) => go(App),
   modes: [
     { id: 'chess', icon: 'board', name: 'Scacchi', desc: () => (won('chess') ? `${won('chess')} vittorie · motore dal principiante al campione` : 'Regole complete, 6 livelli, orologi, PGN.'), tag: 'Classico', go: (App) => go(App, 'chess') },

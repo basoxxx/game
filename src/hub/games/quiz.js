@@ -17,6 +17,9 @@ export default {
     <text x="40" y="112" font-family="Barlow Condensed, sans-serif" font-weight="900" font-size="96" fill="#ffc845">?</text>
     ${'QUIZ'.split('').map((c, i) => `<rect x="${110 + i * 46}" y="60" width="40" height="44" rx="7" fill="${['#2fb36b', '#e0a526', '#3a4166', '#2fb36b'][i]}"/><text x="${130 + i * 46}" y="92" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="26" fill="#fff">${c}</text>`).join('')}
     <rect x="110" y="118" width="178" height="18" rx="6" fill="#262d52"/><rect x="110" y="142" width="178" height="18" rx="6" fill="#2fb36b"/></svg>`,
+  tags: ['quiz','parole','cultura'], players: { local: [1, 4] },
+  daily: () => ({ name: 'Quiz del giorno', done: peek().daily?.key === today(), go: (App) => go(App, 'quizplay', { mode: 'daily' }) }),
+  achievements: [{ id: 'p10', name: 'Secchione', desc: 'Apri Quiz e Parole 10 volte', plays: 10 }, { id: 'w10', name: 'Cervellone', desc: 'Vinci 10 sfide', wins: 10 }],
   play: (App) => go(App, 'home'),
   modes: [
     { id: 'quiz', icon: 'help', name: 'Quiz', desc: 'Partita a tempo, Sopravvivenza e Sfida 2-4 giocatori con i pulsanti.', tag: 'Via!', go: (App) => go(App, 'quizmenu') },

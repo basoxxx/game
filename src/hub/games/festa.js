@@ -14,6 +14,8 @@ export default {
     ${['#2f8cff', '#ff4d4d', '#2fd36b', '#ffc21a', '#2f8cff', '#2f8cff'].map((c, i) => `<ellipse cx="${50 + i * 44}" cy="${148 - Math.sin(i) * 8}" rx="16" ry="6" fill="${c}"/>`).join('')}
     ${['#18c1b0', '#ffc928', '#ff3b3b', '#ff8a1f'].map((c, i) => `<g transform="translate(${92 + i * 46} ${112 - (i % 2) * 10})"><rect x="-12" y="-26" width="24" height="30" rx="12" fill="${c}"/><circle cx="-4" cy="-14" r="3.5" fill="#fff"/><circle cx="4" cy="-14" r="3.5" fill="#fff"/></g>`).join('')}
     <path d="M160 18 l7 15 16 2 -12 11 3 16 -14 -8 -14 8 3 -16 -12 -11 16 -2z" fill="#ffd23f"/></svg>`,
+  tags: ['party','minigiochi','multigiocatore'], players: { local: [2, 4] },
+  achievements: [{ id: 'p5', name: 'Anima della festa', desc: 'Apri Festa Baso 5 volte', plays: 5 }, { id: 'w5', name: 'Re della festa', desc: 'Vinci 5 feste', wins: 5 }],
   play: (App) => go(App),
   modes: [
     { id: 'board', icon: 'board', name: 'Tabellone', desc: 'Dado, caselle, monete e stelle: un minigioco a ogni turno e il podio finale.', tag: 'Festa!', go: (App) => go(App, 'board') },

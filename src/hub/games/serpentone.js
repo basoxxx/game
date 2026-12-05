@@ -11,6 +11,9 @@ export default {
   stat: () => { const p = spLoad(); return p.games ? `Record ${fmt(p.bestLen)} · ${p.wins} vittorie · ${fmt(p.coins)} monete` : '4 arene, 4 modalità, cappelli e colori da sbloccare'; },
   cover: 'covers/serpentone.webp',
   art: () => `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="#2f7d2a"/><path d="M30 130 C 80 60, 140 160, 190 90 S 270 60, 280 100" stroke="#7ddc1f" stroke-width="26" fill="none" stroke-linecap="round"/><path d="M30 130 C 80 60, 140 160, 190 90 S 270 60, 280 100" stroke="#c6f432" stroke-width="26" fill="none" stroke-linecap="round" stroke-dasharray="10 18"/><circle cx="284" cy="98" r="18" fill="#7ddc1f"/><circle cx="290" cy="90" r="6" fill="#fff"/><circle cx="292" cy="90" r="3" fill="#111"/></svg>`,
+  tags: ['arcade','serpenti','arena'], players: { local: [1, 2] },
+  daily: () => { const d = dailySpec(), p = spLoad(); return { name: 'Arena del giorno', done: p.daily?.key === d.key && !!p.daily.done, go: (App) => go(App, { daily: 1 }) }; },
+  achievements: [{ id: 'w5', name: 'Boa', desc: 'Vinci 5 partite', wins: 5 }, { id: 'w25', name: 'Anaconda', desc: 'Vinci 25 partite', wins: 25 }],
   play: (App) => go(App),
   modes: [
     { id: 'quick', icon: 'play', name: 'Gioca subito', desc: () => { const p = spLoad(); return `${MODES[p.mode]?.name || 'Classica'} · ${ARENAS[p.arena]?.name || 'Giardino'}`; }, go: (App) => go(App, { quick: 1 }), tag: 'Via!' },

@@ -18,6 +18,8 @@ export default {
     ${card(120, 100, -14, '<circle r="16" fill="#e8b52c" stroke="#9a6a08" stroke-width="2"/><circle r="6" fill="#b8262c"/>', '7')}
     ${card(160, 92, 0, '<path d="M-12 -14h24q0 14-9 18v8l6 4h-18l6-4v-8q-9-4-9-18z" fill="#e8b52c" stroke="#9a6a08" stroke-width="1.5"/>', '1')}
     ${card(200, 100, 14, '<path d="M0 -30l4 6v34h-8v-34z" fill="#6f9be0" stroke="#22427a"/><rect x="-10" y="8" width="20" height="4" fill="#e8b52c"/>', '3')}</svg>`,
+  tags: ['carte','classici','italiano'], players: { local: [1, 4], online: [2, 4] }, online: true,
+  achievements: [{ id: 'p10', name: 'Mazziere', desc: 'Apri Carte Baso 10 volte', plays: 10 }, { id: 'w10', name: 'Asso piglia tutto', desc: 'Vinci 10 partite', wins: 10 }],
   play: (App) => go(App),
   modes: [
     ...metas.map((m) => ({ id: m.id, icon: m.icon || 'play', name: m.name, desc: m.short || '', tag: m.tag || '', go: (App) => go(App, { game: m.id }) })),

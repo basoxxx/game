@@ -15,6 +15,8 @@ export default {
     <g transform="translate(150 86)"><path d="M0 22 L12 8 L46 4 L70 12 L84 22 L80 30 L4 30Z" fill="#ff3b3b"/><circle cx="18" cy="30" r="8" fill="#111"/><circle cx="66" cy="30" r="8" fill="#111"/></g>
     <g transform="translate(86 112)"><path d="M0 18 L9 7 L30 4 L44 10 L52 18 L50 24 L2 24Z" fill="#2f80ff"/><circle cx="12" cy="24" r="6" fill="#111"/><circle cx="42" cy="24" r="6" fill="#111"/></g>
     <text x="232" y="64" font-family="Barlow Condensed, sans-serif" font-weight="900" font-style="italic" font-size="34" fill="#ffd23f">+1</text></svg>`,
+  tags: ['gestionale','merge','corse'], players: { local: [1, 1] },
+  achievements: [{ id: 'p10', name: 'Meccanico', desc: 'Apri Officina 10 volte', plays: 10 }, { id: 'w10', name: 'Capo officina', desc: 'Vinci 10 gare', wins: 10 }],
   play: (App) => go(App),
   modes: [
     { id: 'garage', icon: 'wrench', name: 'Officina', desc: () => { const p = ofPeek(); return p ? `Stagione ${p.season}: riprendi a unire e potenziare.` : 'Due kart ti aspettano: uniscili e parti.'; }, tag: 'Via!', go: (App) => go(App) },

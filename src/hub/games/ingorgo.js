@@ -15,6 +15,9 @@ export default {
   stat: () => { const p = igLoad(); const n = nextLevel(p, TOTAL); return p.solved ? `Livello ${n > TOTAL ? 'completato' : lv(n)} · ★ ${totalStars(p)} · ${p.solved} puzzle risolti` : '60 livelli in 6 mondi, sfide infinite e il puzzle del giorno'; },
   cover: 'covers/ingorgo.webp',
   art,
+  tags: ['puzzle','logica','traffico'], players: { local: [1, 1] },
+  daily: () => { const p = igLoad(), d = new Date(), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return { name: 'Puzzle del giorno', done: p.daily?.key === k && !!p.daily.done, go: (App) => App.go('ingorgo', { from: 'launcher', tab: 'daily', daily: 1 }) }; },
+  achievements: [{ id: 'w10', name: 'Vigile urbano', desc: 'Risolvi 10 livelli', wins: 10 }, { id: 'w40', name: 'Re del traffico', desc: 'Risolvi 40 livelli', wins: 40 }],
   play: (App) => App.go('ingorgo', { from: 'launcher', tab: 'home' }),
   modes: [
     { id: 'gioca', icon: 'play', name: 'Gioca', desc: () => { const p = igLoad(), n = nextLevel(p, TOTAL); return n > TOTAL ? 'Campagna completata: rigioca per le tre stelle.' : `Livello ${lv(n)}: continua la campagna.`; }, go: (App) => App.go('ingorgo', { from: 'launcher', quick: 1 }), tag: 'Via!' },
