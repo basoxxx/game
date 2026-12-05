@@ -233,6 +233,16 @@ export class CardTable {
     this.seats(view.seats || [], M);
     this.actions();
   }
+  // online guests (core/online.js): rename card elements { newKey: oldKey } before a render, so a card whose
+  // id changes when it is revealed or covered keeps its element (and flies from where it was)
+  rekey(alias) {
+    const grab = [];
+    for (const [nk, ok] of Object.entries(alias || {})) { const el = this.els.get(ok); if (el && nk !== ok) { grab.push([nk, el, this.pos.get(ok)]); this.els.delete(ok); this.pos.delete(ok); } }
+    for (const [nk, el, p] of grab) {
+      const old = this.els.get(nk); if (old && old !== el) old.remove();
+      this.els.set(nk, el); el.dataset.card = nk; if (p) this.pos.set(nk, { ...p, id: nk });
+    }
+  }
   // drop the delayed deal animations still queued (they carry the face-up state of the previous view:
   // after a pass-the-device screen they would reveal the last player's new cards)
   cancelPending() {

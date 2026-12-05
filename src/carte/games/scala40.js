@@ -188,7 +188,7 @@ function step(s, m) {
       s.say = { text: 'Jolly recuperato!', cls: 'blue' }; break;
     }
     case 'cancel': cancelPending(s, p); break;
-    case 'putback': cancelPending(s, p); take(s.mustUse); s.discard.push(s.mustUse); s.picked[p].pop(); s.mustUse = null; s.took = null; s.putBack = true; s.phase = 'draw'; break;
+    case 'putback': cancelPending(s, p); hand.push(...s.stage[p]); s.stage[p] = []; take(s.mustUse); s.discard.push(s.mustUse); s.picked[p].pop(); s.mustUse = null; s.took = null; s.putBack = true; s.phase = 'draw'; break;
     case 'disc': {
       hand.push(...s.stage[p]); s.stage[p] = [];
       take(m.card); s.discard.push(m.card); s.thrown[p].push(m.card); s.last = { p, cards: [m.card] };
