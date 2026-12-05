@@ -58,7 +58,7 @@ export class CometaSim {
     this.waves = this.mission ? this.mission.waves : null;
     this.waveTotal = this.mission ? this.waves.length : this.o.daily ? this.o.daily.waves || 8 : 0;
     this.S = Array.from({ length: MAXS }, (_, i) => newShip(i));
-    this.C = Array.from({ length: MAXC }, () => newCap());
+    this.C = Array.from({ length: MAXC }, (_, i) => Object.assign(newCap(), { id: i }));
     this.M = Array.from({ length: MAXM }, () => newMissile());
     const B = this.B = { n: 0 };
     for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'dmg']) B[k] = new Float32Array(MAXB);

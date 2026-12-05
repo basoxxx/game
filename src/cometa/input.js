@@ -50,7 +50,7 @@ export class CometaInput {
   constructor(root, seats, view, o = {}) {
     this.root = root; this.seats = seats.slice(); this.view = view; this.o = o; this.inv = o.invertY ? -1 : 1;
     this.keys = new Set(); this.mouse = { x: 0, y: 0, on: false, l: false, r: false };
-    this.last = seats.map(() => 'kb'); this.prevStart = {}; this.alt = seats.map(() => 1);
+    this.last = seats.map((d) => (d === 'auto' && o.touchUI ? 'touch' : 'kb')); this.prevStart = {}; this.alt = seats.map(() => 1);
     this.virt = seats.map(() => null); // tests / online can override a seat's record
     this.kd = (e) => {
       if (!e.isTrusted && !e.__cometa) return; // the menu pad bridge sends synthetic keys

@@ -29,7 +29,7 @@ class Particles {
     this.uScale = { value: 500 };
     this.pts = new THREE.Points(g, new THREE.ShaderMaterial({
       uniforms: { uScale: this.uScale },
-      vertexShader: 'attribute float size; attribute float alpha; attribute vec3 color; varying vec3 vC; varying float vA; uniform float uScale; void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; vA *= smoothstep(0.5, 3.0, -mv.z); gl_PointSize = alpha > 0.0 ? clamp(size * uScale / max(0.5, -mv.z), 1.0, 160.0) : 0.0; }',
+      vertexShader: 'attribute float size; attribute float alpha; attribute vec3 color; varying vec3 vC; varying float vA; uniform float uScale; void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; vA *= smoothstep(1.5, 9.0, -mv.z); gl_PointSize = alpha > 0.0 ? clamp(size * uScale / max(0.5, -mv.z), 1.0, 160.0) : 0.0; }',
       fragmentShader: 'varying vec3 vC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d, d) * 4.0; if (r > 1.0) discard; float a = vA * (1.0 - r) * (1.0 - r); gl_FragColor = vec4(vC * a, 1.0); }',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
@@ -91,19 +91,28 @@ class Inst {
   end() { this.m.count = this.n; this.m.instanceMatrix.needsUpdate = true; if (this.m.instanceColor) this.m.instanceColor.needsUpdate = true; if (this.fl) this.fl.needsUpdate = true; }
 }
 
+// additive effects fade out when they get very close to the camera (a ring or a flash right on the lens is a white wall)
+function nearFade(m, d0, d1) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vDepth;').replace('#include <project_vertex>', '#include <project_vertex>\nvDepth = -mvPosition.z;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDepth;').replace('#include <dithering_fragment>', `#include <dithering_fragment>\ngl_FragColor.rgb *= smoothstep(${d0.toFixed(1)}, ${d1.toFixed(1)}, vDepth);`);
+  };
+  m.customProgramCacheKey = () => `nearfade-${d0}-${d1}`;
+  return m;
+}
 // fresnel bubble (shields): instanced, colour = instance colour x intensity
 function bubbleMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vC; void main(){ vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); vV = normalize(cameraPosition - w.xyz); vC = instanceColor; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vC; void main(){ float f = 1.0 - abs(dot(normalize(vN), vV)); f = pow(f, 2.2); gl_FragColor = vec4(vC * (0.15 + f * 1.4), 1.0); }',
+    fragmentShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vC; void main(){ float f = 1.0 - abs(dot(normalize(vN), vV)); f = pow(f, 2.2); gl_FragColor = vec4(vC * (0.06 + f * 1.1), 1.0); }',
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
 }
 function domeMaterial(color) {
   return new THREE.ShaderMaterial({
-    uniforms: { uC: { value: new THREE.Color(color) }, uK: { value: 0.35 }, uT: { value: 0 } },
+    uniforms: { uC: { value: new THREE.Color(color) }, uK: { value: 0.35 }, uT: { value: 0 }, uH: { value: 0.05 } },
     vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = position; vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: 'uniform vec3 uC; uniform float uK; uniform float uT; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), vV)), 2.5); float hex = 0.5 + 0.5 * sin(vP.x * 0.9 + uT * 2.0) * sin(vP.z * 0.35 - uT * 1.3) * sin(vP.y * 0.9); gl_FragColor = vec4(uC * uK * (f * 1.3 + hex * 0.08), 1.0); }',
+    fragmentShader: 'uniform vec3 uC; uniform float uK; uniform float uT; uniform float uH; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), vV)), 3.0); float hex = smoothstep(0.82, 1.0, abs(sin(vP.x * 9.0 + uT * 2.0) * sin(vP.z * 4.0 - uT * 1.3) * sin(vP.y * 9.0))); gl_FragColor = vec4(uC * uK * (f * 1.2 + hex * uH), 1.0); }',
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
 }
@@ -113,6 +122,7 @@ function glowTexture(inner = 'rgba(255,255,255,1)', mid = 'rgba(255,220,180,0.35
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+const srgb8 = (c) => (c <= 0 ? 0 : c >= 1 ? 255 : (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055) * 255);
 // cheap seeded value noise for the baked sky
 function noise3(seed) {
   const h = (x, y, z) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177) ^ seed; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -147,19 +157,25 @@ export class CometaView {
     const fg = new THREE.ConeGeometry(0.5, 1, 8, 1, true); fg.rotateX(-Math.PI / 2); fg.translate(0, 0, -0.5);
     const add = (o2 = {}) => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, ...o2 });
     this.flameI = new Inst(scene, fg, add({ side: THREE.DoubleSide }), MAXS * 3, { order: 6 });
+    // engine trail: a long thin cone that fades to nothing (vertex colour x instance colour)
+    const tg = new THREE.CylinderGeometry(0.5, 0.05, 1, 8, 6, true); tg.rotateX(-Math.PI / 2); tg.translate(0, 0, -0.5);
+    const tcol = new Float32Array(tg.attributes.position.count * 3);
+    for (let k = 0; k < tg.attributes.position.count; k++) { const f = Math.pow(1 + tg.attributes.position.getZ(k), 1.6); tcol[k * 3] = tcol[k * 3 + 1] = tcol[k * 3 + 2] = f; }
+    tg.setAttribute('color', new THREE.BufferAttribute(tcol, 3));
+    this.tailI = new Inst(scene, tg, add({ side: THREE.DoubleSide, vertexColors: true }), MAXS * 3, { order: 5 });
     const bg = new THREE.CylinderGeometry(1, 1, 1, 6, 1); bg.rotateX(Math.PI / 2);
     this.boltI = new Inst(scene, bg, add(), MAXB, { order: 7 });
-    this.haloI = new Inst(scene, bg, add({ opacity: 0.35 }), MAXB, { order: 7 });
+    this.haloI = new Inst(scene, bg, nearFade(add({ opacity: 0.35 }), 3, 12), MAXB, { order: 7 });
     const mg = missileGeometry(); this.missI = new Inst(scene, mg, smat, MAXM, { flash: true, color: false });
     // shield bubbles, flashes, debris
-    this.bubbleI = new Inst(scene, new THREE.IcosahedronGeometry(1, 2), bubbleMaterial(), 24, { order: 9 });
+    this.bubbleI = new Inst(scene, new THREE.IcosahedronGeometry(1, 4), bubbleMaterial(), 24, { order: 9 });
     this.bubbles = [];
-    this.flashI = new Inst(scene, new THREE.IcosahedronGeometry(1, 2), add(), 48, { order: 9 });
+    this.flashI = new Inst(scene, new THREE.IcosahedronGeometry(1, 2), nearFade(add(), 6, 30), 48, { order: 9 });
     this.flashes = [];
     const dg = new THREE.TetrahedronGeometry(1, 0);
     this.debrisI = new Inst(scene, dg, new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), 220);
     this.debris = [];
-    this.ringI = new Inst(scene, new THREE.RingGeometry(0.85, 1, 48), add({ side: THREE.DoubleSide }), 32, { order: 9 });
+    this.ringI = new Inst(scene, new THREE.RingGeometry(0.85, 1, 48), nearFade(add({ side: THREE.DoubleSide }), 8, 40), 32, { order: 9 });
     this.rings = [];
     // capital ships
     this.caps = [];
@@ -191,25 +207,30 @@ export class CometaView {
   buildSky() {
     const P = this.skyP, g = this.skyG = new THREE.Group(); this.scene.add(g);
     const seed = (this.sim.o.seed | 0) ^ 0x51ed;
-    const n = noise3(seed), seg = this.tier === 'low' ? 48 : 80;
-    const geo = new THREE.SphereGeometry(4000, seg, seg >> 1);
-    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+    const n = noise3(seed), TW = this.tier === 'low' ? 512 : this.tier === 'med' ? 768 : 1024, TH = TW >> 1;
+    const cvs = document.createElement('canvas'); cvs.width = TW; cvs.height = TH;
+    const cx = cvs.getContext('2d'), img = cx.createImageData(TW, TH), px = img.data;
     const ca = new THREE.Color(P.a), cb = new THREE.Color(P.b), cc = new THREE.Color(P.c), tmp = new THREE.Color();
     const band = new THREE.Vector3(0.2, 1, 0.35).normalize();
-    for (let i = 0; i < pos.count; i++) {
-      V.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
-      const x = V.x * 2.2, y = V.y * 2.2, z = V.z * 2.2;
-      let f = 0, amp = 0.55, fr = 1;
-      for (let o = 0; o < 5; o++) { f += n(x * fr + 7, y * fr, z * fr) * amp; amp *= 0.5; fr *= 2.1; }
-      const b = Math.exp(-Math.pow(V.dot(band) * 2.6, 2)); // a bright band across the sky
-      const neb = Math.max(0, f - 0.42) * 2.2 * (0.45 + b), hot = Math.max(0, n(x * 3 + 2, y * 3, z * 3) - 0.55) * 2 * b;
-      tmp.copy(cc).lerp(ca, Math.min(1, neb * 1.2)).lerp(cb, Math.min(1, hot * 0.9 + neb * neb * 0.25));
-      const sunK = Math.pow(Math.max(0, V.dot(this.sunDir)), 6) * 0.35;
-      tmp.r += sunK; tmp.g += sunK * 0.9; tmp.b += sunK * 0.7;
-      col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
+    for (let r = 0; r < TH; r++) {
+      const th = ((r + 0.5) / TH) * Math.PI, st = Math.sin(th), ct = Math.cos(th);
+      for (let q = 0; q < TW; q++) {
+        const ph = ((q + 0.5) / TW) * TAU;
+        V.set(-Math.cos(ph) * st, ct, Math.sin(ph) * st);
+        const x = V.x * 2.2, y = V.y * 2.2, z = V.z * 2.2;
+        let f = 0, amp = 0.55, fr = 1;
+        for (let o = 0; o < 5; o++) { f += n(x * fr + 7, y * fr, z * fr) * amp; amp *= 0.5; fr *= 2.1; }
+        const b = Math.exp(-Math.pow(V.dot(band) * 2.6, 2)); // a bright band across the sky
+        const neb = Math.max(0, f - 0.42) * 2.2 * (0.45 + b), hot = Math.max(0, n(x * 3 + 2, y * 3, z * 3) - 0.55) * 2 * b;
+        tmp.copy(cc).lerp(ca, Math.min(1, neb * 1.2)).lerp(cb, Math.min(1, hot * 0.9 + neb * neb * 0.25));
+        const sunK = Math.pow(Math.max(0, V.dot(this.sunDir)), 6) * 0.35, dith = (((Math.imul(q, 73856093) ^ Math.imul(r, 19349663)) >>> 0) % 9) * 0.0009;
+        const j = (r * TW + q) * 4;
+        px[j] = srgb8(tmp.r + sunK + dith); px[j + 1] = srgb8(tmp.g + sunK * 0.9 + dith); px[j + 2] = srgb8(tmp.b + sunK * 0.7 + dith); px[j + 3] = 255;
+      }
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const skyM = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false }));
+    cx.putImageData(img, 0, 0);
+    const skyTex = this.skyTex = new THREE.CanvasTexture(cvs); skyTex.colorSpace = THREE.SRGBColorSpace; skyTex.generateMipmaps = false; skyTex.minFilter = THREE.LinearFilter;
+    const skyM = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false }));
     skyM.renderOrder = -10; g.add(skyM);
     // stars
     const R = new Rng(seed), N = this.tier === 'low' ? 1400 : this.tier === 'med' ? 2400 : 3600;
@@ -240,7 +261,7 @@ export class CometaView {
     pgeo.setAttribute('color', new THREE.BufferAttribute(pc, 3));
     const planet = new THREE.Mesh(pgeo, new THREE.MeshLambertMaterial({ vertexColors: true, fog: false }));
     planet.position.copy(pd).multiplyScalar(2900); planet.rotation.z = 0.4; planet.renderOrder = -8; g.add(planet);
-    const atm = new THREE.Mesh(new THREE.SphereGeometry(pr * 1.06, 48, 32), domeMaterial(P.b)); atm.material.uniforms.uK.value = 1.2;
+    const atm = new THREE.Mesh(new THREE.SphereGeometry(pr * 1.06, 48, 32), domeMaterial(P.b)); atm.material.uniforms.uK.value = 0.9; atm.material.uniforms.uH.value = 0;
     atm.position.copy(planet.position); atm.renderOrder = -7; g.add(atm);
     this.planet = planet;
     // the sun: two additive sprites
@@ -292,7 +313,7 @@ export class CometaView {
   // ---------------------------------------------------------------- cameras, viewports
   makeCam() {
     const cam = new THREE.PerspectiveCamera(70, 1, 0.5, 6000);
-    const N = 70, pos = new Float32Array(N * 6), seeds = Array.from({ length: N }, () => [Math.random() * TAU, 6 + Math.random() * 26, -Math.random() * 160]);
+    const N = 70, pos = new Float32Array(N * 6), seeds = Array.from({ length: N }, () => [Math.random() * TAU, 12 + Math.random() * 22, -Math.random() * 120]);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
     const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#cfe8ff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     lines.frustumCulled = false; lines.matrixAutoUpdate = false; lines.renderOrder = 10; lines.visible = false; this.scene.add(lines);
@@ -331,7 +352,7 @@ export class CometaView {
     this.starU.uT.value = this.clock;
     // fighters
     for (const I of this.shipI) I.begin();
-    this.flameI.begin();
+    this.flameI.begin(); this.tailI.begin();
     const P = this.parts, emitK = this.trailK;
     for (const s of S.S) {
       if (!s.alive) continue;
@@ -348,7 +369,7 @@ export class CometaView {
       if (pk[s.i] !== s.id) { this.paints[s.i] = this.paintFor(s, s.i); pk[s.i] = s.id; }
       I.color(k, this.paints[s.i]);
       const inv = s.iT > 0 && s.rollT <= 0 ? (Math.sin(this.clock * 30) > 0 ? 0.35 : 0) : 0;
-      I.flash(k, s.hitT > 0 ? 0.9 : inv);
+      I.flash(k, s.hitT > 0 ? 0.55 : inv);
       // engines: flames scaled by speed and boost, trail particles
       const st = s.st, sp = Math.max(0, (s.spd - st.speed * 0.5) / (st.boost - st.speed * 0.5));
       const len = 1.4 + sp * 4.5 + (s.boosting ? 2.5 : 0) + Math.sin(this.clock * 40 + s.i) * 0.3;
@@ -359,16 +380,18 @@ export class CometaView {
         const w = s.kind === 'testuggine' || s.kind === 'bombardiere' ? 0.9 : 0.62;
         const f = this.flameI.basis(-Rx, -Ry, -Rz, Ux, Uy, Uz, s.fx, s.fy, s.fz, ex, ey, ez, w, len);
         this.flameI.color(f, C, 0.9);
-        if (dt > 0 && Math.random() < emitK * (s.player >= 0 ? 1 : 0.55)) {
-          C2.copy(C).multiplyScalar(s.boosting ? 0.9 : 0.55);
-          P.emit(ex - s.fx * len * 0.6, ey - s.fy * len * 0.6, ez - s.fz * len * 0.6, -s.fx * 6 + (Math.random() - 0.5) * 2, -s.fy * 6 + (Math.random() - 0.5) * 2, -s.fz * 6 + (Math.random() - 0.5) * 2, C2, s.boosting ? 1.6 : 1.0, s.player >= 0 ? 0.65 : 0.4, 0.5, 0.8);
+        const tl = this.tailI.basis(-Rx, -Ry, -Rz, Ux, Uy, Uz, s.fx, s.fy, s.fz, ex - s.fx * 0.4, ey - s.fy * 0.4, ez - s.fz * 0.4, w * 0.7, 5 + sp * 14 + (s.boosting ? 8 : 0));
+        this.tailI.color(tl, C, s.boosting ? 0.42 : 0.26);
+        if (dt > 0 && Math.random() < emitK * (s.player >= 0 ? 0.7 : 0.35)) {
+          C2.copy(C).multiplyScalar(s.boosting ? 0.35 : 0.2);
+          P.emit(ex - s.fx * len, ey - s.fy * len, ez - s.fz * len, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, C2, s.boosting ? 0.45 : 0.32, s.boosting ? 0.4 : 0.28, 0.5, 0.5);
         }
       }
       // damage smoke
-      if (dt > 0 && s.hp < s.maxHp * 0.35 && Math.random() < 0.35 * emitK) P.emit(s.x, s.y, s.z, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, C.set('#ff6a2a'), 1.3, 0.5, 1, 1.5);
+      if (dt > 0 && s.hp < s.maxHp * 0.35 && Math.random() < 0.35 * emitK) P.emit(s.x, s.y, s.z, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, C.set('#ff6a2a').multiplyScalar(0.6), 0.9, 0.45, 1, 1.2);
     }
     for (const I of this.shipI) I.end();
-    this.flameI.end();
+    this.flameI.end(); this.tailI.end();
     // bolts
     const B = S.B; this.boltI.begin(); this.haloI.begin();
     const sq = S.type === 'skirmish' && S.o.skirmish?.kind !== 'squadre';
@@ -386,7 +409,7 @@ export class CometaView {
     for (const m of S.M) {
       if (!m.on) continue;
       const k = this.missI.along(m.x, m.y, m.z, m.vx, m.vy, m.vz, m.kind ? 2.2 : 1, m.kind ? 2.2 : 1); this.missI.flash(k, m.kind ? 0.6 : 0);
-      if (dt > 0 && Math.random() < 0.9 * this.trailK + 0.2) { const l = Math.hypot(m.vx, m.vy, m.vz) || 1; P.emit(m.x - m.vx / l * 1.5, m.y - m.vy / l * 1.5, m.z - m.vz / l * 1.5, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, m.kind ? C.set('#c45cff') : C.set('#d8d2c8').multiplyScalar(0.55), m.kind ? 2.4 : 1.5, 0.9, 1.2, 1.4); P.emit(m.x, m.y, m.z, 0, 0, 0, C.set('#ffd27a'), 1.2, 0.08, 0); }
+      if (dt > 0 && Math.random() < 0.9 * this.trailK + 0.2) { const l = Math.hypot(m.vx, m.vy, m.vz) || 1; P.emit(m.x - m.vx / l * 1.5, m.y - m.vy / l * 1.5, m.z - m.vz / l * 1.5, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, m.kind ? C.set('#c45cff').multiplyScalar(0.6) : C.set('#d8d2c8').multiplyScalar(0.3), m.kind ? 1.6 : 0.9, 0.7, 1.2, 1.2); P.emit(m.x, m.y, m.z, 0, 0, 0, C.set('#ffd27a'), 1.2, 0.08, 0); }
     }
     this.missI.end();
     // capital ships
@@ -395,14 +418,14 @@ export class CometaView {
       const v = this.capView(c);
       v.g.visible = !(c.dead && c.deadT > 1.1);
       v.g.position.set(c.x, c.y, c.z); v.g.rotation.set(0, c.h, 0);
-      c.subs.forEach((u, k) => { const sv = v.subs[k]; sv.m.visible = u.alive; sv.w.visible = !u.alive; if (u.kind === 'torretta' && u.alive) sv.m.rotation.y = Math.sin(this.clock * 0.6 + k) * 0.8; if (!u.alive && dt > 0 && Math.random() < 0.25 * this.trailK) P.emit(u.x, u.y + 2, u.z, (Math.random() - 0.5) * 3, 4 + Math.random() * 3, (Math.random() - 0.5) * 3, C.set(Math.random() < 0.5 ? '#ff7a2a' : '#5a4a44'), 3 + Math.random() * 3, 1.2, 0.6, 1.5); });
+      c.subs.forEach((u, k) => { const sv = v.subs[k]; sv.m.visible = u.alive; sv.w.visible = !u.alive; if (u.kind === 'torretta' && u.alive) sv.m.rotation.y = Math.sin(this.clock * 0.6 + k) * 0.8; if (!u.alive && dt > 0 && Math.random() < 0.25 * this.trailK) P.emit(u.x, u.y + 2, u.z, (Math.random() - 0.5) * 3, 4 + Math.random() * 3, (Math.random() - 0.5) * 3, C.set(Math.random() < 0.5 ? '#ff7a2a' : '#5a4a44').multiplyScalar(0.45), 2 + Math.random() * 2, 1.0, 0.6, 1.2); });
       v.dome.visible = c.shieldsUp && !c.dead;
       v.dome.material.uniforms.uT.value = this.clock;
       v.flash = Math.max(0, v.flash - dt * 2.5);
-      v.dome.material.uniforms.uK.value = 0.28 + v.flash * 1.4;
+      v.dome.material.uniforms.uK.value = 0.32 + v.flash * 0.9; v.dome.material.uniforms.uH.value = 0.12 + v.flash * 0.5;
       v.mat.emissive.setRGB(c.hitT > 0 ? 0.25 : 0, c.hitT > 0 ? 0.12 : 0, c.hitT > 0 ? 0.08 : 0);
       // a burning hull below half
-      if (!c.dead && c.hp < c.maxHp * 0.5 && dt > 0 && Math.random() < 0.4 * this.trailK) { const h = c.hull[(Math.random() * c.hull.length) | 0]; P.emit(h.x + (Math.random() - 0.5) * h.r, h.y + h.r * 0.6, h.z + (Math.random() - 0.5) * h.r, 0, 5, 0, C.set('#ff6a2a'), 5, 0.9, 0.5, 1.2); }
+      if (!c.dead && c.hp < c.maxHp * 0.5 && dt > 0 && Math.random() < 0.4 * this.trailK) { const h = c.hull[(Math.random() * c.hull.length) | 0]; P.emit(h.x + (Math.random() - 0.5) * h.r, h.y + h.r * 0.6, h.z + (Math.random() - 0.5) * h.r, 0, 5, 0, C.set('#ff6a2a').multiplyScalar(0.5), 3.5, 0.8, 0.5, 1); }
     }
     // delayed booms
     for (let i = this.sched.length - 1; i >= 0; i--) { const e = this.sched[i]; if ((e.t -= dt) <= 0) { this.sched.splice(i, 1); this.boom(e.x, e.y, e.z, e.r, e.c); } }
@@ -411,7 +434,7 @@ export class CometaView {
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
       const b = this.bubbles[i]; b.t -= dt; if (b.t <= 0) { this.bubbles.splice(i, 1); continue; }
       const s = S.S[b.i]; if (!s.alive) { this.bubbles.splice(i, 1); continue; }
-      const k = this.bubbleI.at(s.x, s.y, s.z, s.st.r * 1.7); this.bubbleI.color(k, C.set(b.c), b.t / b.max);
+      const mine = s.player >= 0 && s.player < this.nv, k = this.bubbleI.at(s.x, s.y, s.z, s.st.r * (mine ? 1.45 : 1.7)); this.bubbleI.color(k, C.set(b.c), (b.t / b.max) * (mine ? 0.55 : 1));
     }
     this.bubbleI.end();
     this.flashI.begin();
@@ -426,7 +449,7 @@ export class CometaView {
       d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.a += d.w * dt;
       Q.setFromAxisAngle(d.ax, d.a); V.set(d.x, d.y, d.z); M4.compose(V, Q, V2.setScalar(d.s * (1 - (d.t / d.max) ** 3)));
       if (this.debrisI.n < this.debrisI.max) { this.debrisI.m.setMatrixAt(this.debrisI.n, M4); this.debrisI.color(this.debrisI.n, d.c); this.debrisI.n++; }
-      if (dt > 0 && d.fire && Math.random() < 0.5 * this.trailK) P.emit(d.x, d.y, d.z, 0, 0, 0, C.set('#ff8a3d'), 1.6 * d.s, 0.35, 0, 1);
+      if (dt > 0 && d.fire && Math.random() < 0.5 * this.trailK) P.emit(d.x, d.y, d.z, 0, 0, 0, C.set('#ff8a3d').multiplyScalar(0.6), 0.9 * d.s, 0.3, 0, 0.8);
     }
     this.debrisI.end();
     this.ringI.begin();
@@ -474,15 +497,15 @@ export class CometaView {
     if (Math.abs(cam.fov - c.fov) > 0.05) { cam.fov = c.fov; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
     // speed lines live in camera space
-    const L = c.lines, pos = L.geometry.attributes.position.array, sp = s?.alive ? s.spd : 0, len = 3 + c.speedK * 18;
+    const L = c.lines, pos = L.geometry.attributes.position.array, sp = s?.alive ? s.spd : 0, len = 1.5 + c.speedK * 9;
     for (let j = 0; j < c.seeds.length; j++) {
-      const q = c.seeds[j]; q[2] += sp * dt * 1.4; if (q[2] > 4) { q[2] -= 170; q[0] = Math.random() * TAU; q[1] = 6 + Math.random() * 26; }
+      const q = c.seeds[j]; q[2] += sp * dt * 1.4; if (q[2] > 4) { q[2] -= 124; q[0] = Math.random() * TAU; q[1] = 12 + Math.random() * 22; }
       const x = Math.cos(q[0]) * q[1], y = Math.sin(q[0]) * q[1] * 0.7;
       pos[j * 6] = x; pos[j * 6 + 1] = y; pos[j * 6 + 2] = q[2]; pos[j * 6 + 3] = x; pos[j * 6 + 4] = y; pos[j * 6 + 5] = q[2] - len;
     }
     L.geometry.attributes.position.needsUpdate = true;
     L.matrix.copy(cam.matrixWorld); L.matrixWorld.copy(cam.matrixWorld);
-    L.material.opacity = Math.min(0.55, c.speedK * 0.6) * (reduceMotion() ? 0.4 : 1);
+    L.material.opacity = Math.min(0.4, Math.max(0, c.speedK - 0.15) * 0.5) * (reduceMotion() ? 0.4 : 1);
   }
   render() {
     const r = this.renderer, W = this.W, H = this.H;
@@ -511,8 +534,8 @@ export class CometaView {
   // ---------------------------------------------------------------- events → effects
   boom(x, y, z, r, c = '#ffb347') {
     const P = this.parts;
-    P.burst(x, y, z, 14 + r * 5, C.set(c), r * 9, r * 0.9, 0.7, 2.2, 1.2);
-    P.burst(x, y, z, 8 + r * 2, C.set('#fff4d0'), r * 5, r * 0.8, 0.3, 3, 1);
+    P.burst(x, y, z, 14 + r * 5, C.set(c).multiplyScalar(0.8), r * 8, r * 0.6, 0.6, 2.4, 1.1);
+    P.burst(x, y, z, 8 + r * 2, C.set('#fff4d0'), r * 4, r * 0.55, 0.25, 3, 1);
     P.burst(x, y, z, 10 + r * 3, C.set('#ff6a2a'), r * 14, 0.5, 1.0, 1.2);
     this.flashes.push({ x, y, z, r0: r * 0.5, r1: r * 3.2, t: 0, max: 0.45, c });
     if (this.flashes.length > 46) this.flashes.shift();
@@ -548,7 +571,7 @@ export class CometaView {
       case 'kill': {
         const big = e.kind === 'bombardiere' ? 1.7 : e.kind === 'asso' ? 1.4 : 1;
         this.boom(e.x, e.y, e.z, 3.2 * big, FOES[e.kind] ? '#ffb347' : '#9fe8ff');
-        this.chunks(e.x, e.y, e.z, 10 * big, 26, 0.9 * big, this.paints[e.i] || '#888888', e.vx, e.vy, e.vz);
+        this.chunks(e.x, e.y, e.z, 10 * big, 26, 0.55 * big, this.paints[e.i] || '#888888', e.vx, e.vy, e.vz);
         this.ring(e.x, e.y, e.z, 1, 18 * big, 0.5, '#ffd7a0', Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5);
         if (e.p >= 0 && e.p < this.cams.length) this.kick(e.p, 0.2);
         if (e.victim >= 0 && e.victim < this.cams.length) this.kick(e.victim, 1);
@@ -580,7 +603,7 @@ export class CometaView {
     for (const v of this.caps) if (v) this.disposeCap(v);
     this.parts = null;
     this.scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach((x) => { x.map?.dispose?.(); x.dispose?.(); }); });
-    this.glowTex?.dispose(); this.wreckG?.dispose();
+    this.glowTex?.dispose(); this.skyTex?.dispose(); this.wreckG?.dispose();
     this.composer?.dispose?.();
     this.renderer.dispose(); this.renderer.forceContextLoss?.();
   }

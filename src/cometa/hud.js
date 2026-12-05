@@ -37,7 +37,7 @@ export class CometaHud {
         <div class="cm-dash">
           <div class="cm-bars"><label>Scafo</label><div class="bar hp"><i></i></div><label>Scudi</label><div class="bar sh"><i></i></div></div>
           <canvas class="cm-radar" width="150" height="150"></canvas>
-          <div class="cm-bars r"><label>Turbo</label><div class="bar bo"><i></i></div><label>Cannoni</label><div class="bar he"><i></i></div><div class="cm-ms"><span class="mi"></span><b class="spd">0</b><small>m/s</small></div></div>
+          <div class="cm-bars r"><label>Turbo</label><div class="bar bo"><i></i></div><label>Cannoni</label><div class="bar he"><i></i></div><div class="cm-msl"><span class="mi"></span><b class="spd">0</b><small>m/s</small></div></div>
         </div>
         ${this.nv > 1 ? `<div class="cm-tag">G${i + 1}</div>` : ''}
       </div>`).join('')}
@@ -86,6 +86,7 @@ export class CometaHud {
     if (S.type === 'skirmish') this.set('board', this.board(), 'innerHTML'); else if (this.c.board !== '') this.set('board', '', 'innerHTML');
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.$.banner.classList.remove('on');
     if (this.feed.length) { let ch = false; for (const f of this.feed) { const was = f.t >= 1; f.t -= dt; if (f.t < 1 || was !== f.t >= 1) ch = true; } const n = this.feed.length; this.feed = this.feed.filter((f) => f.t > 0); if (ch || n !== this.feed.length) this.drawFeed(); }
+    this.frame = (this.frame || 0) + 1;
     for (let i = 0; i < this.v.length; i++) this.updateView(i, dt, view, input);
   }
   objective() {
@@ -239,7 +240,7 @@ export class CometaHud {
     for (let k = usedMk; k < NMK; k++) if (V.mk[k]._c !== '') { V.mk[k]._c = ''; V.mk[k].className = 'cm-mk'; }
     for (let k = usedArw; k < NARW; k++) if (V.arw[k]._c !== '') { V.arw[k]._c = ''; V.arw[k].className = 'cm-arw'; }
     // radar (every other frame)
-    if ((this.frame = (this.frame || 0) + 1) % 2 === i % 2) this.radar(V, s);
+    if (this.frame % 2 === i % 2) this.radar(V, s);
   }
   radar(V, s) {
     const S = this.sim, g = V.rctx, W = 150, R = 68, cx = 75, cy = 75, RANGE = 1300;
