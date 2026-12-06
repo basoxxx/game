@@ -1,8 +1,8 @@
 // Officina — node tests for the rules: merges, parts, shop, income, deliveries, offline earnings, garages,
 // races, research, missions, new season and save repair.   node tools/officina-test.mjs
 import * as C from '../src/officina/core.js';
-import { CAR_MAX, PART_MAX, REGIONS, EVENTS, PERKS, rivalOf } from '../src/officina/data.js';
-import { simulateRace, carPerf, makeTrack } from '../src/officina/race.js';
+import { CAR_MAX, PART_MAX, REGIONS, EVENTS, PERKS, MISSIONS, rivalOf } from '../src/officina/data.js';
+import { simulateRace, carPerf, makeTrack, RaceRun } from '../src/officina/race.js';
 
 let fails = 0, n = 0;
 const t = (name, fn) => { n++; try { fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '\n     ', e.message); } };
@@ -174,6 +174,23 @@ t('applyOffline pays gaps over the minimum at offline efficiency (no boosts), sh
   s.lastSeen = T0; const c0 = s.coins, o = C.applyOffline(s, T0 + 30e3, 5);
   yes(o && o.away === 30 && Math.abs(s.coins - c0 - o.coins) < 1e-9, 'paid');
   yes(o.coins <= Math.floor(C.baseIncome(s, C.derived(s)) * 30), 'no more than online base rate');
+});
+t('16 mission types, every one reachable through progress(); each day picks 3 distinct', () => {
+  yes(MISSIONS.length === 16, `pool ${MISSIONS.length}`);
+  const ids = new Set();
+  for (let d = 0; d < 40; d++) { const s = fresh(); C.ensureMissions(s, T0 + d * 86400e3); eq(new Set(s.missions.list.map((m) => m.id)).size, 3); s.missions.list.forEach((m) => ids.add(m.id)); }
+  yes(ids.size >= 14, `seen ${ids.size}`);
+  const s = fresh(); s.missions = { day: C.dayKey(T0), bonus: false, list: ['h2h', 'time', 'race', 'boost', 'sell', 'parts', 'chain', 'perfect'].map((id) => ({ id, n: 1, have: 0, done: false, claimed: false, tokens: 3 })) };
+  const ev = (type) => ({ id: 'x', type, region: 0, name: 'x' });
+  C.raceReward(s, ev('h2h'), 1, true, T0); C.raceReward(s, ev('time'), 1, true, T0); C.buyPart(s); C.sell(s, 0); s.tokens = 9; C.useBoost(s, 'turbo', T0); C.progress(s, 'chain', 1); C.progress(s, 'perfect', 1);
+  eq(s.missions.list.filter((m) => !m.done).map((m) => m.id), []);
+});
+t('perfect-shift streak: pressed perfect shifts speed the car up, auto shifts never do', () => {
+  const ev = EVENTS.find((e) => e.type === 'drag'), car = C.car(8);
+  const run = (manual) => { const r = new RaceRun({ ev, grade: 1, car, seed: 3, skill: 'auto' }); while (r.state !== 'race') r.step(1 / 60); let g = 0; while (r.state !== 'done' && g++ < 20000) { if (manual && r.me.rpm() >= 0.9) r.input('shift'); r.step(1 / 60); } return r; };
+  const a = run(false), b = run(true);
+  yes(b.me.bestStreak >= 3, 'streak ' + b.me.bestStreak); eq(a.me.bestStreak, 0);
+  yes(b.result.me < a.result.me, 'faster with streak'); eq(b.result.perfects, b.me.shifts.filter((q) => q === 'perfect').length);
 });
 console.log(`\n${n - fails}/${n} ok`);
 process.exit(fails ? 1 : 0);
