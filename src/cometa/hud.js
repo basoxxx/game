@@ -101,7 +101,13 @@ export class CometaHud {
     if (ty === 'intercept') { const st = S.C.find((c) => c.kind === 'stazione'); return `<b>Difendi la Polaris</b><span>${wave} · bombardieri ${S.S.filter((s) => s.alive && s.kind === 'bombardiere').length} · nemici ${foes}</span>${this.pbar([st ? st.hp / st.maxHp : 0])}`; }
     if (ty === 'assault') { const pl = S.C.filter((c) => c.kind === 'piattaforma' && c.on && !c.dead); return `<b>Distruggi le piattaforme</b><span>Rimaste ${pl.length} · torrette ${pl.reduce((a, c) => a + c.subs.filter((u) => u.alive).length, 0)} · caccia ${foes}</span>`; }
     if (ty === 'boss') {
-      const b = S.C.find((c) => CAPS[c.kind].pts >= 3000); if (!b) return '';
+      const bs = S.C.filter((c) => c.on && CAPS[c.kind].pts >= 3000); if (!bs.length) return '';
+      const live = bs.filter((c) => !c.dead);
+      if (bs.length > 1 || M?.boss2) {
+        const gen = live.reduce((a, c) => a + c.subs.filter((u) => u.kind === 'scudo' && u.alive).length, 0);
+        return `<b>${live.length > 1 ? 'Due navi capitali' : live.length ? esc(CAPS[live[0].kind].name) : 'Distrutte!'}</b><span>${live.length ? `Scudi attivi: ${gen} generator${gen === 1 ? 'e' : 'i'} · torrette ${live.reduce((a, c) => a + c.subs.filter((u) => u.kind === 'torretta' && u.alive).length, 0)}` : 'Tutte le navi capitali abbattute'}</span>${this.pbar(bs.map((c) => (c.dead ? 0 : c.hp / c.maxHp)), gen ? 'shield' : 'boss')}`;
+      }
+      const b = bs[0];
       const gen = b.subs.filter((u) => u.kind === 'scudo' && u.alive).length;
       return `<b>${esc(CAPS[b.kind].name)}</b><span>${gen ? `Scudi attivi: ${gen} generator${gen > 1 ? 'i' : 'e'} da distruggere` : b.dead ? 'Distrutta!' : 'Scudi giù: colpisci lo scafo!'} · torrette ${b.subs.filter((u) => u.kind === 'torretta' && u.alive).length}</span>${this.pbar([b.hp / b.maxHp], gen ? 'shield' : 'boss')}`;
     }

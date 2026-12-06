@@ -29,8 +29,8 @@ function finite(S) {
 }
 
 // ── metadata
-ok(MISSIONS.length === 12, '12 missions');
-ok(new Set(MISSIONS.map((m) => m.id)).size === 12, 'mission ids unique');
+ok(MISSIONS.length === 18, '18 missions');
+ok(new Set(MISSIONS.map((m) => m.id)).size === 18, 'mission ids unique');
 for (const m of MISSIONS) {
   ok(SKIES[m.sky], `mission ${m.id} sky`);
   ok(m.par > 0 && m.brief && m.tip && m.name, `mission ${m.id} text and par`);
@@ -73,7 +73,7 @@ for (const c of [cfgs[1], cfgs[2], cfgs[3]]) {
 }
 
 // ── no NaN over long runs, pools within limits
-for (const [name, c, T] of [['survival', { mode: 'sopravvivenza', players: [{ hull: 'rondine' }] }, 400], ['skirmish squads 8', { mode: 'schermaglia', skirmish: { kind: 'squadre', ships: 8 }, players: [{ hull: 'falco' }] }, 320], ['leviatano 2P', { mode: 'campagna', mission: 12, players: [{ hull: 'rondine' }, { hull: 'testuggine' }] }, 300]]) {
+for (const [name, c, T] of [['survival', { mode: 'sopravvivenza', players: [{ hull: 'rondine' }] }, 400], ['skirmish squads 8', { mode: 'schermaglia', skirmish: { kind: 'squadre', ships: 8 }, players: [{ hull: 'falco' }] }, 320], ['doppia corazzata 2P', { mode: 'campagna', mission: 18, players: [{ hull: 'rondine' }, { hull: 'testuggine' }] }, 300]]) {
   let bad = null, maxS = 0;
   const S = run(new CometaSim({ seed: 5, ...c }), T, (S) => { if (!bad && S.tick % 30 === 0) bad = finite(S); maxS = Math.max(maxS, S.S.filter((s) => s.alive).length); });
   ok(!bad, `no NaN: ${name}${bad ? ` (${bad})` : ''}`);
