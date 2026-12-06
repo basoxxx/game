@@ -65,7 +65,7 @@ for (const C of VPS) {
     if (!C.menuOnly) await page.screenshot({ path: `${OUT}/${C.name}-${t}.png`, fullPage: true });
   }
   await page.click('[data-a=bl-tab][data-id=gioca]');
-  for (const o of ['2p', 'online', 'cpu']) { await page.click(`[data-a=bl-opp][data-v=${o}]`); await page.waitForTimeout(80); check(await overflow(page) <= 2, `${C.name}: setup ${o} does not overflow`); }
+  for (const o of ['2p', 'online', 'cpu']) { await page.click(`[data-a=bl-opp][data-v="${o}"]`); await page.waitForTimeout(80); check(await overflow(page) <= 2, `${C.name}: setup ${o} does not overflow`); }
   if (C.menuOnly) { await ctx.close(); continue; }
 
   if (C.name === 'desktop') {
@@ -124,7 +124,7 @@ for (const C of VPS) {
     if (s.turn === 1 && !s.over) {
       await steps(page, 0.7); await shot(page, 'desktop-cpu-aim');
       const n0 = s.shotN;
-      s = await until(page, (n) => window.__biliardo.state().shotN > 0 && window.__biliardo.state().phase !== 'cpu' && window.__biliardo.state().phase !== 'cpu-aim' && window.__biliardo.state().phase !== 'roll', 40);
+      s = await until(page, (n) => window.__biliardo.state().shotN > 0 && window.__biliardo.state().phase !== 'cpu' && window.__biliardo.state().phase !== 'cpu-aim' && window.__biliardo.state().phase !== 'roll' && window.__biliardo.state().phase !== 'settle', 40);
       check(s.shotN > n0, `desktop: the CPU takes its shot (${s.shotN}, ${s.msg})`);
     } else check(true, 'desktop: (cpu turn skipped)');
     // pause
@@ -205,7 +205,7 @@ for (const C of VPS) {
     check(s.phase === 'aim', `phone: Conferma posizione (${s.phase})`);
     await shot(page, 'phone-bir-aim');
     // aim at the yellow, then drag the power bar down with a touch pointer
-    await page.evaluate(() => { const g = window.__biliardo.game, m = g.match, c = m.balls[0], y = m.balls[1]; g.aimA = Math.atan2(y.z - c.z, y.x - c.x); g.updateAim(); });
+    const t0 = await page.evaluate(() => { const g = window.__biliardo.game, m = g.match, c = m.balls.find((b) => b.id === m.turn), y = m.balls.find((b) => b.id === 1 - m.turn); g.aimA = Math.atan2(y.z - c.z, y.x - c.x); g.updateAim(); return m.turn; });
     await page.evaluate(() => {
       const el = document.querySelector('.bl-power'), r = el.getBoundingClientRect(), x = r.left + r.width / 2;
       const ev = (type, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerType: 'touch', pointerId: 7, isPrimary: true }));
@@ -218,7 +218,7 @@ for (const C of VPS) {
     check(s.phase === 'roll' && (await page.evaluate(() => window.__pw)) > 0.4, `phone: dragging the power bar shoots (${s.phase})`);
     await shot(page, 'phone-bir-roll');
     s = await until(page, () => { const s = window.__biliardo.state(); return s.shotN >= 1 && s.phase !== 'roll' && s.phase !== 'settle'; });
-    check(s.shotN === 1 && s.turn === 1, `phone: 5 birilli alternates turns (${s.msg})`);
+    check(s.shotN === 1 && s.turn === 1 - t0, `phone: 5 birilli alternates turns (${s.msg})`);
     await shot(page, 'phone-bir-after');
     // view toggle and pause on touch
     await page.tap('[data-bl=cam]'); s = await steps(page, 1.2); await shot(page, 'phone-bir-other-view');
@@ -249,7 +249,7 @@ if (!only || only.split(',').includes('online')) {
   const C = { name: 'online', vp: [1200, 800], tier: 'med' };
   const { ctx, page: host } = await newCtx(C);
   const guest = await ctx.newPage();
-  guest.on('pageerror', (e) => issues.push(`guest pageerror: ${e.message}`));
+  guest.on('pageerror', (e) => issues.push(`guest pageerror: ${e.message} @ ${(e.stack || '').split('\n').slice(1, 4).join(' | ')}`));
   guest.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) issues.push(`guest console: ${m.text()}`); });
   await host.goto(BASE + '?game=biliardo'); await host.waitForSelector('.bl-menu');
   await host.click('[data-a=bl-opp][data-v=online]');
@@ -268,14 +268,14 @@ if (!only || only.split(',').includes('online')) {
   const shooter = first === 0 ? host : guest, other = first === 0 ? guest : host;
   await shooter.evaluate(() => { const g = window.__biliardo.game; if (g.phase === 'place') g.confirmPlace(); g.aimA = 0.002; g.updateAim(); });
   await both(0.4);
-  await other.screenshot({ path: `${OUT}/online-opponent-aim.png` });
+  await shot(other, "online-opponent-aim");
   await shooter.evaluate(() => window.__biliardo.game.shoot(0.92));
   for (let k = 0; k < 25; k++) { await both(1); const a = await host.evaluate(() => window.__biliardo.state()), b = await guest.evaluate(() => window.__biliardo.state()); if (a.shotN === 1 && b.shotN === 1 && a.phase !== 'roll' && b.phase !== 'roll' && a.phase !== 'settle' && b.phase !== 'settle') break; }
   const tables = await Promise.all([host, guest].map((p) => p.evaluate(() => JSON.stringify(window.__biliardo.match.balls))));
   check(tables[0] === tables[1], 'online: host and guest see the same table after the break');
   const st2 = await Promise.all([host, guest].map((p) => p.evaluate(() => window.__biliardo.state())));
   check(st2[0].shotN === 1 && st2[1].shotN === 1 && st2[0].turn === st2[1].turn, `online: same turn on both sides (${st2[0].turn}/${st2[1].turn})`);
-  await host.screenshot({ path: `${OUT}/online-host.png` }); await guest.screenshot({ path: `${OUT}/online-guest.png` });
+  await shot(host, "online-host"); await shot(guest, "online-guest");
   await ctx.close();
 }
 

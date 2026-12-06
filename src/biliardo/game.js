@@ -118,7 +118,7 @@ export class BiliardoGame {
     for (const id of tg) { const q = ballOf(m, id); if (!q?.on) continue; const d = (q.x - c.x) ** 2 + (q.z - c.z) ** 2; if (d < bd) { bd = d; best = q; } }
     return Math.atan2((best || b).z - c.z, (best || b).x - c.x);
   }
-  cuePos() { const m = this.match; if (this.placeAt) return this.placeAt; const c = ballOf(m, cueOf(m)); return [c.x, c.z]; }
+  cuePos() { const m = this.match; if (this.placeAt) return this.placeAt; const c = m && ballOf(m, cueOf(m)); return c ? [c.x, c.z] : [0, 0]; }
   dir() { return [Math.cos(this.aimA), Math.sin(this.aimA)]; }
   // ───────── aim + shot
   updateAim() {
