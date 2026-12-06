@@ -33,6 +33,11 @@ export function dangerMap(S, self = -1, extra = null) {
     if (!ch) break;
   }
   list.forEach((b, k) => { for (const c of cells[k]) { if (b.t < start[c]) start[c] = b.t; if (b.t + FLAME_T > end[c]) end[c] = b.t + FLAME_T; } });
+  // the shrinking arena: the next blocks to fall are deadly from the moment they land, for good
+  if (!S.adv && S.sdOrder && S.time > S.o.roundTime - 8) {
+    const t0 = Math.max(0, S.o.roundTime - S.time) - Math.max(0, S.sdT);
+    for (let k = 0; k < 60 && S.sdi + k < S.sdOrder.length; k++) { const c = S.sdOrder[S.sdi + k], t = Math.max(0, t0 + k * 0.26); if (t < start[c]) start[c] = t; end[c] = INF; }
+  }
   return { start, end };
 }
 // cells next to enemies (adventure): never walk there, flee when standing there
@@ -55,9 +60,9 @@ function enemyBan(S) {
   return ban;
 }
 // time-aware BFS from the player's cell: dist, arrival time and parent of every reachable cell
-function search(S, p, D, ban, care, maxD = 40) {
+function search(S, p, D, ban, care, maxD = 40, from = -1) {
   const st = speedOf(p.speed), stepT = 1 / st;
-  const s0 = idx(near(p.x), near(p.y));
+  const s0 = from >= 0 ? from : idx(near(p.x), near(p.y));
   const prev = new Int16Array(W * H).fill(-1), time = new Float32Array(W * H).fill(INF), order = [s0];
   prev[s0] = s0; time[s0] = 0;
   for (let h = 0; h < order.length; h++) {
@@ -96,7 +101,7 @@ export function botThink(S, i, out) {
   const p = S.players[i];
   out.mx = out.my = 0; out.bomb = false; out.act = false;
   if (!p || !p.alive || S.state !== 'play') return out;
-  const diff = S.adv ? DIFFS.difficile : S.diff;
+  const diff = S.adv ? DIFFS.difficile : (DIFFS[p.diff] || S.diff);
   const st = p.ai || (p.ai = { t: 0, path: [], goal: -1, bombHeld: false, actHeld: false, plantAt: -1, stuck: 0, lx: p.x, ly: p.y, wait: 0 });
   if (cache.n !== S.tickN || cache.S !== S) { cache.n = S.tickN; cache.S = S; cache.D = dangerMap(S, -1); cache.ban = enemyBan(S); }
   const D = p.remote ? dangerMap(S, i) : cache.D, ban = cache.ban;
@@ -105,19 +110,6 @@ export function botThink(S, i, out) {
   // drop the bomb decided last plan (one tick press)
   if (st.bombHeld) { st.bombHeld = false; }
   else if (st.plantAt === cur) { st.plantAt = -1; out.bomb = true; st.bombHeld = true; }
-  // remote: blow our bombs when we are out of their way
-  if (p.remote) {
-    if (st.actHeld) st.actHeld = false;
-    else {
-      const mine = S.bombs.filter((b) => b.owner === i && b.remote);
-      if (mine.length && mine[0].age > 0.5) {
-        const L = blastCells(S, mine[0].cx, mine[0].cy, mine[0].range, []);
-        const meIn = L.includes(cur) || st.path.some((c) => L.includes(c)) || L.includes(st.plantAt);
-        const hits = !S.adv ? S.players.some((o) => o !== p && o.alive && L.includes(idx(near(o.x), near(o.y)))) : S.enemies.some((e) => e.alive && L.includes(idx(near(e.x), near(e.y))));
-        if (!meIn && (hits || mine[0].age > 1.6)) { out.act = true; st.actHeld = true; }
-      }
-    }
-  }
   // the next step must still be fine; standing in danger replans now
   const nxt = st.path[0];
   const inDanger = !safeCell(D, ban, cur);
@@ -138,6 +130,20 @@ export function botThink(S, i, out) {
     if (nx !== cx) out.mx = Math.sign(nx - cx); else if (ny !== cy) out.my = Math.sign(ny - cy);
     else { if (Math.abs(dx) > 0.05) out.mx = Math.sign(dx); else out.my = Math.sign(dy); }
     break;
+  }
+  // remote: blow our bombs when we are out of their way
+  if (p.remote) {
+    if (st.actHeld) st.actHeld = false;
+    else {
+      const mine = S.bombs.filter((b) => b.owner === i && b.remote);
+      if (mine.length && mine[0].age > 0.5) {
+        const L = []; for (const b of S.bombs) if (b.owner === i) L.push(...blastCells(S, b.cx, b.cy, b.range, []));
+        const ahead = idx(near(p.x + out.mx * 0.2), near(p.y + out.my * 0.2));
+        const meIn = L.includes(cur) || L.includes(ahead) || st.path.some((c) => L.includes(c)) || L.includes(st.plantAt);
+        const hits = !S.adv ? S.players.some((o) => o !== p && o.alive && L.includes(idx(near(o.x), near(o.y)))) : S.enemies.some((e) => e.alive && L.includes(idx(near(e.x), near(e.y))));
+        if (!meIn && (hits || mine[0].age > 1.6)) { out.act = true; st.actHeld = true; }
+      }
+    }
   }
   return out;
 }
@@ -176,6 +182,7 @@ function plan(S, p, st, D, ban, diff, cur) {
   const items = S.items, door = S.adv && S.doorOpen && S.door ? idx(S.door.x, S.door.y) : -1;
   const rivals = S.adv ? [] : S.players.filter((o) => o !== p && o.alive).map((o) => idx(near(o.x), near(o.y)));
   let best = -1, bs = 0.05, bestBomb = 0;
+  const late = !S.adv && S.sdOrder && S.time > S.o.roundTime - 18;
   for (const c of R.order) {
     if (!safeCell(D, ban, c)) continue;
     const d = R.time[c] * speedOf(p.speed);
@@ -183,13 +190,15 @@ function plan(S, p, st, D, ban, diff, cur) {
     let v = 0;
     if (items[c]) v += (S.adv ? 4 : 5) * diff.items;
     if (c === door) v += 60;
-    const bv = bombValue(S, p, c % W, (c / W) | 0, D, diff);
+    let bv = bombValue(S, p, c % W, (c / W) | 0, D, diff);
+    if (bv > 0 && !escapeAfterBomb(S, p, c, ban, care)) bv = 0;
     v += bv;
     if (rivals.length && diff.aggro > 0) { let m = 99; for (const r of rivals) m = Math.min(m, Math.abs((r % W) - (c % W)) + Math.abs(((r / W) | 0) - ((c / W) | 0))); v += (diff.aggro * 0.6) / (1 + m); }
     if (S.adv && !S.doorOpen && !bv && S.enemies.some((e) => e.alive)) { // drift towards enemies (bosses especially)
       let m = 99; for (const e of S.enemies) if (e.alive) m = Math.min(m, Math.abs(near(e.x) - (c % W)) + Math.abs(near(e.y) - ((c / W) | 0)));
       v += 0.5 / (1 + m);
     }
+    if (late) { const k = S.sdOrder.indexOf(c); v += 2.5 * (k < 0 ? 1 : k / S.sdOrder.length); }
     if (diff.wander) v += (((Math.imul(c + 7, 2654435761) ^ st.seed) >>> 0) % 1000) / 1000 * diff.wander;
     const sc = v / (1 + d * 0.22);
     scores[c] = sc;
@@ -201,8 +210,11 @@ function plan(S, p, st, D, ban, diff, cur) {
   if (best === cur) {
     if (bestBomb > 0 && p.used < p.bombs) {
       const esc = escapeAfterBomb(S, p, cur, ban, care);
-      if (esc) { st.plantAt = cur; st.path = esc; st.goal = esc[esc.length - 1]; }
+      if (esc) { st.plantAt = cur; st.path = esc; st.goal = esc[esc.length - 1]; return; }
     }
+    // nothing to do here (or no way out after a bomb): the next best spot
+    let b2 = -1, s2 = 0.05; for (const c of R.order) if (c !== cur && scores[c] > s2) { s2 = scores[c]; b2 = c; }
+    if (b2 >= 0) { st.path = pathTo(R, b2); st.goal = b2; }
     return;
   }
   st.path = pathTo(R, best); st.goal = best;
@@ -211,7 +223,7 @@ function plan(S, p, st, D, ban, diff, cur) {
 export function escapeAfterBomb(S, p, cur, ban, care = 0.3) {
   const x = cur % W, y = (cur / W) | 0;
   const D2 = dangerMap(S, p.remote ? p.i : -1, { x, y, r: p.range, t: p.remote ? 1.6 : S.fuse });
-  const R = search(S, p, D2, ban, care);
+  const R = search(S, p, D2, ban, care, 40, cur);
   let best = -1, bt = INF;
   for (const c of R.order) if (c !== cur && safeCell(D2, ban, c) && R.time[c] < bt) { bt = R.time[c]; best = c; }
   if (best < 0 || bt > (p.remote ? 1.6 : S.fuse) - care) return null;

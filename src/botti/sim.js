@@ -426,7 +426,12 @@ export class BottiSim {
       c: String.fromCharCode(...this.cells.map((v) => 48 + v)), it: String.fromCharCode(...this.items.map((v) => 48 + v)), F, P, B, E,
       d: this.door ? [this.door.x, this.door.y, this.door.shown ? 1 : 0, this.doorOpen ? 1 : 0] : null, sd: this.sdi, hu: this.hurry ? 1 : 0, nm: this.name,
     };
-    if (full) { s.h = Array.from(this.hidden); s.r = this.r.get(); s.ar = this.ar.get(); s.ct = Array.from(this.crateT, (v) => Math.round(v * 1000)); }
+    if (full) {
+      s.h = Array.from(this.hidden); s.r = this.r.get(); s.ar = this.ar.get(); s.ct = Array.from(this.crateT);
+      // exact restore: every mutable field (AI scratch state excluded)
+      const plain = (o, skip) => { const c = {}; for (const k in o) if (!skip.includes(k)) c[k] = o[k]; return c; };
+      s.X = { pl: this.players.map((p) => plain(p, ['ai', 'botOut'])), bo: this.bombs.map((b) => ({ ...b })), en: this.enemies.map((e) => ({ ...e })), fo: Array.from(this.fireOwn), fi: Array.from(this.fire), base: Array.from(this.base), misc: { graceT: this.graceT, sdT: this.sdT, bombId: this.bombId, entId: this.entId, done: this.done, fuse: this.fuse } };
+    }
     return s;
   }
   applySnapshot(s) {
@@ -451,21 +456,27 @@ export class BottiSim {
     this.boss = this.enemies.find((e) => e.boss) || null;
     if (s.d) { this.door = { x: s.d[0], y: s.d[1], shown: !!s.d[2] }; this.doorOpen = !!s.d[3]; } else { this.door = null; this.doorOpen = false; }
     this.sdi = s.sd; this.hurry = !!s.hu;
-    if (s.h) { this.hidden = Int8Array.from(s.h); this.r.set(s.r); this.ar.set(s.ar); this.crateT = Float32Array.from(s.ct, (v) => v / 1000); }
+    if (s.h) { this.hidden = Int8Array.from(s.h); this.r.set(s.r); this.ar.set(s.ar); this.crateT = Float32Array.from(s.ct); }
+    if (s.X) {
+      s.X.pl.forEach((q, i) => { if (this.players[i]) Object.assign(this.players[i], q, { ai: null }); });
+      this.bombs = s.X.bo.map((b) => ({ ...b })); this.rebuildBombs();
+      this.enemies = s.X.en.map((e) => ({ ...e })); this.boss = this.enemies.find((e) => e.boss) || null;
+      this.fireOwn = Int8Array.from(s.X.fo); this.fire = Float32Array.from(s.X.fi); this.base = Uint8Array.from(s.X.base); Object.assign(this, s.X.misc);
+    }
     return this;
   }
   hash() { return hashStr(JSON.stringify(this.snapshot(true))); }
 }
 
-// cells of the arena from the outer ring inwards (sudden death), leaving the 3x3 centre
+// cells of the arena from the outer ring inwards (sudden death), down to the very last one
 function spiral() {
   const out = [];
   let x0 = 1, y0 = 1, x1 = W - 2, y1 = H - 2;
-  while (x1 - x0 > 2 && y1 - y0 > 2) {
+  while (x0 <= x1 && y0 <= y1) {
     for (let x = x0; x <= x1; x++) out.push(idx(x, y0));
     for (let y = y0 + 1; y <= y1; y++) out.push(idx(x1, y));
-    for (let x = x1 - 1; x >= x0; x--) out.push(idx(x, y1));
-    for (let y = y1 - 1; y > y0; y--) out.push(idx(x0, y));
+    if (y1 > y0) for (let x = x1 - 1; x >= x0; x--) out.push(idx(x, y1));
+    if (x1 > x0) for (let y = y1 - 1; y > y0; y--) out.push(idx(x0, y));
     x0++; y0++; x1--; y1--;
   }
   return out;
