@@ -93,7 +93,7 @@ export class MinigolfGame {
     if (this.ghost) this.ghost.ball.g.visible = false;
     this.queue = []; this.over.innerHTML = ''; this.phase = 'intro';
     this.ci = 0; this.cur = this.players[0];
-    this.introT = this.introT0 = 3.1; this.slow = 0;
+    this.introT = this.introT0 = 1.9; this.slow = 0;
     const ov = this.overviewPose();
     this.cam.pos.copy(ov.pos); this.cam.look.copy(ov.look);
     this.beginTurn(true);
@@ -214,7 +214,7 @@ export class MinigolfGame {
     this.later(0.25, () => { this.confetti(P.p, true); this.snd(() => sfx.levelup?.()); });
     this.later(0.9, () => {
       if (this.dead) return;
-      this.startReplay({ P, shots: [P.shots[P.shots.length - 1]], slow: 0.5, done: () => { P.ball.g.visible = false; this.afterShot(); } });
+      this.startReplay({ P, shots: [P.shots[P.shots.length - 1]], slow: 0.7, done: () => { P.ball.g.visible = false; this.afterShot(); } });
     });
   }
   skipIntro() { if (this.phase === 'intro' && this.introT > 0.05) this.introT = 0.05; }

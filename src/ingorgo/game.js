@@ -994,7 +994,7 @@ export class IngorgoGame {
     // ferry
     if (this.ferry) {
       const drag = this.drag?.ferry;
-      if (!drag) { const target = this.s[B.n], k = 160; this.fvel += ((target - this.fvp) * k - this.fvel * 2 * Math.sqrt(k)) * dt; this.fvp += this.fvel * dt; if (Math.abs(target - this.fvp) < 0.001 && Math.abs(this.fvel) < 0.01) { this.fvp = target; this.fvel = 0; } }
+      if (!drag) { const target = this.s[B.n], k = 160, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; for (let q = 0; q < n; q++) { this.fvel += ((target - this.fvp) * k - this.fvel * 2 * Math.sqrt(k)) * h; this.fvp += this.fvel * h; } if (Math.abs(target - this.fvp) < 0.001 && Math.abs(this.fvel) < 0.01) { this.fvp = target; this.fvel = 0; } }
       this.placeFerry();
       if (this.ferryShake > 0) { this.ferryShake -= dt; this.ferry.position.x += Math.sin(this.clock * 60) * 0.03 * this.ferryShake; }
       this.ferry.position.y = Math.sin(this.clock * 1.7) * 0.012;
@@ -1044,7 +1044,9 @@ export class IngorgoGame {
     else if (!v.dragging) {
       const target = v.kbTarget ?? this.s[v.i];
       if (target !== EXITED) {
-        const k = 190; v.vel += ((target - v.vp) * k - v.vel * 2 * Math.sqrt(k) * 0.9) * dt; v.vp += v.vel * dt;
+        // sub-stepped: one big frame (dt up to 0.1 on a slow device) would make this stiff spring diverge
+        const k = 190, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n;
+        for (let q = 0; q < n; q++) { v.vel += ((target - v.vp) * k - v.vel * 2 * Math.sqrt(k) * 0.9) * h; v.vp += v.vel * h; }
         if (Math.abs(target - v.vp) < 0.0008 && Math.abs(v.vel) < 0.01) { v.vp = target; v.vel = 0; }
       }
     }
