@@ -36,6 +36,7 @@ export const MODES = {
   re: { name: 'Re della collina', icon: 'trophy', desc: 'Tieni da solo il cerchio al centro: 45 secondi di corona e hai vinto. Tutti daranno la caccia al re.' },
   ondate: { name: 'Sopravvivenza', icon: 'alert', desc: 'Ondate sempre più grosse di demolitori, tutti contro di te. Ogni ondata respinta ripara un po’ l’auto.' },
   distruzione: { name: 'Demolizione a tempo', icon: 'hourglass', desc: 'Pista sbarrata da muri di casse e barili: ogni oggetto distrutto toglie tempo al cronometro.' },
+  scuola: { name: 'Scuola guida', icon: 'steering', desc: 'Una lezione di un minuto: gas, sterzo, nitro, riposizionamento e speronamento.' },
   parco: { name: 'Giro libero', icon: 'play', desc: 'Nessuna regola: salti, giro della morte, muri di casse. Esci dalla pausa quando vuoi.' },
 };
 export const MEDALS = ['Nessuna', 'Bronzo', 'Argento', 'Oro'];
@@ -80,7 +81,19 @@ export const CUPS = [
     { id: 'g4', name: 'Caccia al porto', mode: 'caccia', venue: 'porto', opponents: 4, prize: 20000, aiBoost: 1.02 },
     { id: 'g5', name: 'La resa dei conti', mode: 'derby', venue: 'fossa', opponents: 7, prize: 25000, aiBoost: 1.03 },
   ] },
+  // v8: the sixth cup remixes the old venues and modes with twists: night, rain and mirrored circuits.
+  // Completing it pays a one-off purse on top of the event prizes.
+  { id: 'controcorrente', name: 'Coppa Controcorrente', sub: 'Vecchie piste, regole nuove: di notte, sotto la pioggia, a specchio', stars: 50, color: '#b46bff', bonus: 25000, events: [
+    { id: 'x1', name: 'Specchio di cava', mode: 'race', venue: 'cava', opponents: 7, prize: 22000, weather: 'notte', mirror: true, aiBoost: 1.01 },
+    { id: 'x2', name: 'Diluvio al porto', mode: 'elim', venue: 'porto', opponents: 6, prize: 22000, weather: 'pioggia', aiBoost: 1.01 },
+    { id: 'x3', name: 'Corona sotto il temporale', mode: 're', venue: 'catino', opponents: 5, prize: 23000, weather: 'pioggia' },
+    { id: 'x4', name: 'Lepre di mezzanotte', mode: 'caccia', venue: 'pineta', opponents: 4, prize: 24000, weather: 'notte', mirror: true, aiBoost: 1.02 },
+    { id: 'x5', name: 'Il gran finale a specchio', mode: 'race', venue: 'discarica', opponents: 7, prize: 32000, weather: 'pioggia', mirror: true, aiBoost: 1.03 },
+  ] },
 ];
+// the twists of an event, for the cards and the results
+export const WX_TAG = { pioggia: 'Pioggia', notte: 'Notte', tramonto: 'Tramonto', sereno: 'Sereno' };
+export function twistsOf(ev) { return [ev.weather && WX_TAG[ev.weather], ev.mirror && 'A specchio'].filter(Boolean); }
 export const ALL_EVENTS = CUPS.flatMap((c) => c.events.map((e) => ({ ...e, cup: c.id })));
 export const eventById = (id) => ALL_EVENTS.find((e) => e.id === id) || null;
 
@@ -101,6 +114,7 @@ export function medalFor(mode, r) {
   if (mode === 'squadre') return r.teamWon ? (r.alive ? 3 : 2) : (r.kills || 0) >= 1 ? 1 : 0;
   if (mode === 'ondate') { const w = r.waves || 0; return w >= 6 ? 3 : w >= 4 ? 2 : w >= 2 ? 1 : 0; }
   if (mode === 'parco') return 0;
+  if (mode === 'scuola') { const n = r.steps || 0; return n >= 5 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0; }
   return r.pos === 1 ? 3 : r.pos === 2 ? 2 : r.pos === 3 ? 1 : 0;
 }
 // payout for an event result (career events pay their own purse; free play pays by medal/position)
@@ -142,6 +156,14 @@ export const CHALLENGES = [
   { id: 'meccanico', name: 'Mani di grasso', desc: 'Porta un potenziamento al livello massimo', prize: 3000, icon: 'wrench', check: (r, p) => Object.values(p.garage || {}).some((t) => Object.values(t).some((l) => l >= 3)) },
   { id: 'collezione', name: 'Collezionista', desc: 'Possiedi 5 auto', prize: 8000, icon: 'factory', check: (r, p) => p.owned.length >= 5 },
   { id: 'ferraglia', name: 'Re della ferraglia', desc: 'Tutti gli ori nella Coppa Ferraglia', prize: 8000, icon: 'medal', check: (r, p) => CUPS[0].events.every((e) => p.career.res[e.id]?.medal === 3) },
+  { id: 'specchio', name: 'Specchio riflesso', desc: 'Vinci una gara su un circuito a specchio', prize: 6000, icon: 'flag', check: (r) => r.mirror && r.mode === 'race' && r.pos === 1 },
+  { id: 'diluvio', name: 'Diluvio universale', desc: 'Vinci una gara o un’eliminazione sotto la pioggia', prize: 6000, icon: 'bolt', check: (r) => r.weather === 'pioggia' && ['race', 'elim'].includes(r.mode) && r.pos === 1 },
+  { id: 'nottambulo', name: 'Nottambulo', desc: 'Vinci una gara di notte', prize: 5000, icon: 'star', check: (r) => r.weather === 'notte' && r.mode === 'race' && r.pos === 1 },
+  { id: 'corona', name: 'Re della collina', desc: 'Vinci un Re della collina', prize: 5000, icon: 'trophy', check: (r) => r.mode === 're' && r.pos === 1 },
+  { id: 'imbattibile', name: 'Imbattibile', desc: 'Respingi tutte e sei le ondate di Sopravvivenza', prize: 7000, icon: 'shield', check: (r) => r.mode === 'ondate' && (r.waves || 0) >= 6 },
+  { id: 'patente', name: 'Patente di guida', desc: 'Completa la Scuola guida', prize: 2000, icon: 'steering', check: (r, p) => !!p.tutorial?.done },
+  { id: 'sei', name: 'Sei coppe in bacheca', desc: 'Concludi tutte e sei le coppe della carriera', prize: 15000, icon: 'medal', check: (r, p) => CUPS.every((c) => p.cupDone?.[c.id]) },
+  { id: 'controcorrente', name: 'Re della Controcorrente', desc: 'Tutti gli ori nella Coppa Controcorrente', prize: 40000, icon: 'trophy', check: (r, p) => CUPS.find((c) => c.id === 'controcorrente').events.every((e) => p.career.res[e.id]?.medal === 3) },
   { id: 'campione', name: 'Campione del Rottame', desc: 'Tutti gli ori nel Gran Premio Rottame', prize: 30000, icon: 'trophy', check: (r, p) => CUPS.find((c) => c.id === 'finale').events.every((e) => p.career.res[e.id]?.medal === 3) },
 ];
 // evaluate after an event: marks and pays new challenges, returns the list completed now
