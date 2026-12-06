@@ -78,7 +78,7 @@ export class KartView {
       const blob = new THREE.Mesh(new THREE.CircleGeometry(1.5, 16).rotateX(-Math.PI / 2), blobMat()); sc.add(blob);
       const shield = makeShield(); shield.visible = false; m.add(shield); shield.position.y = 0.9;
       const mag = makeMagnet(); mag.visible = false; mag.position.set(0, 1.2, 1.9); m.add(mag);
-      const tag = k.human >= 0 && (this.o.views || 1) > 1 ? tagSprite(`G${k.human + 1}`, PCOL[k.human]) : null; if (tag) { tag.position.y = 2.9; m.add(tag); }
+      const tag = k.human >= 0 && (this.o.views || 1) > 1 ? tagSprite(`G${k.human + 1}`, PCOL[k.human]) : k.human >= 0 && this.o.tags && this.o.tags.skip !== i ? tagSprite(String(k.name || '').slice(0, 12), PCOL[k.human % PCOL.length]) : null; if (tag) { tag.position.y = 2.9; m.add(tag); }
       let balloons = null;
       if (S.battle) { balloons = []; for (let b = 0; b < 5; b++) { const bl = makeBalloon(k.human >= 0 ? PCOL[k.human] : ch.color); bl.position.set((b - 1) * 0.55, 2.6 + (b % 2) * 0.25, -1.1); m.add(bl); balloons.push(bl); } }
       // split-screen races: rival karts far from a camera are drawn as a baked stand-in
@@ -338,11 +338,12 @@ function blobMat() {
   return blobM;
 }
 function tagSprite(text, col) {
-  const c = document.createElement('canvas'); c.width = 96; c.height = 48; const g = c.getContext('2d');
-  g.fillStyle = col; g.beginPath(); g.roundRect(4, 4, 88, 36, 12); g.fill(); g.beginPath(); g.moveTo(40, 40); g.lineTo(56, 40); g.lineTo(48, 47); g.fill();
-  g.fillStyle = '#fff'; g.font = 'italic 900 28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 48, 23);
+  const W = text.length > 3 ? 240 : 96; // online name tags are wider than "G1"
+  const c = document.createElement('canvas'); c.width = W; c.height = 48; const g = c.getContext('2d');
+  g.fillStyle = col; g.beginPath(); g.roundRect(4, 4, W - 8, 36, 12); g.fill(); g.beginPath(); g.moveTo(W / 2 - 8, 40); g.lineTo(W / 2 + 8, 40); g.lineTo(W / 2, 47); g.fill();
+  g.fillStyle = '#fff'; g.font = `italic 900 ${W > 96 ? 24 : 28}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, 23, W - 20);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(1.6, 0.8, 1); s.renderOrder = 10; return s;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(1.6 * W / 96, 0.8, 1); s.renderOrder = 10; return s;
 }
 function makeCrane() {
   const g = new THREE.Group();

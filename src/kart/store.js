@@ -13,6 +13,7 @@ const DEF = {
   tt: {},         // trackKey -> { best, lap, medal }
   races: {},      // trackKey -> best place
   mp: { n: 2, mode: 'race', chars: ['baso', 'lella', 'pina', 'tito'], track: 'prato', arena: 'cortile', cls: 'normale', cup: 'basilico' },
+  net: { mode: 'race', track: 'prato', arena: 'cortile', cls: 'normale', cup: 'basilico', laps: 3 }, // online room settings (host)
   opt: { autoGas: true, ghost: true },
   gp: null,       // Grand Prix in progress
 };
@@ -22,7 +23,7 @@ export function kartLoad() {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (d && typeof d === 'object') {
       const p = { ...clone(DEF), ...d };
-      p.sel = { ...DEF.sel, ...(d.sel || {}) }; p.mp = { ...clone(DEF.mp), ...(d.mp || {}) }; p.opt = { ...DEF.opt, ...(d.opt || {}) };
+      p.sel = { ...DEF.sel, ...(d.sel || {}) }; p.mp = { ...clone(DEF.mp), ...(d.mp || {}) }; p.opt = { ...DEF.opt, ...(d.opt || {}) }; p.net = { ...DEF.net, ...(d.net || {}) };
       for (const k of ['chars', 'bodies', 'wheels', 'paints']) if (!Array.isArray(p[k]) || !p[k].length) p[k] = clone(DEF[k]);
       for (const k of ['trophies', 'tt', 'races']) p[k] = { ...(d[k] || {}) };
       if (!p.chars.includes(p.sel.char)) p.sel.char = p.chars[0];
@@ -31,6 +32,7 @@ export function kartLoad() {
       if (!p.paints.includes(p.sel.paint)) p.sel.paint = 'auto';
       if (!CLASSES.some((c) => c.id === p.cls) || !clsOpen(p, p.cls)) p.cls = 'normale';
       if (!CLASSES.some((c) => c.id === p.mp.cls) || !clsOpen(p, p.mp.cls)) p.mp.cls = 'normale';
+      if (!CLASSES.some((c) => c.id === p.net.cls) || !clsOpen(p, p.net.cls)) p.net.cls = 'normale';
       p.coins = Math.max(0, Math.floor(+p.coins || 0));
       return p;
     }
