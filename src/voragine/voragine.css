@@ -135,9 +135,15 @@
 .vg-combo.pop { animation: vgcombo .25s ease-out; }
 @keyframes vgcombo { from { transform: rotate(-6deg) scale(1.35); } to { transform: rotate(-6deg) scale(1); } }
 .vg-lab.edge { border: 1px solid rgba(255,255,255,.4); }
-.vg-lab.edge.danger { background: #d7263d; animation: vgpulse .6s ease-in-out infinite alternate; }
-.vg-lab.edge.danger::before { content: '⚠ '; }
-.vg-lab.edge.prey::before { content: '◎ '; }
+.vg-lab.edge.danger { background: #d7263d; }
+.vg-lab.edge.prey { background: #1f9d63; }
+.vg-lab.edge.even { background: #8a6d1d; }
+.vg-lab .vg-arr { display: none; font-style: normal; margin-right: 6px; font-size: 15px; line-height: 1; vertical-align: -1px; }
+.vg-lab.edge .vg-arr { display: inline-block; text-shadow: 0 0 6px rgba(0,0,0,.5); }
+.vg-lab.edge.danger .vg-arr { color: #ffd0d4; animation: vgarr .5s ease-in-out infinite alternate; }
+.vg-lab.edge.prey .vg-arr { color: #c9ffe4; }
+.vg-lab.edge.even .vg-arr { color: #ffe9a0; }
+@keyframes vgarr { to { opacity: .45; } }
 @media (max-width: 640px) { .vg-combo { font-size: 22px; top: 40%; } }
 
 /* missions, power-ups, big moments */
@@ -230,3 +236,5 @@
 .vg-feed { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .vg-feed li { padding: 3px 10px; background: rgba(8,10,16,.55); border-left: 3px solid var(--c, #fff); }
 @media (max-width: 640px) { .vg-feed { bottom: 70px; font-size: 12px; } .vg-x2 { font-size: 12px; } }
+.vg-city.locked { opacity: .55; filter: grayscale(.5); }
+.vg-new.vg-lock { background: #3a3f4c; color: #e8ebf2 !important; }

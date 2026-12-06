@@ -8,7 +8,7 @@ import { getSettings } from '../engine/state.js';
 import { gfxTier } from '../ui/quality.js';
 import { vgLoad, vgSave } from '../voragine/store.js';
 import { CITIES } from '../voragine/city.js';
-import { MODES, DIFFS, SKINS, TRAILS, TRACK_MAX, trackLevel, trackReward, matchXp, dailySpec } from '../voragine/meta.js';
+import { MODES, DIFFS, CITY_UNLOCK, cityOpen, SKINS, TRAILS, TRACK_MAX, trackLevel, trackReward, matchXp, dailySpec } from '../voragine/meta.js';
 import '../voragine/voragine.css';
 
 const V = { playing: false, game: null, from: 'launcher', result: null, daily: null };
@@ -17,6 +17,7 @@ const skinCss = (s) => s.css || s.color;
 
 function rewardChip(rw) {
   if (rw.type === 'skin') return `<i class="rw-skin" style="background:${skinCss(SKINS.find((s) => s.id === rw.id))}"></i>`;
+  if (rw.type === 'city') return `<i class="rw-trail" style="--c:${rw.color}"></i>`;
   if (rw.type === 'trail') return `<i class="rw-trail" style="--c:${rw.color}"></i>`;
   return `<i class="rw-coin">${icon('coin')}</i>`;
 }
@@ -45,7 +46,7 @@ function setup(p) {
     <div class="vg-setup">
       ${dailyCard(p)}
       <section><h3>Modalità</h3><div class="vg-opts">${Object.entries(MODES).map(([id, m]) => `<div class="vg-opt ${p.mode === id ? 'on' : ''}" data-a="vg-mode" data-id="${id}" tabindex="0">${icon(m.icon)}<b>${m.name}</b><span>${m.sub}</span>${p.best[`${id}:${p.city}`] ? `<em>Record ${fmt(p.best[`${id}:${p.city}`])}</em>` : ''}</div>`).join('')}</div></section>
-      <section><h3>Città</h3><div class="vg-opts vg-cities">${Object.entries(CITIES).map(([id, c]) => `<div class="vg-opt vg-city ${p.city === id ? 'on' : ''}" data-a="vg-city" data-id="${id}" tabindex="0" style="--sky:${c.sky};--fog:${c.fog}"><i class="vg-sky"></i>${id === 'porto' || id === 'neve' ? '<em class="vg-new">Nuova</em>' : ''}<b>${c.name}</b><span>${c.sub}</span></div>`).join('')}</div></section>
+      <section><h3>Città</h3><div class="vg-opts vg-cities">${Object.entries(CITIES).map(([id, c]) => `<div class="vg-opt vg-city ${p.city === id ? 'on' : ''} ${cityOpen(id, p.xp) ? '' : 'locked'}" data-a="vg-city" data-id="${id}" tabindex="0" style="--sky:${c.sky};--fog:${c.fog}"><i class="vg-sky"></i>${cityOpen(id, p.xp) ? (CITY_UNLOCK[id] ? '<em class="vg-new">Nuova</em>' : '') : `<em class="vg-new vg-lock">Livello ${CITY_UNLOCK[id]}</em>`}<b>${c.name}</b><span>${c.sub}</span></div>`).join('')}</div></section>
       <section class="vg-row2">
         <div><h3>Difficoltà rivali</h3><div class="vg-seg">${Object.entries(DIFFS).map(([id, d]) => `<button class="${p.diff === id ? 'on' : ''}" data-a="vg-diff" data-id="${id}">${d.name}</button>`).join('')}</div>
           <h3 class="mt16">Comandi</h3><div class="vg-keys"><span><span class="kbd">Mouse</span> la voragine segue il puntatore</span><span><span class="kbd">W A S D</span> / <span class="kbd">Frecce</span> muovi</span><span><span class="kbd">Touch</span> trascina per muovere</span><span><span class="kbd">Stick</span> controller</span><span><span class="kbd">Esc</span> / <span class="kbd">P</span> pausa</span></div>
@@ -95,7 +96,7 @@ registerScreen({
     if (params?.from) V.from = params.from; else if (params?.to === 'voragine') V.from = 'launcher';
     // the Baso Hub can preselect a mode/city, or start straight away
     // (once: App.refresh() renders with the same params, and must not undo the player's own pick)
-    if (params?.mode || params?.city) { const p = vgLoad(); if (MODES[params.mode]) p.mode = params.mode; if (CITIES[params.city]) p.city = params.city; vgSave(p); delete params.mode; delete params.city; }
+    if (params?.mode || params?.city) { const p = vgLoad(); if (MODES[params.mode]) p.mode = params.mode; if (CITIES[params.city] && cityOpen(params.city, p.xp)) p.city = params.city; vgSave(p); delete params.mode; delete params.city; }
     if (params?.quick && !V.playing && !V.quickDone) { V.quickDone = true; V.playing = true; V.daily = null; }
     if (V.playing) return `<div class="vg-stage"><div class="vg-root" id="vg-root"><div class="vg-loading">Si apre la terra…</div></div><div class="vg-over" id="vg-over"></div></div>`;
     return setup(vgLoad());
@@ -138,6 +139,7 @@ registerScreen({
           else if (rw.type === 'skin' && !st.owned.includes(rw.id)) st.owned.push(rw.id);
           else if (rw.type === 'trail' && !st.trails.includes(rw.id)) { st.trails.push(rw.id); if (st.trail === 'nessuna') st.trail = rw.id; }
         }
+        for (const [cid, lv] of Object.entries(CITY_UNLOCK)) if (lv > before && lv <= after) r.unlocks.push({ type: 'city', name: `Città ${CITIES[cid].name}`, lvl: lv, color: CITIES[cid].sky });
         vgSave(st);
         V.result = r;
         setTimeout(() => {
@@ -154,7 +156,10 @@ registerScreen({
   unmount() { stopGame(); V.playing = false; V.quickDone = false; },
   actions: {
     'vg-mode'(el) { const p = vgLoad(); p.mode = el.dataset.id; vgSave(p); App.refresh(); },
-    'vg-city'(el) { const p = vgLoad(); p.city = el.dataset.id; vgSave(p); App.refresh(); },
+    'vg-city'(el) {
+      const p = vgLoad(), id = el.dataset.id;
+      if (!cityOpen(id, p.xp)) { sfx.bad?.(); App.toast('Città bloccata', `«${CITIES[id].name}» si apre al livello ${CITY_UNLOCK[id]} del Percorso Voragine: guadagni XP a ogni partita.`, 'bad'); return; }
+      p.city = id; vgSave(p); App.refresh(); },
     'vg-diff'(el) { const p = vgLoad(); p.diff = el.dataset.id; vgSave(p); App.refresh(); },
     'vg-skin'(el) {
       const p = vgLoad(), s = SKINS.find((x) => x.id === el.dataset.id); if (!s) return;

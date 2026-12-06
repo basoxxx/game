@@ -94,7 +94,7 @@ export const GAMES = [
   {
     id: 'voragine', category: 'Arcade', section: 'Voragine', title: 'Voragine', genre: 'Arcade · città', accent: '#8b5cff',
     desc: 'Sei una voragine che si apre in città: inghiotti tutto ciò che è più piccolo di te, cresci e divora le voragini rivali.',
-    stat: () => { const p = vgLoad(); const b = vgBestOverall(p); return b ? `Record ${b.toLocaleString('it-IT')} punti · ${p.games} partite` : '2 minuti, una città intera da divorare'; },
+    stat: () => { const p = vgLoad(); const b = vgBestOverall(p); return b ? `Record ${b.toLocaleString('it-IT')} punti · ${p.games} partite` : '2 minuti, 7 città e 26 missioni da divorare'; },
     tags: ['arcade', 'città', 'voragine', 'battaglia'], players: { local: [1, 1] },
     achievements: [{ id: 'p10', name: 'Fame nera', desc: 'Apri Voragine 10 volte', plays: 10 }, { id: 'w10', name: 'Divoratrice', desc: 'Vinci 10 partite', wins: 10 }],
     play: () => App.go('voragine', { from: 'launcher' }),
