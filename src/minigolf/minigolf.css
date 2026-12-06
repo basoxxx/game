@@ -228,3 +228,9 @@
 .mge-qr { text-align: center; margin-top: 12px; }
 .mge-qrsvg { width: 200px; max-width: 70vw; margin: 0 auto; background: #fff; border-radius: 10px; padding: 6px; }
 .mge-qrsvg svg { width: 100%; height: auto; display: block; }
+
+/* online */
+.mg-online .mg-seg { flex-wrap: wrap; border-radius: 16px; max-width: 100%; }
+.mg-online .mg-card-btns { margin-top: 6px; }
+.mg-wait { align-self: center; color: var(--text2); font-size: 14px; padding: 0 8px; }
+.mg-players span.me b { text-decoration: underline; }
