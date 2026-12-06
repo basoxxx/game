@@ -24,7 +24,7 @@ const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--ignore-gp
 const ctx = await browser.newContext({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 });
 async function newPage(tag) {
   const p = await ctx.newPage(); p.setDefaultTimeout(30000);
-  p.on('pageerror', (e) => fail(`${tag} pageerror: ${e.message}`));
+  p.on('pageerror', (e) => fail(`${tag} pageerror: ${e.message} ${process.env.DBG ? e.stack : ""}`));
   p.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) fail(`${tag} console: ${m.text().slice(0, 300)}`); });
   await p.addInitScript(() => {
     if (localStorage.getItem('sp-net-e2e')) return;
@@ -60,7 +60,7 @@ check(info[0].hum.join() === 'Anna,Bruno' && info[1].hum.join() === 'Anna,Bruno'
 check(info[0].names.join() === info[1].names.join() && info[0].seed === info[1].seed, 'stesse rivali e stesso seme');
 
 // the two humans are kept shielded so the scripted checks do not depend on the random arena
-await A.evaluate(() => { window.__shield = setInterval(() => { const S = window.__serpentone.sim; for (const i of [0, 1]) if (S.snakes[i].alive) S.snakes[i].spawnT = 5; }, 100); });
+await A.evaluate(() => { window.__shield = setInterval(() => { const S = window.__serpentone?.sim; if (!S) return; for (const i of [0, 1]) if (S.snakes[i].alive) S.snakes[i].spawnT = 5; }, 100); });
 
 console.log('▸ il mondo segue l’host');
 await Promise.all([A, B].map((p) => p.waitForFunction(() => window.__serpentone.count <= 0 && window.__serpentone.sim.time > 1.5, null, { timeout: 40000 })));
