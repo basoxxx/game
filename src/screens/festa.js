@@ -10,6 +10,7 @@ import { CHARS, HATS, charById, hatById } from '../festa/roster.js';
 import { MINIGAMES, MINI } from '../festa/mini/index.js';
 import { DEVICES, devById, defaultDevices, isTouchDevice } from '../festa/input.js';
 import { SLOT_COLORS } from '../festa/mini/base.js';
+import { BOARDS, ITEMS } from '../festa/party.js';
 import { FestaNet, PadClient, autoSeat, cyclePadChar, seatOfPad } from '../festa/net.js';
 import { normCode } from '../net/transport.js';
 import '../festa/festa.css';
@@ -17,7 +18,7 @@ import '../festa/festa.css';
 const V = { page: 'home', mode: 'board', from: 'launcher', playing: false, session: null, cfg: null, seat: 0, pad: null, qr: null };
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const MODES = {
-  board: { name: 'Tabellone', icon: 'board', desc: 'Il gioco da tavolo: dado, caselle, monete e stelle. Un minigioco a ogni turno, premi finali e podio.' },
+  board: { name: 'Tabellone', icon: 'board', desc: 'Il gioco da tavolo: dado, caselle, monete, stelle e oggetti del negozio. Un minigioco a ogni turno, premi finali e podio.' },
   torneo: { name: 'Torneo', icon: 'trophy', desc: 'Scegli i minigiochi: il primo che ne vince N è il campione.' },
   train: { name: 'Allenamento', icon: 'target', desc: 'Qualsiasi minigioco, da solo contro la CPU o in compagnia.' },
   chars: { name: 'Personaggi', icon: 'palette', desc: 'Sblocca personaggi e cappelli con le monete della festa.' },
@@ -40,18 +41,27 @@ function bean(ch, hat, size = 64) {
     <rect x="-15" y="-24" width="30" height="34" rx="15" fill="${ch.color}"/><ellipse cx="-5" cy="-12" rx="4.5" ry="5" fill="#fff"/><ellipse cx="5" cy="-12" rx="4.5" ry="5" fill="#fff"/><circle cx="-4.5" cy="-11" r="2.2" fill="#111"/><circle cx="5.5" cy="-11" r="2.2" fill="#111"/>${HAT_SVG[hat] || ''}</svg>`;
 }
 
+// a small top-down map of a board (the loop of spaces in their colours) for the setup picker
+const MAP_COL = { blu: '#2f8cff', rosso: '#ff4d4d', evento: '#2fd36b', bonus: '#ffc21a', negozio: '#a45cff' };
+function mapSvg(b) {
+  const S = b.spaces, xs = S.map((s) => s.x), zs = S.map((s) => s.z), x0 = Math.min(...xs) - 2, x1 = Math.max(...xs) + 2, z0 = Math.min(...zs) - 2, z1 = Math.max(...zs) + 2;
+  const bg = b.id === 'vulcano' ? '<rect x="-100" y="-100" width="400" height="400" fill="#ff7a3d"/>' : '<rect x="-100" y="-100" width="400" height="400" fill="#2aa8e8"/>';
+  const path = S.map((s, i) => `${i ? 'L' : 'M'}${s.x.toFixed(1)} ${s.z.toFixed(1)}`).join(' ') + 'Z';
+  return `<svg class="fz-mapsvg" viewBox="${x0} ${z0} ${x1 - x0} ${z1 - z0}" aria-hidden="true">${bg}<path d="${path}" fill="none" stroke="${b.id === 'vulcano' ? '#3a2a28' : '#f6e7c4'}" stroke-width="2.4" stroke-linejoin="round"/>${S.map((s) => `<circle cx="${s.x.toFixed(1)}" cy="${s.z.toFixed(1)}" r="1.1" fill="${MAP_COL[s.type]}"/>`).join('')}</svg>`;
+}
+
 // a board party left half-way (saved between turns): resume it or throw it away
 function resumeCard() {
   const S = feLoadBoard(); if (!S) return '';
   const B = S.B, who = (S.cfg.seats || []).slice(0, S.cfg.n).map((s, i) => `<i style="background:${SLOT_COLORS[i]}">${esc(charById(s.char).name.split(' ')[0])}</i>`).join('');
   const when = new Date(S.at || Date.now()).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  return `<div class="fz-resume"><div><b>Festa in sospeso</b><span>Tabellone · turno ${Math.min(B.round, B.rounds)} di ${B.rounds} · ${S.cfg.n} giocatori · ${esc(when)}</span><span class="who">${who}</span></div>
+  return `<div class="fz-resume"><div><b>Festa in sospeso</b><span>${esc(BOARDS[B.map]?.name || 'Tabellone')} · turno ${Math.min(B.round, B.rounds)} di ${B.rounds} · ${S.cfg.n} giocatori · ${esc(when)}</span><span class="who">${who}</span></div>
     <div class="fz-btns"><button class="btn primary" data-a="fz-resume">${icon('play')} Riprendi la festa</button><button class="btn" data-a="fz-discard">Abbandona</button></div></div>`;
 }
 function home(d) {
   const st = d.stats;
   return `<div class="full-screen fz-menu">
-    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Party', title: 'Festa Baso', sub: 'Il party game di tutto il Baso Hub: 15 minigiochi da 30-60 secondi per 2-4 giocatori sullo stesso schermo, con tabellone, torneo e allenamento.', right: `<div class="fz-wallet"><div class="w-k">Monete festa</div><b>${icon('coin')} ${fmt(d.coins)}</b><div class="w-s">${st.boards} feste · ${st.kings} corone · ${st.miniWins} minigiochi vinti</div></div>` })}
+    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Party', title: 'Festa Baso', sub: 'Il party game di tutto il Baso Hub: ${MINIGAMES.length} minigiochi da 30-60 secondi per 2-4 giocatori sullo stesso schermo, con due tabelloni, torneo e allenamento.', right: `<div class="fz-wallet"><div class="w-k">Monete festa</div><b>${icon('coin')} ${fmt(d.coins)}</b><div class="w-s">${st.boards} feste · ${st.kings} corone · ${st.miniWins} minigiochi vinti</div></div>` })}
     ${resumeCard()}
     <div class="fz-modes">${Object.entries(MODES).map(([id, m]) => `<button class="fz-mode" data-a="fz-mode" data-id="${id}" style="--c:${{ board: '#ff4d6d', torneo: '#ffc21a', train: '#2f8cff', chars: '#2fd36b' }[id]}">${icon(m.icon)}<b>${m.name}</b><span>${m.desc}</span></button>`).join('')}</div>
     <section class="fz-sec"><h3>I minigiochi</h3><div class="fz-minis">${MINIGAMES.map((m) => { const s = st.perMini[m.id]; return `<div class="fz-mcard" style="--c:${m.color}"><b>${esc(m.name)}</b><small>${esc(m.from)} · ${m.kind === 'team' ? 'a squadre' : m.kind === 'coop' ? 'cooperativo' : 'tutti contro tutti'}</small><span>${esc(m.desc)}</span>${s ? `<em>${s.won}/${s.played} vinti</em>` : ''}</div>`; }).join('')}</div></section>
@@ -122,6 +132,7 @@ function setup(d) {
       <div class="fz-seats">${[0, 1, 2, 3].map((k) => seatCard(d, k, Math.max(n, m === 'train' ? 1 : 2), m === 'train')).join('')}</div></section>
     <section class="fz-sec fz-net" id="fz-net">${netSection()}</section>
     <section class="fz-sec fz-opts">
+      ${m === 'board' ? `<div class="fz-mapsel"><h3>Tabellone</h3><div class="fz-maps">${Object.values(BOARDS).map((b) => `<button class="fz-map ${(o.board || 'isola') === b.id ? 'on' : ''}" data-a="fz-map" data-v="${b.id}">${mapSvg(b)}<b>${esc(b.name)}</b><span>${esc(b.desc)}</span></button>`).join('')}</div><p class="fz-note">Negozio (casella viola): ${Object.values(ITEMS).map((it) => `<b>${esc(it.name)}</b> ${it.cost} monete`).join(' · ')}. Gli oggetti si usano prima di tirare il dado.</p></div>` : ''}
       ${m === 'board' ? `<div><h3>Turni</h3>${seg('fz-rounds', o.rounds, [[5, '5 · breve'], [8, '8'], [12, '12 · lunga']])}</div>` : ''}
       ${m === 'torneo' ? `<div><h3>Vittorie per il titolo</h3>${seg('fz-target', o.target, [[3, '3'], [5, '5'], [7, '7']])}</div>` : ''}
       <div><h3>CPU</h3>${seg('fz-diff', o.diff, [[0, 'Facile'], [1, 'Normale'], [2, 'Difficile']])}</div>
@@ -146,7 +157,7 @@ function buildCfg(d, mini) {
   const o = d.opts, n = Math.max(V.mode === 'train' ? 1 : 2, o.n);
   const N = Math.max(2, n); // a training match always has at least one CPU rival
   const seats = d.seats.slice(0, N).map((s, k) => { const dev = k < n ? s.dev || 'cpu' : 'cpu', nk = devById(dev).net; return { ...s, dev, ...(nk != null && FestaNet.current?.pads[nk] ? { nick: FestaNet.current.pads[nk].name } : {}) }; });
-  return { mode: V.mode, n: N, seats, rounds: o.rounds, target: o.target, diff: o.diff, flat: o.flat, tier: gfxTier(), minis: o.minis?.length ? o.minis : MINIGAMES.map((x) => x.id), mini };
+  return { mode: V.mode, n: N, seats, board: o.board || 'isola', rounds: o.rounds, target: o.target, diff: o.diff, flat: o.flat, tier: gfxTier(), minis: o.minis?.length ? o.minis : MINIGAMES.map((x) => x.id), mini };
 }
 function stop() { V.session?.dispose(); V.session = null; }
 function ensureDevices(d) {
@@ -193,6 +204,7 @@ registerScreen({
     'fz-net-win'() { const N = FestaNet.current; if (!N) return; const u = new URL(N.url); u.searchParams.set('local', '1'); const w = window.open(u.href, '_blank'); if (!w) App.toast('Finestra bloccata', 'Il browser ha bloccato la nuova finestra: consenti i popup e riprova.', 'bad'); },
     'fz-mode'(el) { const id = el.dataset.id; if (id === 'chars') V.page = 'chars'; else { V.mode = id; V.page = 'setup'; const d = feLoad(); if (id === 'train' && d.opts.n > 1 && !d.seats.slice(1).some((s) => s.dev && s.dev !== 'cpu')) { d.opts.n = 1; feSave(d); } if (id !== 'train' && d.opts.n < 2) { d.opts.n = 2; feSave(d); } } App.refresh(); },
     'fz-n'(el) { const d = feLoad(); d.opts.n = +el.dataset.v; const def = defaultDevices(d.opts.n); d.seats.forEach((s, k) => { if (k < d.opts.n && (!s.dev || s.dev === 'cpu') && k > 0 && isTouchDevice()) s.dev = def[k]; }); feSave(d); App.refresh(); },
+    'fz-map'(el) { const d = feLoad(); d.opts.board = BOARDS[el.dataset.v] ? el.dataset.v : 'isola'; feSave(d); App.refresh(); },
     'fz-rounds'(el) { const d = feLoad(); d.opts.rounds = +el.dataset.v; feSave(d); App.refresh(); },
     'fz-target'(el) { const d = feLoad(); d.opts.target = +el.dataset.v; feSave(d); App.refresh(); },
     'fz-diff'(el) { const d = feLoad(); d.opts.diff = +el.dataset.v; feSave(d); App.refresh(); },
