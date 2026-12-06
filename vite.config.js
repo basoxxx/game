@@ -19,7 +19,7 @@ function swPlugin() {
       const links = [...html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)].map((m) => m[1]);
       const shell = ['./', 'index.html', ...links];
       const fonts = emitted.filter((f) => /\.woff2$/.test(f) && /latin-(?!ext)/.test(f));
-      const covers = existsSync(join(outDir, 'covers')) ? readdirSync(join(outDir, 'covers')).map((f) => 'covers/' + f) : [];
+      const covers = existsSync(join(outDir, 'covers')) ? readdirSync(join(outDir, 'covers')).filter((f) => /-480\.webp$/.test(f)).map((f) => 'covers/' + f) : [];
       const hashed = emitted.filter((f) => f !== 'index.html');
       const id = createHash('sha1').update(html).update(hashed.filter((f) => /\.(js|css)$/.test(f)).sort().join()).digest('hex').slice(0, 10);
       const out = readFileSync(sw, 'utf8').replace('__BUILD_ID__', id)
@@ -35,6 +35,10 @@ export default defineConfig({
   plugins: [swPlugin()],
   base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  build: { outDir: 'dist', assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 },
+  build: {
+    outDir: 'dist', assetsInlineLimit: 0, chunkSizeWarningLimit: 2400,
+    // rapier3d-compat embeds its wasm as base64 (~2.3 MB): keep it in its own long-cacheable chunk, loaded only by Derby.
+    rollupOptions: { output: { manualChunks(id) { if (id.includes('@dimforge/rapier3d-compat')) return 'rapier'; } } },
+  },
   server: { port: 5173, host: '127.0.0.1' },
 });

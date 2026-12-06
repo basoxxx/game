@@ -1,7 +1,7 @@
 // Baso Hub entry for Arcade Baso (a collection of six arcade games). Light: metadata, a store read,
 // the lazy screen. See src/hub/registry.js.
 import { arLoad, best } from '../../arcade/store.js';
-import { GAMES, GAME_IDS, dailySpec } from '../../arcade/meta.js';
+import { GAMES, GAME_IDS, dailySpec } from '../../arcade/meta-lite.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const go = (App, extra = {}) => App.go('arcade', { from: 'launcher', ...extra });

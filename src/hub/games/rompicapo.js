@@ -1,7 +1,7 @@
 // Baso Hub entry: Rompicapo (a collection of six quick puzzles). Light on purpose: metadata, a store
 // read for the progress line and the daily, lazy screen. See src/hub/registry.js.
 import { rpLoad } from '../../rompicapo/store.js';
-import { dailyInfo, GAMES } from '../../rompicapo/meta.js';
+import { dailyInfo, GAMES } from '../../rompicapo/meta-lite.js';
 
 const go = (App, extra = {}) => App.go('rompicapo', { from: 'launcher', ...extra });
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
