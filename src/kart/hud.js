@@ -1,6 +1,7 @@
 // Kart Baso — heads-up display, one per viewport: place, lap, item slot (with roulette), coins,
 // countdown, messages, speed lines, battle balloons, a mini map and the live standings.
 import { ITEMS, ITEM_IDS, charById } from './data.js';
+import { ROCKET } from './sim.js';
 
 export const PCOL = ['#ff3b6b', '#3b82f6', '#2fd77f', '#ffc928'];
 // item icons (inline SVG, 64×64)
@@ -32,7 +33,7 @@ export class Hud {
     if (!sim.battle && (players.length <= 2 || this.q4)) this.makeMap();
     if ((!this.multi && !o.compact) || this.q4) this.makeBoard();
     if (this.q4) { if (this.map) this.q4.appendChild(this.map); this.q4.appendChild(this.board); }
-    this.t = 0; this.last = {};
+    this.t = 0; this.last = {}; this.c0 = Math.max(3, sim.countT);
   }
   makeVp(p, i) {
     const d = document.createElement('div'); d.className = 'kt-vp'; d.style.setProperty('--pc', PCOL[i]);
@@ -43,11 +44,12 @@ export class Hud {
       <div class="kt-item"><div class="kt-item-in"></div><em></em></div>
       <div class="kt-coins">${COIN}<b>0</b></div>
       ${this.multi ? `<div class="kt-tag">G${i + 1}</div>` : ''}
-      <div class="kt-msg"></div><div class="kt-count"></div><div class="kt-wrong">Contromano!</div>
+      <div class="kt-msg"></div><div class="kt-count"></div><div class="kt-final"><span>Ultimo giro!</span></div>
+      <div class="kt-rocket"><div class="kt-rk-bar"><i class="z-stall"></i><i class="z-good"></i><i class="z-perf"></i><u></u><b></b></div><span></span></div><div class="kt-wrong">Contromano!</div>
       <div class="kt-speed"><b>0</b> km/h</div><div class="kt-drift"><i></i><i></i><i></i></div>`;
     this.el.appendChild(d);
     const q = (s) => d.querySelector(s);
-    return { d, pos: q('.kt-pos b'), lap: q('.kt-lap b'), time: q('.kt-time'), laps: q('.kt-laps'), item: q('.kt-item-in'), uses: q('.kt-item em'), slot: q('.kt-item'), coins: q('.kt-coins b'), msg: q('.kt-msg'), count: q('.kt-count'), wrong: q('.kt-wrong'), lines: q('.kt-lines'), flash: q('.kt-flash'), speed: q('.kt-speed b'), drift: q('.kt-drift'), balloons: q('.kt-balloons'), hits: q('.kt-hits'), last: {}, msgT: 0, roulT: 0 };
+    return { d, pos: q('.kt-pos b'), lap: q('.kt-lap b'), time: q('.kt-time'), laps: q('.kt-laps'), item: q('.kt-item-in'), uses: q('.kt-item em'), slot: q('.kt-item'), coins: q('.kt-coins b'), msg: q('.kt-msg'), final: q('.kt-final'), rocket: q('.kt-rocket'), rkNeedle: q('.kt-rk-bar b'), rkMark: q('.kt-rk-bar u'), rkLabel: q('.kt-rocket span'), count: q('.kt-count'), wrong: q('.kt-wrong'), lines: q('.kt-lines'), flash: q('.kt-flash'), speed: q('.kt-speed b'), drift: q('.kt-drift'), balloons: q('.kt-balloons'), hits: q('.kt-hits'), last: {}, msgT: 0, roulT: 0 };
   }
   makeMap() {
     const W = this.sim.world.main; const c = document.createElement('canvas'); c.className = 'kt-map'; c.width = 180; c.height = 180;
@@ -79,6 +81,29 @@ export class Hud {
     }
   }
   msg(i, text, cls = '', dur = 1.4) { const v = this.vp[i]; if (!v) return; v.msg.textContent = text; v.msg.className = 'kt-msg on ' + cls; v.msgT = dur; }
+  // final lap: a chequered banner sweeps across the view and the lap counter turns red
+  finalLap(i) { const v = this.vp[i]; if (!v) return; v.final.classList.remove('on'); void v.final.offsetWidth; v.final.classList.add('on'); v.lap?.parentElement.classList.add('final'); }
+  // rocket-start gauge under the countdown: the needle runs to "Via!", the mark shows when the gas went
+  // down; zones from ROCKET (sim.js), so the gauge and the outcome always agree
+  rocket(v, k) {
+    const S = this.sim, c0 = this.c0, pc = (c) => `${(Math.max(0, Math.min(1, 1 - c / c0)) * 100).toFixed(2)}%`;
+    if (v.last.rk !== 'on') {
+      v.last.rk = 'on'; v.rocket.className = 'kt-rocket on';
+      const z = v.rocket.querySelectorAll('i'), span = (el, a, b) => { el.style.left = pc(a); el.style.width = `calc(${pc(b)} - ${pc(a)})`; };
+      span(z[0], c0, ROCKET.stall); span(z[1], ROCKET.good[0], ROCKET.good[1]); span(z[2], ROCKET.perfect[0], ROCKET.perfect[1]);
+    }
+    const c = S.state === 'count' ? S.countT : 0;
+    v.rkNeedle.style.left = pc(c);
+    const at = k.thrAt, held = S.state === 'count' ? at >= 0 : at > ROCKET.good[1] && at < ROCKET.good[0];
+    const zone = S.state !== 'count' && !held ? (at > ROCKET.stall ? 'bad' : 'none') : at < 0 ? 'hint' : at > ROCKET.stall ? 'bad' : at >= ROCKET.good[0] ? 'early' : at >= ROCKET.perfect[1] && at <= ROCKET.perfect[0] ? 'perf' : 'good';
+    if (v.last.rkz !== zone) {
+      v.last.rkz = zone;
+      v.rkLabel.textContent = { hint: 'Gas al momento giusto!', bad: 'Troppo presto!', early: 'Presto…', perf: 'Perfetto!', good: 'Buono!', none: '' }[zone];
+      v.rocket.dataset.z = zone;
+    }
+    v.rkMark.style.display = at >= 0 ? '' : 'none';
+    if (at >= 0) v.rkMark.style.left = pc(at);
+  }
   flash(i, col = '#fff') { const v = this.vp[i]; if (!v) return; v.flash.style.background = col; v.flash.classList.remove('on'); void v.flash.offsetWidth; v.flash.classList.add('on'); }
   update(dt) {
     this.t += dt;
@@ -91,6 +116,8 @@ export class Hud {
       const cd = S.state === 'count' ? Math.ceil(S.countT) : S.t < 0.9 && S.state === 'race' ? 0 : -1;
       if (cd !== L.cd) { L.cd = cd; v.count.textContent = cd > 3 ? '' : cd > 0 ? String(cd) : cd === 0 ? 'Via!' : ''; v.count.className = 'kt-count' + (cd >= 0 && cd <= 3 ? ' on' : '') + (cd === 0 ? ' go' : ''); }
       if (v.msgT > 0) { v.msgT -= dt; if (v.msgT <= 0) v.msg.className = 'kt-msg'; }
+      if (S.state === 'count' || (S.state === 'race' && S.t < 0.9)) this.rocket(v, k);
+      else if (L.rk !== 'off') { L.rk = 'off'; v.rocket.className = 'kt-rocket'; }
       // speed lines
       const boost = k.boostT > 0 || k.mokaT > 0 ? 1 : 0;
       const sl = boost ? 0.9 : Math.max(0, (k.fwd - 24) / 10) * 0.35;
@@ -100,7 +127,7 @@ export class Hud {
       else if (L.item !== (k.item || '') + k.uses) { L.item = (k.item || '') + k.uses; v.slot.classList.remove('roll'); v.item.innerHTML = k.item ? itemIcon(ITEMS[k.item].as && k.uses < 3 ? ITEMS[k.item].as : k.item) : ''; v.uses.textContent = k.item && k.uses > 1 ? `×${k.uses}` : ''; v.slot.classList.toggle('has', !!k.item); if (k.item) v.slot.classList.add('pop'); setTimeout(() => v.slot.classList.remove('pop'), 300); }
       // drift tier
       const dt_ = k.drift ? k.dTier : -1;
-      if (dt_ !== L.dt) { L.dt = dt_; v.drift.className = 'kt-drift' + (dt_ >= 0 ? ' on t' + dt_ : ''); }
+      if (dt_ !== L.dt) { const up = dt_ > 0 && dt_ > (L.dt ?? -1); L.dt = dt_; v.drift.className = 'kt-drift' + (dt_ >= 0 ? ' on t' + dt_ : ''); if (up) { void v.drift.offsetWidth; v.drift.classList.add('pop'); } }
       if (!slow) return;
       v.wrong.classList.toggle('on', k.wrongT > 1 && S.state === 'race');
       if (S.battle) {
@@ -108,7 +135,11 @@ export class Hud {
         if (L.hits !== k.hits) { L.hits = k.hits; v.hits.textContent = `${k.hits} ${k.hits === 1 ? 'colpo' : 'colpi'} · ${ord(k.place)}`; }
         const left = Math.max(0, S.timeLimit - S.t); const tt = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`; if (L.tt !== tt) { L.tt = tt; v.time.textContent = tt; }
       } else {
-        if (L.pos !== k.place) { L.pos = k.place; v.pos.innerHTML = `${k.place}<small>°</small>`; v.pos.parentElement.dataset.p = k.place; }
+        if (L.pos !== k.place) {
+          const pe = v.pos.parentElement, dir = L.pos == null || S.state !== 'race' ? '' : k.place < L.pos ? 'up' : 'down';
+          L.pos = k.place; v.pos.innerHTML = `${k.place}<small>°</small>`; pe.dataset.p = k.place;
+          if (dir) { pe.classList.remove('up', 'down'); void pe.offsetWidth; pe.classList.add(dir); }
+        }
         const lap = Math.min(S.laps, Math.max(1, k.lap)); if (L.lap !== lap) { L.lap = lap; v.lap.textContent = lap; }
         const tt = k.finished ? fmtT(k.finishT) : fmtT(S.state === 'count' ? 0 : S.t); if (L.tt !== tt) { L.tt = tt; v.time.textContent = tt; }
         if (v.laps) { const s = k.lapTimes.map((x, j) => `<div><span>G${j + 1}</span>${fmtT(x)}</div>`).join(''); if (L.lt !== s) { L.lt = s; v.laps.innerHTML = s; } }
