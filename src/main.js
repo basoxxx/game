@@ -70,7 +70,7 @@ idle(() => warmAudio(), 2500); // the synthesis engine is its own chunk: fetched
 // only the chunk of the game last played is warmed (the rest loads when a game is opened).
 const bootTarget = launchTarget();
 const lastPlayed = (() => { try { return getProfile().recent[0] || null; } catch { return null; } })();
-const APEX_SCREENS = new Set(['menu', 'intro', 'newgame', 'settings', 'howto', 'quickrace', 'challenges', 'weekend', 'rally', 'hub', 'mode-champ', 'mode-champ-new', 'mode-tp', 'mode-daily', 'mode-debrief']);
+const APEX_SCREENS = new Set(['menu', 'intro', 'newgame', 'settings', 'howto', 'quickrace', 'challenges', 'weekend', 'rally', 'hub', 'mode-champ', 'mode-champ-new', 'mode-tp', 'mode-daily', 'mode-debrief', 'coop', 'pitwall', 'apex']);
 const apexSession = bootTarget ? APEX_SCREENS.has(bootTarget) : lastPlayed === 'apex';
 const lastScreen = (() => { // screen id of the game last played, when it is not Apex
   if (bootTarget || !lastPlayed || lastPlayed === 'apex') return null;
