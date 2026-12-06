@@ -145,7 +145,7 @@ for (const [w, h, mobile, lvl] of [[1440, 900, false, 18], [1024, 768, true, 12]
   await page.goto(BASE + '?game=bastione'); await page.waitForSelector('.bs-menu'); await page.waitForTimeout(700);
   ok((await page.locator('.bs-hero-card h2').textContent()) === 'Trono della Strega', 'menu: level 30 is next');
   await page.click('[data-a=bs-tab][data-id=almanacco]'); await page.waitForTimeout(400);
-  const alm = await page.evaluate(() => [...document.querySelectorAll('.bs-alm-e:not(.unseen) b')].map((b) => b.textContent));
+  const alm = await page.evaluate(() => [...document.querySelectorAll('.bs-alm-e:not(.unseen) .bs-alm-top b')].map((b) => b.textContent));
   ok(alm.includes('Saltarospo') && alm.includes('Melmoso') && !alm.includes('Strega delle Nebbie'), `almanac shows the swamp enemies met (${alm.length} seen)`);
   ok(await page.locator('.bs-alm-e:not(.unseen) .bs-alm-c span').count() >= alm.length * 2, 'almanac: counter towers for every seen enemy');
   await shot(page, '1440x900-almanacco-palude');
