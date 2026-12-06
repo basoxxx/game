@@ -1,4 +1,4 @@
-// Arcade Baso — catalogue: the six games, the shared cosmetics (colours + trails, bought once with the
+// Arcade Baso — catalogue: the seven games, the shared cosmetics (colours + trails, bought once with the
 // coins of every game), the daily challenge and the coin payouts. Pure data: the hub entry imports it.
 import { hashStr, rng, todayKey } from './rng.js';
 
@@ -9,6 +9,7 @@ export const GAMES = {
   labirinto: { id: 'labirinto', name: 'Labirinto Goloso', genre: 'Labirinto e inseguimento', icon: 'compass', accent: '#7dff5a', sub: 'Gnam divora i confetti nel labirinto della pasticceria, schiva le quattro vespe e col peperoncino le mette in fuga.', two: 'alt', coins: (s) => Math.floor(s / 250) },
   disco: { id: 'disco', name: 'Disco Baso', genre: 'Sfida a due · air hockey', icon: 'trophy', accent: '#ff4fd8', two: 'versus', sub: 'Hockey da tavolo sulla pista da ballo: disco luminoso, porte che lampeggiano e sfere magiche. Contro la CPU (tre livelli) o in due sullo stesso schermo.', coins: (s) => Math.floor(s / 150) },
   vola: { id: 'vola', name: 'Vola Baso', genre: 'Un solo tasto', icon: 'bolt', accent: '#7dff5a', two: 'alt', sub: 'Un tocco, un battito d’ali: vola tra i cancelli al neon, raccogli stelle e potenziamenti e non toccare né i pilastri né il pavimento.', coins: (s) => Math.floor(s / 200) },
+  torre: { id: 'torre', name: 'Torre Baso', genre: 'Impilare a tempo', icon: 'medal', accent: '#ffd23f', two: 'alt', sub: 'Lascia cadere le lastre al neon esattamente sulla torre: ciò che sporge viene tagliato. Colpi perfetti per tornare larghi, stelle da raccogliere e una torre che non finisce mai.', coins: (s) => Math.floor(s / 180) },
 };
 export const GAME_IDS = Object.keys(GAMES);
 
@@ -75,13 +76,19 @@ export const TWISTS = {
     { id: 'stelle', name: 'Pioggia di stelle', desc: 'ogni stella vale doppio', opts: { coinMul: 2 } },
     { id: 'razzo', name: 'Volo veloce', desc: 'si parte già veloci, punti x1,5', opts: { startSpeed: 1.3, scoreMul: 1.5 } },
   ],
+  torre: [
+    { id: 'sottile', name: 'Base sottile', desc: 'si parte con una torre più stretta, punti x1,5', opts: { widthMul: 0.7, scoreMul: 1.5 } },
+    { id: 'frenetica', name: 'Lastra frenetica', desc: 'la lastra scivola più veloce, punti x1,5', opts: { speedMul: 1.3, scoreMul: 1.5 } },
+    { id: 'precisione', name: 'Occhio di falco', desc: 'il colpo perfetto è più severo, stelle x2', opts: { perfectMul: 0.5, coinMul: 2 } },
+  ],
 };
 // The rotation is append-only: every epoch fixes the games that rotate from its first day on, so adding games
 // never changes the challenge of a day that has already happened (or is already announced).
 const DAY = (y, m, d) => Math.floor(Date.UTC(y, m, d) / 86400000);
 const EPOCHS = [
   { from: -Infinity, base: 0, ids: ['astro', 'rimbalzo', 'corri', 'labirinto'] },
-  { from: DAY(2026, 11, 7), base: DAY(2026, 11, 7), ids: GAME_IDS }, // Disco Baso and Vola Baso join the rotation
+  { from: DAY(2026, 11, 7), base: DAY(2026, 11, 7), ids: ['astro', 'rimbalzo', 'corri', 'labirinto', 'disco', 'vola'] }, // Disco Baso and Vola Baso join the rotation
+  { from: DAY(2026, 11, 14), base: DAY(2026, 11, 14), ids: GAME_IDS }, // Torre Baso joins the rotation
 ];
 export function dailyGame(dayN) {
   let e = EPOCHS[0]; for (const x of EPOCHS) if (dayN >= x.from) e = x;
