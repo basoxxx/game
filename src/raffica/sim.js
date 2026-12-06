@@ -39,7 +39,7 @@ export class RafficaSim {
     this.o = { seed: 1, arena: 'serra', mode: 'test', mission: null, players: [{}], diff: 'normale', twist: null, waves: 8, lvl: 0, pool: null, boss: null, weapons: null, scoreMul: 1, ...o };
     const M = typeof this.o.mission === 'number' ? MISSIONS.find((m) => m.id === this.o.mission) : this.o.mission;
     this.mission = M || null;
-    if (M) { this.o.arena = M.arena; this.o.waves = M.waves; this.o.lvl = M.lvl; this.o.pool = M.pool; this.o.boss = M.boss || null; }
+    if (M) { this.o.arena = M.arena; this.o.waves = M.waves; this.o.lvl = M.lvl; this.o.pool = M.pool; this.o.boss = M.boss || null; this.o.bosses = M.bosses || (M.boss ? [M.boss] : null); if (M.twist && !this.o.twist) this.o.twist = M.twist; if (M.weapons) this.o.weapons = M.weapons; }
     if (this.o.mode === 'sopravvivenza') this.o.waves = 0;
     this.A = ARENAS[this.o.arena] || ARENAS.serra;
     this.D = DIFFS[this.o.diff] || DIFFS.normale;
@@ -92,7 +92,7 @@ export class RafficaSim {
   newPlayer(i, c) {
     const st = this.A.starts[i % this.A.starts.length];
     const perks = {}; for (const k of c.perks || []) perks[k] = 1;
-    const w = WEAPONS[c.weapon] ? c.weapon : 'chiodi';
+    const w = WEAPONS[this.mission?.weapon] ? this.mission.weapon : WEAPONS[c.weapon] ? c.weapon : 'chiodi';
     const p = {
       i, bot: !!c.bot, autoAim: !!c.autoAim, assist: !!c.assist, shell: c.shell || 0, perks,
       weapons: [{ id: w, lv: perks.arsenale ? 2 : 1 }, null], gadget: GADGETS[c.gadget] ? c.gadget : 'torretta', cards: {},
@@ -403,12 +403,12 @@ export class RafficaSim {
     this.wave++; this.waveT = 0;
     const total = this.waveTotal;
     if (total && this.wave >= total) { this.finish(true); return; }
-    const isBoss = this.o.boss && total && this.wave === total - 1;
+    const bossId = this.bossFor(this.wave), isBoss = !!bossId;
     this.spawnQ.length = 0;
     if (isBoss) {
       this.state = 'boss';
       this.bossIntro = 2.2;
-      this.emit('boss-in', 0, 0, { id: this.o.boss });
+      this.emit('boss-in', 0, 0, { id: bossId });
     } else {
       const spec = waveSpec(this.o.arena, this.wave, this.o.seed, this.players.length, { pool: this.o.pool, lvl: this.o.mode === 'sopravvivenza' ? Math.min(14, Math.floor(this.wave / 2)) : (this.o.lvl || 0) + Math.floor(this.wave / 4), diff: this.D, twist: this.twist, warm: this.mission?.id === 1 ? 1 : 2, survival: this.o.mode === 'sopravvivenza' });
       for (const g of spec.groups) {
@@ -421,10 +421,15 @@ export class RafficaSim {
     // fallen players come back between waves
     for (const p of this.players) if (!p.alive || p.down) { if (this.players.some((q) => q.alive && !q.down)) { const a = this.players.find((q) => q.alive && !q.down); p.alive = 1; p.down = 0; p.hp = p.maxHp * 0.4; p.x = a.x + 1; p.y = a.y; this.collide(p, PR); p.hurtT = 2; this.emit('revive', p.x, p.y, { p: p.i }); } }
   }
+  // the boss fought on wave w (the last waves of a boss mission; "Doppio boss" has two in a row), else null
+  bossFor(w) {
+    const bl = this.o.bosses || (this.o.boss ? [this.o.boss] : []), total = this.waveTotal;
+    return bl.length && total && w >= total - bl.length ? bl[w - (total - bl.length)] : null;
+  }
   updateDirector(dt) {
     if (this.between > 0) { this.between -= dt; if (this.between <= 0) this.nextWave(); return; }
     this.waveT += dt;
-    if (this.state === 'boss' && this.bossIntro > 0) { this.bossIntro -= dt; if (this.bossIntro <= 0) startBoss(this, this.o.boss); }
+    if (this.state === 'boss' && this.bossIntro > 0) { this.bossIntro -= dt; if (this.bossIntro <= 0) startBoss(this, this.bossFor(this.wave)); }
     // spawn what is due (a full pool delays the rest)
     while (this.spawnQ.length && this.spawnQ[0].t <= this.waveT) {
       if (this.ne >= MAXE - 4) break;
