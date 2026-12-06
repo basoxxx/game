@@ -119,9 +119,9 @@ export class BottiGame {
     this.warn = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3040', transparent: true, opacity: 0.5, depthWrite: false }), 6); this.warn.count = 0; this.warn.renderOrder = 2; scene.add(this.warn);
     // door
     const door = this.door = new THREE.Group();
-    const frame = lam('#7a5a3a'); door.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.14), frame), { position: new THREE.Vector3(-0.38, 0.45, 0) }));
-    door.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.14), frame), { position: new THREE.Vector3(0.38, 0.45, 0) }));
-    door.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.18), frame), { position: new THREE.Vector3(0, 0.92, 0) }));
+    const frame = lam('#7a5a3a'); { const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.14), frame); m.position.set(-0.38, 0.45, 0); door.add(m); }
+    { const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.14), frame); m.position.set(0.38, 0.45, 0); door.add(m); }
+    { const m = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.18), frame); m.position.set(0, 0.92, 0); door.add(m); }
     this.portal = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.8), new THREE.MeshBasicMaterial({ color: '#3a3f52', side: THREE.DoubleSide })); this.portal.position.set(0, 0.42, 0); door.add(this.portal);
     this.doorPad = new THREE.Mesh(new THREE.CircleGeometry(0.45, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: 0, depthWrite: false })); this.doorPad.position.y = 0.02; door.add(this.doorPad);
     door.visible = false; scene.add(door);

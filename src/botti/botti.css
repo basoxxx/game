@@ -116,7 +116,7 @@
 @keyframes btBanner { 0% { opacity: 0; transform: scale(.7); } 12% { opacity: 1; transform: scale(1.06); } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.04); } }
 .bt-toast { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); opacity: 0; }
 .bt-toast.on { animation: btToast 2s ease-out forwards; }
-.bt-toast span { display: inline-block; background: var(--c); color: #1a1200; text-shadow: none; padding: 5px 16px; border-radius: 16px; font-weight: 800; font-size: 14px; white-space: nowrap; }
+.bt-toast span { display: inline-block; background: rgba(10,12,20,.78); border: 2px solid var(--c); color: #fff; padding: 5px 16px; border-radius: 16px; font-weight: 800; font-size: 14px; white-space: nowrap; }
 @keyframes btToast { 0% { opacity: 0; transform: translate(-50%, -8px); } 10% { opacity: 1; transform: translate(-50%, 0); } 85% { opacity: 1; } 100% { opacity: 0; } }
 .bt-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
 .bt-card { display: flex; align-items: center; gap: 7px; background: rgba(10,12,20,.55); border-left: 4px solid var(--c); padding: 4px 10px 4px 8px; border-radius: 10px; font-size: 13px; }

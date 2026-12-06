@@ -48,7 +48,7 @@ export class BtHost {
     return out;
   }
   event(e) { if (e.t === 'boom' || e.t === 'crate' || e.t === 'place' || e.t === 'die' || e.t === 'pick' || e.t === 'round' || e.t === 'go' || e.t === 'roundEnd' || e.t === 'over' || e.t === 'hurry' || e.t === 'fall' || e.t === 'shield' || e.t === 'kick' || e.t === 'remote' || e.t === 'item' || e.t === 'burnItem' || e.t === 'stop') this.evq.push({ ...e, x: e.x != null ? Math.round(e.x * 100) / 100 : e.x, y: e.y != null ? Math.round(e.y * 100) / 100 : e.y }); }
-  snapshot() { const s = this.sim.snapshot(); s.h = Math.round(nowMs()); return s; }
+  snapshot() { const s = this.sim.snapshot(); s.ts = Math.round(nowMs()); return s; }
   update(dt) {
     this.snapT += dt;
     if (this.evq.length) { this.room.send('ev', this.evq); this.evq = []; }
