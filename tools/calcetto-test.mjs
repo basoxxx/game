@@ -2,7 +2,7 @@
 // Determinism, snapshot / restore, the ball never leaves the pitch, AI vs AI matches score and end,
 // golden goal, air hockey, penalties, cup bracket, store defaults.
 import { Sim, RigoriSim, VARIANTS, TICK } from '../src/calcetto/sim.js';
-import { TEAMS, makeCup, playCupRound, aiMatch, dailySpec, crestSvg } from '../src/calcetto/data.js';
+import { TEAMS, makeLeague, playLeagueDay, finishLeague, leagueTable, leagueTie, makeCup, playCupRound, aiMatch, dailySpec, crestSvg } from '../src/calcetto/data.js';
 
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.error('FAIL', msg); } else if (process.env.V) console.log('ok  ', msg); };
@@ -183,8 +183,8 @@ for (const variant of ['calcio', 'dischetto']) {
 }
 // --- cup: bracket, rounds, determinism
 {
-  ok(TEAMS.length === 8, '8 teams');
-  ok(new Set(TEAMS.map((t) => t.id)).size === 8 && TEAMS.every((t) => t.c1 && t.c2 && t.name && t.short.length === 3), 'teams have ids, names, codes and colours');
+  ok(TEAMS.length === 12, '12 teams');
+  ok(new Set(TEAMS.map((t) => t.id)).size === 12 && TEAMS.every((t) => t.c1 && t.c2 && t.name && t.short.length === 3), 'teams have ids, names, codes and colours');
   ok(TEAMS.every((t) => crestSvg(t).startsWith('<svg')), 'every crest renders');
   const cup = makeCup('stelle', 77);
   ok(cup.rounds[0].length === 4 && cup.round === 0, 'quarter-finals have 4 ties');
@@ -202,6 +202,26 @@ for (const variant of ['calcio', 'dischetto']) {
   ok(r.winner === 0 || r.winner === 1, 'AI vs AI cup match has a winner');
   const lose = playCupRound(makeCup('stelle', 77), { winner: 1, score: [0, 1] });
   ok(lose.out === true, 'losing eliminates the player');
+}
+// --- campionato: round-robin
+{
+  for (const size of [6, 12]) {
+    const lg = makeLeague('prugna', 9, size), pairs = new Set();
+    ok(lg.ids.length === size && lg.ids.includes('prugna') && new Set(lg.ids).size === size, `league ${size}: distinct clubs incl. yours`);
+    ok(lg.days.length === size - 1 && lg.days.every((d) => d.length === size / 2), `league ${size}: ${size - 1} matchdays of ${size / 2} ties`);
+    ok(lg.days.every((d) => new Set(d.flatMap((m) => [m.a, m.b])).size === size), `league ${size}: everyone plays once per matchday`);
+    for (const d of lg.days) for (const m of d) pairs.add([m.a, m.b].sort().join());
+    ok(pairs.size === size * (size - 1) / 2, `league ${size}: every pair meets exactly once`);
+    ok(lg.days.every((d, i) => !!leagueTie({ ...lg, day: i })), `league ${size}: you play every matchday`);
+  }
+  let lg = makeLeague('stelle', 4, 6);
+  while (!lg.done) lg = playLeagueDay(lg, { score: [3, 0] });
+  const t = leagueTable(lg);
+  ok(lg.champion === 'stelle' && t[0].id === 'stelle' && t[0].pts === 15 && t[0].p === 5, 'winning every match tops the table with 15 points');
+  ok(t.reduce((a, r) => a + r.gf, 0) === t.reduce((a, r) => a + r.ga, 0) && t.every((r) => r.pts === r.w * 3 + r.d && r.p === r.w + r.d + r.l), 'table is consistent');
+  const again = finishLeague(makeLeague('stelle', 4, 6)), again2 = finishLeague(makeLeague('stelle', 4, 6));
+  ok(JSON.stringify(again) === JSON.stringify(again2) && again.done, 'a simulated season is deterministic');
+  const c = makeCup('menta', 3); ok(c.rounds[0].some((m) => m.a === 'menta' || m.b === 'menta') && new Set(c.rounds[0].flatMap((m) => [m.a, m.b])).size === 8, 'cup: 8 distinct clubs incl. yours (12 teams)');
 }
 // --- daily challenge is stable per date
 {

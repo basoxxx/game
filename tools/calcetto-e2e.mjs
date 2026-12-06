@@ -45,7 +45,7 @@ for (const C of CASES) {
   await overflow('menu');
 
   // setup pages
-  for (const pg of ['amichevole', 'coppa', 'dischetto', 'rigori']) {
+  for (const pg of ['amichevole', 'coppa', 'campionato', 'dischetto', 'rigori']) {
     await page.evaluate((p) => window.__apex.App.go('calcetto', { page: p }), pg);
     await page.waitForSelector(`.cc-setup[data-page=${pg}], .cc-cup, .cc-setup`, { timeout: 8000 }).catch(() => issues.push(`${tag}: no ${pg} page`));
     await page.waitForTimeout(250);
@@ -168,6 +168,27 @@ for (const C of CASES) {
     if (!ce) issues.push(`${tag}: cup match did not end`);
     await page.waitForSelector('.cc-res', { timeout: 8000 }).catch(() => issues.push(`${tag}: no cup results`));
     await page.screenshot({ path: `${OUT}/${tag}-cup-results.png` });
+    await quit();
+
+    // Campionato: start, play matchday 1, check the table
+    await page.evaluate(() => window.__apex.App.go('calcetto', { page: 'campionato' }));
+    await page.waitForSelector('[data-a=cc-lg-new]');
+    await act('cc-lg-new');
+    await page.waitForSelector('[data-a=cc-lg-go]');
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `${OUT}/${tag}-league.png` });
+    await overflow('league');
+    await act('cc-lg-go'); await ready();
+    const le = await page.evaluate(() => { const g = window.__calcetto; g.hold = true; for (let i = 0; i < 60 * 600 && !g.game.over; i++) g.step(1); return g.game.over; });
+    if (!le) issues.push(`${tag}: league match did not end`);
+    await page.waitForSelector('.cc-res .cc-league', { timeout: 8000 }).catch(() => issues.push(`${tag}: no league table in results`));
+    await page.screenshot({ path: `${OUT}/${tag}-league-results.png` });
+    const lgs = await page.evaluate(() => JSON.parse(localStorage.getItem('baso_calcetto_v1')).league);
+    if (!lgs || lgs.day !== 1 || !lgs.days[0].every((m) => m.score)) issues.push(`${tag}: league matchday 1 not saved`);
+    await act('cc-lg-next');
+    await page.waitForSelector('.cc-league');
+    await page.screenshot({ path: `${OUT}/${tag}-league-table.png` });
+    await overflow('league table');
     await quit();
 
     // hub tile
