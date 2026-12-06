@@ -2,6 +2,8 @@
 // (keyboard zones, pads, touch), the HUD, commentary text, sounds, goal replays and the pause menu hooks.
 //   const g = new CalcettoGame(root, { variant, teams: ['stelle', 'pomodori'], seats: [{ team: 0, dev: 'kb1' }], ... });
 //   await g.start();  g.step(dt); g.togglePause(); g.destroy();   onPause(on) / onEnd(result) callbacks.
+// Online (o.net = { role: 'host'|'guest', room, me, order, names }): every human is one sim seat; the host runs the
+// sim and serves the guests (CcHost), a guest draws a mirror sim fed by snapshots (CcGuest, src/calcetto/online.js).
 import * as THREE from 'three';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
@@ -11,6 +13,7 @@ import { Sim, RigoriSim } from './sim.js';
 import { CalcettoView } from './view.js';
 import { CalcettoInput, CalcettoTouch, KEYHELP } from './input.js';
 import { teamById, kitsFor, crestSvg, SEAT_COLORS, SAY, pick } from './data.js';
+import { CcHost, CcGuest } from './online.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mmss = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
@@ -22,13 +25,15 @@ export class CalcettoGame {
     this.seed = this.o.seed ?? ((Date.now() & 0xffffff) + 7);
     this.paused = false; this.over = false; this.clock = 0; this.hold = false; this.sayN = 0; this.rec = []; this.replay = null; this.goalAt = -1; this.replayDone = false; this.hintT = 0; this.ended = false;
     this.tmp = { x: 0, y: 0, a: false, b: false };
+    this.online = this.o.net || null; this.guest = this.online?.role === 'guest'; this.me = this.online?.me ?? 0;
+    if (this.online) this.o.replay = false; // the match never stops online
   }
   async start() {
     const o = this.o, root = this.root, rig = o.variant === 'rigori';
     const A = teamById(o.teams[0]), B = teamById(o.teams[1]);
     this.teams = [A, B]; this.kits = kitsFor(A, B);
     const humans = o.seats.filter((s) => s.dev && s.dev !== 'cpu');
-    this.seatInfo = humans.map((s, i) => ({ ...s, color: SEAT_COLORS[i], label: `G${i + 1}` }));
+    this.seatInfo = humans.map((s, i) => ({ ...s, color: SEAT_COLORS[i], label: this.online ? (i === this.me ? 'TU' : String(s.name || `G${i + 1}`).slice(0, 2).toUpperCase()) : `G${i + 1}` }));
     const base = { seed: this.seed, skill: o.skill, seats: this.seatInfo.map((s) => ({ team: s.team })), per: o.per, duration: o.duration };
     this.sim = rig ? new RigoriSim({ ...base, kicks: o.kicks, first: o.first }) : new Sim({ ...base, variant: o.variant });
     root.innerHTML = `<canvas class="cc-cv"></canvas><div class="cc-hud ${rig ? 'rig' : ''} ${o.variant === 'dischetto' ? 'puck' : ''}">
@@ -63,17 +68,28 @@ export class CalcettoGame {
     if (touchSeats.length) this.touch = new CalcettoTouch(root.querySelector('.cc-hud'), touchSeats, this.input);
     root.querySelector('#cc-pausebtn').addEventListener('click', () => this.togglePause());
     root.querySelector('#cc-skip').addEventListener('click', () => this.skipReplay());
-    this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
+    this.onVis = () => { if (document.hidden && !this.paused && !this.over && !this.online) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(root);
     this.resize();
     try { music.setMood?.('derby'); csfx.crowd(0.28); } catch {}
+    if (this.online) this.startNet();
     this.updateHud(true);
     this.showHint();
     this.last = performance.now();
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
     document.activeElement?.blur?.();
+  }
+  startNet() {
+    const N = this.online;
+    if (N.role === 'host') {
+      this.net = new CcHost(N.room, this.sim, { order: N.order });
+      this.net.onAway = (i, away) => this.sub(`${this.seatInfo[i]?.name || `G${i + 1}`} ${away ? 'si è disconnesso: gioca la CPU' : 'è tornato'}`, 2600);
+    } else {
+      this.net = new CcGuest(N.room, this.sim, { me: this.me });
+      this.net.onEnd = (r) => { if (this.ended) return; this.ended = true; this.over = true; this.result = r; try { csfx.crowd(0.1); } catch {} this.o.onEnd?.(r); };
+    }
   }
   resize() {
     const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight;
@@ -85,7 +101,7 @@ export class CalcettoGame {
   }
   showHint() {
     const el = this.$('cc-hint'); if (!el) return;
-    const rows = this.seatInfo.map((s, i) => { const k = KEYHELP[s.dev] || KEYHELP[(s.dev || '').startsWith('pad') ? 'pad' : 'touch'] || ['', '', '']; return s.dev === 'touch' && this.seatInfo.length === 1 ? '' : `<span style="--c:${s.color}"><i></i>${this.seatInfo.length > 1 ? `G${i + 1} ` : ''}<b>${k[0]}</b> muovi · <b>${k[1]}</b> ${this.o.variant === 'rigori' ? 'tira' : 'passa / tira'} · <b>${k[2]}</b> ${this.o.variant === 'rigori' ? 'tuffo' : this.o.variant === 'dischetto' ? 'scatto' : 'scatto · contrasto · cambia'}</span>`; }).filter(Boolean);
+    const rows = this.seatInfo.map((s, i) => { if (this.online && i !== this.me) return ''; const k = KEYHELP[s.dev] || KEYHELP[(s.dev || '').startsWith('pad') ? 'pad' : 'touch'] || ['', '', '']; return s.dev === 'touch' && this.seatInfo.length === 1 ? '' : `<span style="--c:${s.color}"><i></i>${this.seatInfo.length > 1 && !this.online ? `G${i + 1} ` : ''}<b>${k[0]}</b> muovi · <b>${k[1]}</b> ${this.o.variant === 'rigori' ? 'tira' : 'passa / tira'} · <b>${k[2]}</b> ${this.o.variant === 'rigori' ? 'tuffo' : this.o.variant === 'dischetto' ? 'scatto' : 'scatto · contrasto · cambia'}</span>`; }).filter(Boolean);
     el.innerHTML = rows.join('');
     el.classList.toggle('on', rows.length > 0); this.hintT = 6.5;
   }
@@ -95,13 +111,15 @@ export class CalcettoGame {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
     if (this.hold) return; // tests drive step() / render() themselves
-    if (!this.paused) this.step(dt);
+    if (!this.paused || this.online) this.step(dt);
     this.render();
     if (!this.paused && !this.replay) this.guard?.tick();
   }
   readInput() {
     const sim = this.sim, o = this.tmp;
     this.seatInfo.forEach((s, i) => {
+      if (this.online && i !== this.me) { if (this.net instanceof CcHost) sim.setInput(i, this.net.input(i)); return; }
+      if (this.paused) { sim.setInput(i, { x: 0, y: 0, a: false, b: false }); return; }
       this.input.read(i, o);
       const [px, py] = this.view.screenToPitch(o.x, o.y);
       this.pressed = this.pressed || (o.a || o.b);
@@ -111,12 +129,15 @@ export class CalcettoGame {
   step(dt) {
     if (this.over && this.ended) { this.view.sync(dt, this.sim); return; }
     this.clock += dt;
+    if (this.guest) { this.stepGuest(dt); return; }
     if (this.replay) { this.stepReplay(dt); return; }
     this.pressed = false;
     this.readInput();
     const sim = this.sim, t0 = sim.tick;
     sim.step(dt);
-    this.handleEvents(sim.drainEvents());
+    const evs = sim.drainEvents();
+    if (this.net) { for (const e of evs) this.net.event(e); if (!this.ended) this.net.update(dt); }
+    this.handleEvents(evs);
     if (sim.tick !== t0) this.record();
     this.maybeReplay();
     this.view.sync(dt, sim);
@@ -124,6 +145,19 @@ export class CalcettoGame {
     if (this.hintT > 0 && sim.phase === 'play') { this.hintT -= dt; if (this.hintT <= 0 || this.pressedEver) this.$('cc-hint')?.classList.remove('on'); }
     if (this.pressed) this.pressedEver = true;
     if (sim.phase === 'over' && sim.overT > (sim.rs ? 2.6 : 3.2)) this.finish();
+  }
+  // guest: input up, the host's world down (the mirror sim is never stepped here)
+  stepGuest(dt) {
+    const sim = this.sim, o = this.tmp;
+    this.input.read(this.me, o);
+    const [px, py] = this.view.screenToPitch(o.x, o.y);
+    if (o.a || o.b) this.pressedEver = true;
+    this.net.sendInput(this.paused || this.ended ? { x: 0, y: 0, a: false, b: false } : { x: px, y: py, a: o.a, b: o.b }, dt);
+    this.net.update();
+    this.handleEvents(this.net.takeEvents());
+    this.view.sync(dt, sim);
+    this.hudT = (this.hudT || 0) - dt; if (this.hudT <= 0) { this.hudT = 0.1; this.updateHud(); }
+    if (this.hintT > 0 && sim.phase === 'play') { this.hintT -= dt; if (this.hintT <= 0 || this.pressedEver) this.$('cc-hint')?.classList.remove('on'); }
   }
   render() { this.view.render(); }
 
@@ -241,7 +275,7 @@ export class CalcettoGame {
     if (this.over) return;
     this.paused = force ?? !this.paused;
     this.input.keys.clear();
-    for (const s of this.seatInfo) this.sim.setInput(this.seatInfo.indexOf(s), { x: 0, y: 0, a: false, b: false });
+    if (!this.guest) for (const s of this.seatInfo) { const i = this.seatInfo.indexOf(s); if (!this.online || i === this.me) this.sim.setInput(i, { x: 0, y: 0, a: false, b: false }); }
     this.root.classList.toggle('dz-root', !this.paused);
     try { csfx.crowd(this.paused ? 0.05 : 0.28); } catch {}
     this.o.onPause?.(this.paused);
@@ -255,12 +289,15 @@ export class CalcettoGame {
       stats: sim.stats, seats: this.seatInfo.map((s) => ({ team: s.team, dev: s.dev })), humanTeams: [...new Set(this.seatInfo.map((s) => s.team))], duration: this.o.duration, seed: this.seed, label: this.o.label,
       kicks: sim.rs ? { goals: sim.rs.goals.slice(), res: sim.rs.res.map((a) => a.slice()), n: sim.rs.n } : null, shootout: sim.rs ? sim.rs.goals.slice() : null,
     };
+    if (this.online) { r.online = true; r.names = this.seatInfo.map((s) => String(s.name || '')); }
     this.result = r;
     try { csfx.crowd(0.1); } catch {}
+    if (this.net instanceof CcHost) this.net.end(r);
     this.o.onEnd?.(r);
   }
   destroy() {
     cancelAnimationFrame(this.raf); clearTimeout(this.sayTO); clearTimeout(this.subTO);
+    this.net?.dispose?.(); this.net = null;
     document.removeEventListener('visibilitychange', this.onVis);
     this.ro?.disconnect(); this.input?.destroy(); this.touch?.destroy();
     try { csfx.crowd(0); } catch {}

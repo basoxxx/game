@@ -272,6 +272,37 @@ const script = (seed) => { const r = rng(seed); return () => [{ mx: r() * 2 - 1,
   cgSave({ ...p, wins: 5 }); ok(JSON.parse(mem.baso_cingoli_v1).wins === 5, 'save writes');
 }
 
+// online: compact snapshots and the host / guest pair over a fake room
+{
+  const { netSnap, applyNetSnap, CgHost, CgGuest } = await import('../src/cingoli/online.js');
+  const cfg = { seed: 77, mode: 'battaglia', arena: 2, rounds: 3, players: [{ kind: 'human', team: 0 }, { kind: 'human', team: 1 }, { kind: 'cpu', team: 2 }, { kind: 'cpu', team: 3 }] };
+  const host = new CingoliSim(cfg), mirror = new CingoliSim(cfg);
+  for (let k = 0; k < 400; k++) host.step(1 / 60, [blankInput(), blankInput()]);
+  const s = netSnap(host); ok(JSON.stringify(s).length < 3000, `net snapshot is small (${JSON.stringify(s).length} bytes)`);
+  applyNetSnap(mirror, s);
+  ok(mirror.tanks.every((t, i) => Math.abs(t.x - host.tanks[i].x) < 0.01 && Math.abs(t.y - host.tanks[i].y) < 0.01 && t.alive === host.tanks[i].alive), 'net snapshot: tanks land in the mirror');
+  ok(Array.from(mirror.cells).join('') === Array.from(host.cells).join('') && mirror.shells.length === host.shells.filter((x) => !x.dead).length && mirror.state === host.state && mirror.round === host.round, 'net snapshot: cells, shells, state');
+  // fake room: guest → host messages and host → guest
+  const mk = (seat) => { const ls = {}; return { mySeat: seat, ls, on(ev, f) { (ls[ev] ||= []).push(f); return () => { ls[ev] = ls[ev].filter((x) => x !== f); }; }, emit(ev, ...a) { for (const f of ls[ev] || []) f(...a); } }; };
+  const RH = mk(0), RG = mk(1);
+  RH.send = RH.sendFast = (k, d) => RG.emit('msg', k, JSON.parse(JSON.stringify(d)), 0); RH.sendTo = (seat, k, d) => RH.send(k, d);
+  RG.send = RG.sendFast = (k, d) => RH.emit('msg', k, JSON.parse(JSON.stringify(d)), 1);
+  const H2 = new CgHost(RH, host, { order: [0, 1, -1, -1] }), G2 = new CgGuest(RG, mirror, { me: 1 });
+  ok(G2.ready, 'guest gets a snapshot right after hello');
+  const rec = { ...blankInput(), mx: 1, my: 0, ax: 0, ay: 1, fire: true };
+  G2.sendInput(rec, 2, 0.05);
+  const out = H2.input(1, blankInput());
+  ok(out.mx === 1 && out.ay === 1 && out.fire && host.tanks[1].aid === 2, 'guest input reaches the host (move, aim, fire, aim aid)');
+  G2.sendInput({ ...rec, fire: false, mine: true }, 2, 0.05); G2.sendInput({ ...rec, fire: false, mine: false }, 2, 0.05);
+  const o1 = H2.input(1, blankInput()), o2 = H2.input(1, blankInput());
+  ok(o1.mine && !o2.mine && !o2.fire, 'a mine press becomes a one-tick edge on the host');
+  RH.emit('left', 1); ok(host.tanks[1].bot && !host.tanks[1].human, 'a dropped guest is driven by the CPU');
+  G2.sendInput(rec, 2, 0.05); ok(!host.tanks[1].bot && host.tanks[1].human, 'its next input takes the tank back');
+  let got = null; G2.onEnd = (r) => { got = r; }; H2.event({ t: 'shot', id: 1, x: 1.234, y: 2, a: 0.5 }); H2.end({ winner: 1 });
+  ok(got?.winner === 1 && G2.takeEvents().some((e) => e.t === 'shot' && e.x === 1.23), 'events and results reach the guest');
+  H2.dispose(); G2.dispose();
+}
+
 console.log(`${n - fails}/${n} checks passed`);
 process.exit(fails ? 1 : 0);
 void ARCH;

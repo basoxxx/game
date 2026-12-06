@@ -6,13 +6,14 @@ const DEF = () => ({
   mode: 'campagna', room: 1, diff: 'normale', n: 2, target: 3, arena: -1,
   seats: ['mouse', 'cpu', 'cpu', 'cpu'], guide: true, touch: 'auto',
   daily: {},
+  online: { kind: 'battaglia', cpu: true, sides: 'contro' },
 });
 export function cgLoad() {
   const d = DEF();
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (s && typeof s === 'object') {
-      const out = { ...d, ...s, stars: { ...(s.stars || {}) }, best: { ...(s.best || {}) }, daily: { ...(s.daily || {}) } };
+      const out = { ...d, ...s, stars: { ...(s.stars || {}) }, best: { ...(s.best || {}) }, daily: { ...(s.daily || {}) }, online: { ...d.online, ...(s.online && typeof s.online === 'object' ? s.online : {}) } };
       out.seats = d.seats.map((x, i) => (typeof s.seats?.[i] === 'string' ? s.seats[i] : x));
       return out;
     }

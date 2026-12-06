@@ -1,5 +1,6 @@
 // Cingoli — menu (Poligono campaign map, Battaglia / Squadre seats, Sfida del giorno, enemies and controls),
-// the live game, pause and results.
+// the live game, pause and results. Online (Battaglia / Squadre 2-4, CPU fill): host-authoritative rooms through
+// src/net/lobby.js and src/cingoli/online.js; ?join=CODE&g=cingoli opens the lobby straight away.
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc, pageHead } from '../ui/dom.js';
@@ -12,7 +13,8 @@ import { campaignRoom, battleArena, dailyRoom, ROOM_COUNT, ARENAS, rosterSummary
 import { wantsTouch } from '../cingoli/input.js';
 import '../cingoli/cingoli.css';
 
-const V = { playing: false, game: null, from: 'launcher', run: null, attempt: 1, quickDone: false };
+const V = { playing: false, game: null, from: 'launcher', run: null, attempt: 1, quickDone: false, result: null, room: null, roomOff: [], join: null };
+const soloDev = () => (wantsTouch() ? 'touch' : 'mouse');
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const pads = () => { try { return [...(navigator.getGamepads?.() || [])].filter(Boolean).length; } catch { return 0; } };
@@ -53,7 +55,7 @@ function cycleDev(p, i) {
 // ---- menu pieces
 function modeCards(p) {
   const d = dailySpec(), dn = p.daily?.key === d.key && p.daily.done;
-  const info = { campagna: `${roomsDone(p)}/${ROOM_COUNT} stanze · ${totalStars(p)}/${ROOM_COUNT * 3} stelle`, battaglia: 'Fino a 4 carri, CPU di riserva', squadre: 'Blu contro Rossi', sfida: dn ? `Oggi: ${mmss(p.daily.best)}` : d.twist.name };
+  const info = { campagna: `${roomsDone(p)}/${ROOM_COUNT} stanze · ${totalStars(p)}/${ROOM_COUNT * 3} stelle`, battaglia: 'Fino a 4 carri, CPU di riserva', squadre: 'Blu contro Rossi', online: 'Crea una stanza o entra con un codice', sfida: dn ? `Oggi: ${mmss(p.daily.best)}` : d.twist.name };
   return `<div class="cg-modes">${Object.values(MODES).map((m) => `<div class="cg-mode ${p.mode === m.id ? 'on' : ''}" data-a="cg-mode" data-id="${m.id}" tabindex="0">${icon(m.icon)}<b>${esc(m.name)}</b><span>${esc(m.sub)}</span><em>${esc(info[m.id])}</em></div>`).join('')}</div>`;
 }
 function roomGrid(p) {
@@ -105,6 +107,20 @@ function battlePanel(p) {
     <div class="cg-go"><button class="btn primary big" data-a="cg-play">${icon('play')} Via!</button></div>
   </div></section>`;
 }
+function onlinePanel(p) {
+  const O = p.online, sq = O.kind === 'squadre';
+  const seg = (title, act, list, cur) => `<h3>${title}</h3><div class="cg-seg">${list.map(([id, nm]) => `<button class="${String(cur) === String(id) ? 'on' : ''}" data-a="${act}" data-id="${id}">${esc(nm)}</button>`).join('')}</div>`;
+  return `<section class="cg-panel"><div class="cg-pl">
+    <h3>Arena</h3><div class="cg-arenas"><button class="cg-arena ${p.arena < 0 ? 'on' : ''}" data-a="cg-arena" data-id="-1"><b>?</b><span>Casuale</span></button>${ARENAS.map((a, i) => { const r = battleArena(i); return `<button class="cg-arena ${p.arena === i ? 'on' : ''}" data-a="cg-arena" data-id="${i}">${roomSvg(r, 'sm')}<span>${esc(a.name)}</span></button>`; }).join('')}</div>
+    ${seg('Partita', 'cg-net-kind', [['battaglia', 'Battaglia'], ['squadre', 'Squadre 2 contro 2']], O.kind)}
+    ${sq ? seg('Squadre', 'cg-net-sides', [['contro', 'Giocatori divisi'], ['insieme', 'Giocatori insieme']], O.sides) : seg('Posti vuoti', 'cg-net-cpu', [[1, 'CPU fino a 4'], [0, 'Solo giocatori']], O.cpu ? 1 : 0)}
+    <h3>Vittorie per vincere</h3><div class="cg-seg">${[2, 3, 5, 7].map((k) => `<button class="${p.target === k ? 'on' : ''}" data-a="cg-target" data-id="${k}">${k} round</button>`).join('')}</div>
+    ${diffSeg(p).replace('dei nemici', 'della CPU')}
+  </div><div class="cg-pr"><div class="cg-detail"><div class="cg-k">${icon('globe')} Online</div><h2>Da 2 a 4 carri</h2><p>Ognuno gioca sul suo dispositivo, con mouse e tastiera, controller o touch. Chi crea la stanza sceglie arena e regole e dà il codice agli altri.${sq ? ' In Squadre i posti vuoti li guida la CPU.' : ''}</p></div>
+    <p class="cg-hint">${icon('info')} ${sq ? (O.sides === 'insieme' ? 'Giocatori insieme: gli umani fanno squadra nei Blu contro i Rossi della CPU.' : 'Giocatori divisi: gli umani si alternano tra Blu e Rossi.') : 'Chi crea la stanza fa da arbitro: serve una connessione stabile.'}</p>
+    <div class="cg-go"><button class="btn" data-a="cg-net-join">${icon('right')} Entra con un codice</button><button class="btn primary big" data-a="cg-net-host">${icon('globe')} Crea una stanza</button></div>
+  </div></section>`;
+}
 function dailyPanel(p) {
   const d = dailySpec(), room = dailyRoom(d), st = p.daily?.key === d.key ? p.daily : null;
   const dt = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -120,7 +136,7 @@ function guide() {
     <p class="cg-hint">I colpi rimbalzano sui muri (una volta, due con il bonus Rimbalzo) e distruggono le casse. Il mirino tratteggiato mostra il primo rimbalzo; si può spegnere nelle opzioni. Attenzione al tuo stesso colpo di ritorno!</p></section>`;
 }
 function menu(p) {
-  const panel = p.mode === 'campagna' ? campaignPanel(p) : p.mode === 'sfida' ? dailyPanel(p) : battlePanel(p);
+  const panel = p.mode === 'campagna' ? campaignPanel(p) : p.mode === 'sfida' ? dailyPanel(p) : p.mode === 'online' ? onlinePanel(p) : battlePanel(p);
   return `<div class="full-screen cg-menu">
     ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Azione', title: 'Cingoli', sub: 'Battaglie di carri armati dall’alto: rimbalza i colpi sui muri, spacca le casse, evita le mine.', right: `<div class="cg-wallet"><div class="w-k">Poligono</div><b>${icon('star')} ${totalStars(p)}</b><div class="w-s">${roomsDone(p)}/${ROOM_COUNT} stanze · ${p.wins} vittorie</div></div>` })}
     <div class="cg-setup">${modeCards(p)}${panel}
@@ -144,14 +160,75 @@ function resultDaily(r) {
     <div class="cg-res-btns"><button class="btn primary" data-a="cg-retry">${icon('replay')} ${r.won ? 'Migliora il tempo' : 'Riprova'}</button><button class="btn" data-a="cg-back">${icon('left')} Menu</button></div></div></div>`;
 }
 function resultBattle(r) {
-  const sq = r.mode === 'squadre', w = r.winner;
+  const sq = r.mode === 'squadre', w = r.winner, net = r.online && V.room;
   const title = w < 0 ? 'Pareggio' : sq ? `Vincono i ${TEAM_NAMES[w]}!` : `${r.seats[w].name} vince la battaglia!`;
-  const rows = (sq ? [0, 1] : r.seats.map((_, i) => i)).map((tm) => { const s = r.seats.find((x) => x.team === tm), nm = sq ? TEAM_NAMES[tm] : s.name; return `<li class="${tm === w ? 'win' : ''}" style="--c:${s.color}"><i></i><b>${esc(nm)}</b><span>${r.wins[tm]} round</span></li>`; }).join('');
-  return `<div class="cg-res" role="dialog" aria-label="Risultato"><div class="cg-res-card"><div class="cg-k">${esc(r.arena)} · ${r.round} round</div><h2>${esc(title)}</h2><ol class="cg-rank">${rows}</ol>
-    <div class="cg-res-btns"><button class="btn primary" data-a="cg-retry">${icon('replay')} Rivincita</button><button class="btn" data-a="cg-back">${icon('left')} Menu</button><button class="btn ghost" data-a="cg-hall">${icon('gamepad')} Baso Hub</button></div></div></div>`;
+  const rows = (sq ? [0, 1] : r.seats.map((_, i) => i)).map((tm) => { const s = r.seats.find((x) => x.team === tm), nm = sq ? TEAM_NAMES[tm] : s.name; return `<li class="${tm === w ? 'win' : ''}" style="--c:${s.color}"><i></i><b>${esc(nm)}${!sq && s.cpu ? ' · CPU' : ''}</b><span>${r.wins[tm]} round</span></li>`; }).join('');
+  const btns = net ? (V.room.isHost ? `<button class="btn primary" data-a="cg-net-again">${icon('replay')} Rivincita</button>` : '<p>Aspetta che chi ha creato la stanza avvii la rivincita…</p>') + `<button class="btn ghost" data-a="cg-net-leave">${icon('left')} Esci dalla stanza</button>`
+    : r.online ? `<button class="btn primary" data-a="cg-net-leave">${icon('left')} Menu</button>`
+    : `<button class="btn primary" data-a="cg-retry">${icon('replay')} Rivincita</button><button class="btn" data-a="cg-back">${icon('left')} Menu</button><button class="btn ghost" data-a="cg-hall">${icon('gamepad')} Baso Hub</button>`;
+  return `<div class="cg-res" role="dialog" aria-label="Risultato"><div class="cg-res-card"><div class="cg-k">${esc(r.arena)} · ${r.round} round${r.online ? ' · online' : ''}</div><h2>${esc(title)}</h2><ol class="cg-rank">${rows}</ol>
+    <div class="cg-res-btns">${btns}</div></div></div>`;
 }
 
 function stopGame() { V.game?.destroy(); V.game = null; window.__cingoli = null; }
+function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; try { V.room?.close(); } catch (e) { console.warn(e); } V.room = null; }
+
+// ---- online: host-authoritative rooms (src/net/lobby.js)
+function onlineCfg(room) {
+  const p = cgLoad(), O = p.online, sq = O.kind === 'squadre';
+  const seats = room.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat).slice(0, 4);
+  const nm = (s) => String(s.name || '').slice(0, 16);
+  let order, names;
+  if (sq) {
+    // tank slots 0,1 = Blu, 2,3 = Rossi; humans split between the teams or all together, CPU in the rest
+    const slots = O.sides === 'insieme' ? [0, 1, 2, 3] : [0, 2, 1, 3];
+    order = [-1, -1, -1, -1]; names = ['', '', '', ''];
+    seats.forEach((s, k) => { order[slots[k]] = s.seat; names[slots[k]] = nm(s); });
+    for (let i = 0; i < 4; i++) if (order[i] < 0) names[i] = `${TEAM_NAMES[i < 2 ? 0 : 1]} ${(i % 2) + 1}`;
+  } else {
+    order = seats.map((s) => s.seat); names = seats.map(nm);
+    if (O.cpu) while (order.length < 4) { order.push(-1); names.push(SEAT_NAMES[order.length - 1]); }
+  }
+  const arena = p.arena >= 0 && p.arena < ARENAS.length ? p.arena : Math.floor(Math.random() * ARENAS.length);
+  return { game: 'cingoli', kind: sq ? 'squadre' : 'battaglia', order, names, arena, rounds: p.target, diff: p.diff, seed: (Date.now() & 0xffffff) + 13 };
+}
+function startOnline(room, cfg) {
+  const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1;
+  const n = Array.isArray(cfg?.order) ? cfg.order.length : 0, sq = cfg?.kind === 'squadre';
+  if (me < 0 || cfg.game !== 'cingoli' || n < 2 || n > 4 || (sq && n !== 4)) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Cingoli.', 'bad'); closeRoom(); V.playing = false; App.refresh(); return; }
+  stopGame();
+  const seats = cfg.order.map((seat, i) => ({ dev: seat < 0 ? 'cpu' : i === me ? soloDev() : 'remote', name: String(cfg.names?.[i] || SEAT_NAMES[i]).slice(0, 20) }));
+  V.run = { mode: sq ? 'squadre' : 'battaglia', arena: Math.max(0, Math.min(ARENAS.length - 1, cfg.arena | 0)), rounds: Math.max(1, Math.min(9, cfg.rounds | 0 || 3)), diff: DIFFS[cfg.diff] ? cfg.diff : 'normale', guide: cgLoad().guide, seed: cfg.seed | 0, seats, net: { role: room.isHost ? 'host' : 'guest', room, me, order: cfg.order, names: cfg.names } };
+  V.attempt = 1; V.playing = true; V.result = null;
+  try { sfx.ok?.(); } catch {}
+  if (App.cur === 'cingoli') App.refresh();
+}
+function playOnline(room, cfg) {
+  if (V.room !== room) {
+    closeRoom(); V.room = room;
+    V.roomOff.push(room.on('start', (c) => { if (V.room === room) startOnline(room, c); }));
+    V.roomOff.push(room.on('closed', (why) => {
+      if (V.room !== room) return;
+      V.room = null;
+      if (V.playing && !V.result) {
+        V.game?.togglePause?.(true);
+        const ov = document.getElementById('cg-over');
+        if (ov) ov.innerHTML = `<div class="cg-pause" role="dialog" aria-label="Stanza chiusa"><h2>Partita interrotta</h2><p>${esc(why === 'host-left' ? 'Chi ha creato la stanza l’ha chiusa.' : why === 'lost' ? 'Collegamento perso.' : 'La stanza è stata chiusa.')}</p><button class="btn primary" data-a="cg-net-leave">${icon('left')} Menu di Cingoli</button></div>`;
+      } else App.toast('Stanza chiusa', 'La stanza online non è più aperta.', 'bad');
+    }));
+  }
+  startOnline(room, cfg);
+}
+async function lobby(mode, extra = {}) {
+  const { openLobby } = await import('../net/lobby.js');
+  const p = cgLoad(), O = p.online, sq = O.kind === 'squadre', A = p.arena >= 0 ? ARENAS[p.arena] : null;
+  const what = `${sq ? 'Squadre 2 contro 2' : 'Battaglia'} · ${A ? A.name : 'arena casuale'} · primo a ${p.target}`;
+  openLobby({
+    game: 'cingoli', title: 'Cingoli online', sub: mode === 'host' ? `${what} · da 2 a 4 giocatori${sq || O.cpu ? ', i posti vuoti li guida la CPU' : ''}.` : 'Battaglia o Squadre da 2 a 4, ognuno sul suo dispositivo.',
+    max: 4, min: 2, fast: true, meta: { what }, mode, ...extra,
+    startCfg: (room) => onlineCfg(room), onStart: (room, cfg) => playOnline(room, cfg),
+  });
+}
 function runCfg(p) {
   const seats = fixSeats(p).map((dev) => ({ dev }));
   const cfg = { mode: p.mode, diff: p.diff, seats, rounds: p.target, guide: p.guide };
@@ -165,23 +242,27 @@ registerScreen({
   id: 'cingoli', full: true,
   render(params) {
     if (params?.from) V.from = params.from; else if (params?.to === 'cingoli') V.from = 'launcher';
+    if (params?.join) { V.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); V.playing = false; const p = cgLoad(); p.mode = 'online'; cgSave(p); }
     if (params?.mode && MODES[params.mode]) { const p = cgLoad(); p.mode = params.mode; if (params.room) p.room = Math.max(1, Math.min(ROOM_COUNT, params.room | 0)); cgSave(p); delete params.mode; delete params.room; }
-    if (params?.quick && !V.playing && !V.quickDone) { V.quickDone = true; V.playing = true; V.attempt = 1; V.run = runCfg(cgLoad()); }
+    if (params?.quick && !V.playing && !V.quickDone && cgLoad().mode !== 'online') { V.quickDone = true; V.playing = true; V.attempt = 1; V.run = runCfg(cgLoad()); }
     if (V.playing) return `<div class="cg-stage dz-root" id="cg-stage"><div class="cg-root" id="cg-root"><div class="cg-loading">Si accendono i motori…</div></div><div class="cg-over" id="cg-over"></div></div>`;
     return menu(cgLoad());
   },
   async mount() {
+    if (V.join && !V.playing) { const j = V.join; V.join = null; lobby('join', { code: j.code, local: j.local }); return; }
     if (!V.playing) return;
-    const root = document.getElementById('cg-root'), p = cgLoad();
+    V.result = null;
+    const root = document.getElementById('cg-root'), p = cgLoad(), run0 = V.run;
     try { music.setMood?.('orda'); } catch {}
     const { CingoliGame } = await import('../cingoli/game.js');
-    if (!V.playing || !root?.isConnected) return;
+    if (!V.playing || !root?.isConnected || V.run !== run0) return;
     const s = getSettings(), run = V.run || runCfg(p), r0 = run;
     const g = V.game = new CingoliGame(root, {
       ...r0, attempt: V.attempt, tier: gfxTier(), touchUI: wantsTouch(), volume: s.sound === false ? 0 : 0.6,
       onPause: (on) => {
-        const ov = document.getElementById('cg-over'); if (!ov) return;
-        ov.innerHTML = on ? `<div class="cg-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><button class="btn primary" data-a="cg-resume">${icon('play')} Riprendi</button><button class="btn" data-a="cg-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="cg-quit">${icon('left')} Esci</button></div>` : '';
+        const ov = document.getElementById('cg-over'); if (!ov || V.result) return;
+        if (r0.net) ov.innerHTML = on ? `<div class="cg-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>Online la partita non si ferma: il tuo carro resta fermo finché non riprendi.</p><button class="btn primary" data-a="cg-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="cg-net-leave">${icon('left')} ${r0.net.role === 'host' ? 'Chiudi la stanza' : 'Esci dalla stanza'}</button></div>` : '';
+        else ov.innerHTML = on ? `<div class="cg-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><button class="btn primary" data-a="cg-resume">${icon('play')} Riprendi</button><button class="btn" data-a="cg-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="cg-quit">${icon('left')} Esci</button></div>` : '';
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
       onEnd: (r) => {
@@ -194,20 +275,23 @@ registerScreen({
           }
         } else if (r.mode === 'sfida') {
           if (r.won) { const d = dailySpec(); const prev = st.daily?.key === d.key ? st.daily : null; r.newBest = !prev?.done || r.time < prev.best; st.daily = { key: d.key, done: true, best: prev?.done ? Math.min(prev.best, Math.round(r.time * 10) / 10) : Math.round(r.time * 10) / 10 }; st.wins++; }
+        } else if (r.online) {
+          const me = r0.net?.me ?? 0, myTeam = r.mode === 'squadre' ? (me < 2 ? 0 : 1) : me;
+          st.rounds += r.round || 0; st.kills += r.kills?.[me] || 0; if (r.winner >= 0 && r.winner === myTeam) st.wins++;
         } else { st.rounds += r.round; if (r.winner >= 0 && !r.seats[r.winner].cpu) st.wins++; }
-        cgSave(st);
+        cgSave(st); V.result = r;
         setTimeout(() => {
-          const ov = document.getElementById('cg-over'); if (!ov || !V.playing) return;
+          const ov = document.getElementById('cg-over'); if (!ov || !V.playing || V.result !== r) return;
           ov.innerHTML = r.mode === 'campagna' ? resultCampaign(r, st) : r.mode === 'sfida' ? resultDaily(r) : resultBattle(r);
           try { (r.won || r.winner >= 0) ? sfx.win() : sfx.ok(); } catch {}
           requestAnimationFrame(() => ov.querySelector('.btn.primary')?.focus({ preventScroll: true }));
         }, 300);
       },
     });
-    window.__cingoli = { game: g, sim: g.sim, get hold() { return g.hold; }, set hold(v) { g.hold = v; }, step: (dt) => g.step(dt), render: () => g.render() };
-    try { await g.start(); window.__cingoli.sim = g.sim; } catch (e) { console.error(e); root.innerHTML = `<div class="cg-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn mt16" data-a="cg-back">Indietro</button></div>`; }
+    window.__cingoli = { game: g, get sim() { return g.sim; }, get hold() { return g.hold; }, set hold(v) { g.hold = v; }, step: (dt) => g.step(dt), render: () => g.render() };
+    try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="cg-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn mt16" data-a="cg-back">Indietro</button></div>`; }
   },
-  unmount() { stopGame(); V.playing = false; V.quickDone = false; },
+  unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.result = null; },
   actions: {
     'cg-mode'(el) { const p = cgLoad(); p.mode = el.dataset.id; cgSave(p); App.refresh(); },
     'cg-room'(el) { const p = cgLoad(), n = +el.dataset.id; if (!roomOpen(p, n)) { sfx.bad?.(); App.toast('Stanza bloccata', `Supera la stanza ${n - 1} per aprire la ${n}.`, 'bad'); return; } p.room = n; cgSave(p); App.refresh(); },
@@ -217,10 +301,17 @@ registerScreen({
     'cg-arena'(el) { const p = cgLoad(); p.arena = +el.dataset.id; cgSave(p); App.refresh(); },
     'cg-dev'(el) { const p = cgLoad(); p.seats = fixSeats(p).concat(p.seats.slice(fixSeats(p).length)); cycleDev(p, +el.dataset.i); cgSave(p); App.refresh(); },
     'cg-guide'(el) { const p = cgLoad(); p.guide = !!el.checked; cgSave(p); },
-    'cg-play'() { const p = cgLoad(); p.seats = fixSeats(p).concat(p.seats.slice(fixSeats(p).length)); cgSave(p); V.run = runCfg(p); V.attempt = 1; V.playing = true; App.refresh(); },
+    'cg-net-kind'(el) { const p = cgLoad(); p.online.kind = el.dataset.id === 'squadre' ? 'squadre' : 'battaglia'; cgSave(p); App.refresh(); },
+    'cg-net-cpu'(el) { const p = cgLoad(); p.online.cpu = el.dataset.id === '1'; cgSave(p); App.refresh(); },
+    'cg-net-sides'(el) { const p = cgLoad(); p.online.sides = el.dataset.id === 'insieme' ? 'insieme' : 'contro'; cgSave(p); App.refresh(); },
+    'cg-net-host'() { lobby('host'); },
+    'cg-net-join'() { lobby('choose', { canHost: false }); },
+    'cg-net-again'() { if (V.room?.isHost) V.room.start(onlineCfg(V.room)); },
+    'cg-net-leave'() { stopGame(); closeRoom(); V.playing = false; V.result = null; App.refresh(); },
+    'cg-play'() { const p = cgLoad(); if (p.mode === 'online') { lobby('host'); return; } p.seats = fixSeats(p).concat(p.seats.slice(fixSeats(p).length)); cgSave(p); V.run = runCfg(p); V.attempt = 1; V.playing = true; App.refresh(); },
     'cg-resume'() { V.game?.togglePause(false); },
-    'cg-restart'() { stopGame(); V.attempt++; App.refresh(); },
-    'cg-retry'() { stopGame(); V.attempt++; if (V.run.mode !== 'campagna' && V.run.mode !== 'sfida') { V.attempt = 1; if (V.run.mode !== undefined) V.run = { ...V.run, arena: V.run.arena }; } App.refresh(); },
+    'cg-restart'() { if (V.run?.net) return; stopGame(); V.attempt++; App.refresh(); },
+    'cg-retry'() { if (V.run?.net) return; stopGame(); V.attempt++; if (V.run.mode !== 'campagna' && V.run.mode !== 'sfida') { V.attempt = 1; if (V.run.mode !== undefined) V.run = { ...V.run, arena: V.run.arena }; } App.refresh(); },
     'cg-next'() { stopGame(); const p = cgLoad(); V.attempt = 1; V.run = { ...runCfg(p), room: Math.min(ROOM_COUNT, (V.run.room || p.room) + 1) }; p.room = V.run.room; cgSave(p); App.refresh(); },
     'cg-quit'() { stopGame(); V.playing = false; App.refresh(); },
     'cg-back'() { stopGame(); V.playing = false; App.refresh(); },

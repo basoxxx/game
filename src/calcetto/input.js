@@ -12,7 +12,7 @@ export const KEYMAP = {
 };
 export const KEYHELP = {
   kb1: ['W A S D', 'Spazio', 'Maiusc sx'], kb2: ['← ↑ → ↓', 'Invio', 'Maiusc dx'], kb3: ['I J K L', 'U', 'O'], kb4: ['8 4 5 6', '0', 'Invio tastierino'],
-  pad: ['Stick', 'A / X', 'B / RB / RT'], touch: ['Levetta', 'TIRA', 'SCATTO'],
+  pad: ['Stick', 'A / X', 'B / RB / RT'], touch: ['Levetta', 'TIRA', 'SCATTO'], any: ['WASD / frecce / stick', 'Spazio / Invio / A', 'Maiusc / B'],
 };
 const merge = (a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, [...a[k], ...b[k]]]));
 const GAME_KEYS = new Set(Object.values(KEYMAP).flatMap((m) => Object.values(m).flat()));
@@ -37,18 +37,19 @@ export class CalcettoInput {
   }
   any(l) { for (const c of l) if (this.keys.has(c)) return true; return false; }
   pads() { try { return [...(navigator.getGamepads?.() || [])].filter(Boolean); } catch { return []; } }
-  keymapFor(dev) { const K = KEYMAP[dev]; if (!K) return null; return this.solo && (dev === 'kb1' || dev === 'kb2') ? merge(KEYMAP.kb1, KEYMAP.kb2) : K; }
+  keymapFor(dev) { if (dev === 'any') return merge(KEYMAP.kb1, KEYMAP.kb2); const K = KEYMAP[dev]; if (!K) return null; return this.solo && (dev === 'kb1' || dev === 'kb2') ? merge(KEYMAP.kb1, KEYMAP.kb2) : K; }
   read(i, out) {
     const dev = this.devs[i]; let x = 0, y = 0, a = false, b = false;
     const K = this.keymapFor(dev);
     if (K) { x = (this.any(K.r) ? 1 : 0) - (this.any(K.l) ? 1 : 0); y = (this.any(K.d) ? 1 : 0) - (this.any(K.u) ? 1 : 0); a = this.any(K.a); b = this.any(K.b); }
-    else if (dev?.startsWith('pad')) {
-      const n = +dev.slice(3), gp = this.pads().find((p) => p.index === n) || this.pads()[n];
+    // 'any' (online, one player per device): the keyboard and the first controller together
+    if (dev?.startsWith('pad') || dev === 'any') {
+      const n = dev === 'any' ? -1 : +dev.slice(3), gp = n < 0 ? this.pads()[0] : this.pads().find((p) => p.index === n) || this.pads()[n];
       if (gp) {
         const bt = (k) => !!gp.buttons[k]?.pressed;
         let ax = gp.axes[0] || 0, ay = gp.axes[1] || 0; if (Math.hypot(ax, ay) < 0.2) ax = ay = 0;
-        x = ax + (bt(15) ? 1 : 0) - (bt(14) ? 1 : 0); y = ay + (bt(13) ? 1 : 0) - (bt(12) ? 1 : 0);
-        a = bt(0) || bt(2); b = bt(1) || bt(3) || bt(5) || bt(4) || (gp.buttons[7]?.value || 0) > 0.4 || (gp.buttons[6]?.value || 0) > 0.4;
+        x += ax + (bt(15) ? 1 : 0) - (bt(14) ? 1 : 0); y += ay + (bt(13) ? 1 : 0) - (bt(12) ? 1 : 0);
+        a = a || bt(0) || bt(2); b = b || bt(1) || bt(3) || bt(5) || bt(4) || (gp.buttons[7]?.value || 0) > 0.4 || (gp.buttons[6]?.value || 0) > 0.4;
         const st = bt(9); if (st && !this.prevStart[i]) this.onPause?.(); this.prevStart[i] = st;
       }
     }

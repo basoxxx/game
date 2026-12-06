@@ -1,5 +1,7 @@
 // Calcetto Baso — menu (Amichevole, Coppa Baso, Dischetto, Rigori), the live match, pause and results.
 // Game rules and AI live in src/calcetto (sim.js is pure, view.js is three.js, game.js wires them).
+// Online Amichevole (1 contro 1 … 2 contro 2, each on their own device): host-authoritative rooms through
+// src/net/lobby.js and src/calcetto/online.js; ?join=CODE&g=calcetto opens the lobby straight away.
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc, pageHead } from '../ui/dom.js';
@@ -11,11 +13,11 @@ import { DEVICES, devById, defaultDevices, isTouchDevice, KEYHELP } from '../cal
 import { cbLoad, cbSave } from '../calcetto/store.js';
 import '../calcetto/calcetto.css';
 
-const V = { playing: false, game: null, from: 'launcher', page: 'home', run: null, result: null, quickDone: false };
+const V = { playing: false, game: null, from: 'launcher', page: 'home', run: null, result: null, quickDone: false, room: null, roomOff: [], join: null };
 const seed = () => (Date.now() & 0xffffff) + 5;
 const PICK = DEVICES.filter((d) => d.id !== 'cpu');
 const stopGame = () => { V.game?.destroy(); V.game = null; window.__calcetto = null; };
-const MODE_ORDER = ['amichevole', 'coppa', 'campionato', 'dischetto', 'rigori'];
+const MODE_ORDER = ['amichevole', 'online', 'coppa', 'campionato', 'dischetto', 'rigori'];
 
 // ───────── helpers
 function devs(p) {
@@ -94,6 +96,7 @@ const modeArt = (id) => ({
   coppa: '<svg viewBox="0 0 64 40" aria-hidden="true"><rect width="64" height="40" rx="4" fill="#1b2a4a"/><path d="M22 8h20v8c0 7-4 11-10 11s-10-4-10-11zM22 11h-5c0 5 2 8 6 9M42 11h5c0 5-2 8-6 9M32 27v5M25 33h14" stroke="#ffd23f" stroke-width="2.4" fill="#ffd23f" stroke-linejoin="round"/></svg>',
   dischetto: '<svg viewBox="0 0 64 40" aria-hidden="true"><rect width="64" height="40" rx="4" fill="#1d3b7a"/><rect x="3" y="3" width="58" height="34" rx="6" fill="none" stroke="#fff" opacity=".7" stroke-width="1.4"/><path d="M32 3v34" stroke="#fff" opacity=".6"/><circle cx="18" cy="20" r="5" fill="#ff5ca8"/><circle cx="46" cy="20" r="5" fill="#38e1ff"/><circle cx="34" cy="14" r="2.8" fill="#ffd23f"/></svg>',
   rigori: '<svg viewBox="0 0 64 40" aria-hidden="true"><rect width="64" height="40" rx="4" fill="#2f9e44"/><path d="M12 36V10h40v26" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M14 12h36" stroke="#fff" opacity=".4"/><circle cx="32" cy="30" r="3.4" fill="#fff"/><circle cx="24" cy="18" r="3" fill="#ffd23f"/></svg>',
+  online: '<svg viewBox="0 0 64 40" aria-hidden="true"><rect width="64" height="40" rx="4" fill="#1b2a4a"/><path d="M32 2v36" stroke="#fff" stroke-width="1.4" opacity=".5"/><circle cx="32" cy="20" r="11" fill="none" stroke="#38e1ff" stroke-width="2"/><path d="M21 20h22M32 9c-5 6-5 16 0 22M32 9c5 6 5 16 0 22" stroke="#38e1ff" stroke-width="1.6" fill="none"/><circle cx="12" cy="20" r="4" fill="#ffd23f"/><circle cx="52" cy="20" r="4" fill="#ff5ca8"/></svg>',
 })[id];
 function pitchArt() {
   return `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="#2f9e44"/>${Array.from({ length: 8 }, (_, i) => `<rect x="${i * 40}" width="20" height="180" fill="#37b24d"/>`).join('')}<g stroke="#fff" stroke-width="3" fill="none" opacity=".9"><rect x="14" y="14" width="292" height="152" rx="16"/><path d="M160 14v152"/><circle cx="160" cy="90" r="26"/><rect x="14" y="56" width="40" height="68"/><rect x="266" y="56" width="40" height="68"/></g><circle cx="160" cy="90" r="9" fill="#fff"/><g><circle cx="110" cy="84" r="12" fill="var(--c1)"/><circle cx="214" cy="104" r="12" fill="var(--c2)"/><circle cx="80" cy="120" r="12" fill="var(--c1)"/><circle cx="240" cy="64" r="12" fill="var(--c2)"/></g></svg>`;
@@ -103,7 +106,17 @@ function setup(p) {
   const page = V.page, m = MODES[page], A = teamById(p.team), B = teamById(p.opp);
   const playersSeg = seg('cc-players', (page === 'coppa' || page === 'campionato' ? [1, 2, 3] : page === 'rigori' ? [1, 2] : [1, 2, 3, 4]).map((n) => [n, n === 1 ? '1 giocatore' : `${n} giocatori`]), Math.min(p.players, page === 'coppa' || page === 'campionato' ? 3 : page === 'rigori' ? 2 : 4));
   let body = '';
-  if (page === 'rigori') {
+  if (page === 'online') {
+    body = `<h3 class="cc-h">Squadra di chi crea la stanza</h3><div class="cc-teams">${TEAMS.map((t) => crestCard(t, p.team === t.id, 'cc-team')).join('')}</div>
+      <div class="cc-row2"><div><h3 class="cc-h">Squadra avversaria</h3><div class="cc-teams mini">${TEAMS.map((t) => crestCard(t, p.opp === t.id, 'cc-opp')).join('')}</div></div>
+      <div><h3 class="cc-h">Impostazioni</h3>
+        <div class="cc-opt"><span>Compagni CPU</span>${seg('cc-diff', Object.entries(DIFFS).map(([id, x]) => [id, x.name]), p.diff)}</div>
+        <div class="cc-opt"><span>Durata</span>${seg('cc-time', DURATIONS, p.time)}</div>
+        <p class="cc-note">Da 2 a 4 giocatori, ognuno sul suo dispositivo: in due è 1 contro 1, in quattro 2 contro 2. Ognuno guida il suo giocatore e passa da solo al compagno più vicino alla palla; gli altri e i portieri li gioca la CPU. Pari allo scadere? Gol d’oro.</p>
+        <p class="cc-note">Chi crea la stanza gioca con ${esc(A.name)} e fa da arbitro: serve una connessione stabile. Si gioca con tastiera, controller o touch.</p>
+      </div></div>
+      <div class="cc-go"><div class="cc-vs">${crestSvg(A, 40)}<b>${esc(A.name)}</b><i>contro</i><b>${esc(B.name)}</b>${crestSvg(B, 40)}</div><button class="btn" data-a="cc-net-join">${icon('right')} Entra con un codice</button><button class="btn primary big" data-a="cc-net-host">${icon('globe')} Crea una stanza</button></div>`;
+  } else if (page === 'rigori') {
     const d = dailySpec(), done = p.daily?.key === d.key && p.daily.done, dA = teamById(d.you), dB = teamById(d.them);
     body = `<section class="cc-daily"><div><div class="cc-k">${icon('calendar')} Sfida del giorno · ${esc(new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
       <b>Cinque rigori contro ${esc(d.keeper)}</b><span>Il portiere di oggi è lo stesso per tutti. Tieni premuto <b>TIRA</b> per la potenza: troppa forza fa sbagliare mira. ${done ? `Il tuo record di oggi: <em>${p.daily.best}/5</em>.` : 'Segna almeno 3 rigori per la prima stella.'}</span></div>
@@ -198,7 +211,7 @@ function menu(p) {
 function pct(a, b) { return a + b > 0 ? Math.round((a / (a + b)) * 100) : 50; }
 function resultsHtml(r, ctx) {
   const A = teamById(r.teams[0]), B = teamById(r.teams[1]);
-  const humans = r.humanTeams, mine = humans.length === 1 ? humans[0] : -1;
+  const humans = r.humanTeams, mine = r.online ? r.seats[V.run?.net?.me ?? 0]?.team ?? -1 : humans.length === 1 ? humans[0] : -1;
   const win = r.winner >= 0 && (mine < 0 || r.winner === mine), lose = r.winner >= 0 && mine >= 0 && r.winner !== mine;
   let title;
   if (r.draw) title = 'Pareggio'; else if (mine < 0) title = `Vince ${teamById(r.teams[r.winner]).name}!`; else title = win ? 'Vittoria!' : 'Sconfitta';
@@ -212,6 +225,7 @@ function resultsHtml(r, ctx) {
     <div class="cc-k">${esc(r.label || '')}</div><h2>${esc(title)}</h2>${stars ? `<div class="cc-stars">${stars}</div>` : ''}
     <div class="cc-rscore"><div>${crestSvg(A, 64)}<b>${esc(A.name)}</b></div><strong>${scoreLine}${P && r.variant !== 'rigori' ? '' : ''}</strong><div>${crestSvg(B, 64)}<b>${esc(B.name)}</b></div></div>
     <div class="cc-rsub">${esc(sub)}${ctx.pensNote ? ` · ${esc(ctx.pensNote)}` : ''}</div>
+    ${r.online && r.names ? `<div class="cc-rsub">${[0, 1].map((t) => r.seats.map((s, i) => (s.team === t ? esc(r.names[i] || `G${i + 1}`) : '')).filter(Boolean).join(' e ') || 'CPU').join(' contro ')}</div>` : ''}
     ${stats}${ctx.extra || ''}
     <div class="cc-res-btns">${ctx.btns}</div></div></div>`;
 }
@@ -222,7 +236,7 @@ function pushRigori(p, e) {
   st.sessions++; st.goals += e.g; st.kicks += e.n;
 }
 function finishMatch(r) {
-  const p = cbLoad(), run = V.run, humans = r.humanTeams, mine = humans.length === 1 ? humans[0] : -1;
+  const p = cbLoad(), run = V.run, humans = r.humanTeams, mine = r.online ? r.seats[run?.net?.me ?? 0]?.team ?? 0 : humans.length === 1 ? humans[0] : -1;
   const ctx = { btns: '', extra: '', solo: false };
   const hasHuman = r.seats.length > 0;
   const win = r.winner >= 0 && (mine < 0 || r.winner === mine);
@@ -234,7 +248,9 @@ function finishMatch(r) {
   }
   const again = `<button class="btn primary" data-a="cc-again">${icon('replay')} Rivincita</button>`;
   const tail = `<button class="btn" data-a="cc-back">${icon('left')} Menu Calcetto</button><button class="btn ghost" data-a="cc-hall">${icon('gamepad')} Baso Hub</button>`;
-  if (run.cupTie || (run.cupPens)) {
+  if (r.online) {
+    ctx.btns = (V.room ? (V.room.isHost ? `<button class="btn primary" data-a="cc-net-again">${icon('replay')} Rivincita</button>` : '<p class="cc-note">Aspetta che chi ha creato la stanza avvii la rivincita…</p>') + `<button class="btn ghost" data-a="cc-net-leave">${icon('left')} Esci dalla stanza</button>` : `<button class="btn primary" data-a="cc-net-leave">${icon('left')} Menu Calcetto</button>`);
+  } else if (run.cupTie || (run.cupPens)) {
     // the cup: a draw goes to penalties, anything else decides the tie
     if (r.draw && r.variant === 'calcio') {
       ctx.btns = `<button class="btn primary" data-a="cc-pens">${icon('target')} Si va ai rigori!</button>`;
@@ -284,6 +300,53 @@ function finishMatch(r) {
   requestAnimationFrame(() => ov.querySelector('.btn.primary')?.focus({ preventScroll: true }));
 }
 
+// ───────── online: host-authoritative rooms (src/net/lobby.js)
+function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; try { V.room?.close(); } catch (e) { console.warn(e); } V.room = null; }
+function onlineCfg(room) {
+  const p = cbLoad(), A = teamById(p.team), B = teamById(p.opp === p.team ? TEAMS.find((t) => t.id !== p.team).id : p.opp);
+  const seats = room.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat).slice(0, 4);
+  // players alternate between the two sides: 1 contro 1, 2 contro 1, 2 contro 2
+  return { game: 'calcetto', order: seats.map((s) => s.seat), names: seats.map((s) => String(s.name || '').slice(0, 16)), sides: seats.map((_, i) => i % 2), teams: [A.id, B.id], skill: [diffSkill(A, p.diff), diffSkill(B, p.diff)], duration: p.time, diff: p.diff, seed: seed() };
+}
+function startOnline(room, cfg) {
+  const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1, n = Array.isArray(cfg?.order) ? cfg.order.length : 0;
+  if (me < 0 || cfg.game !== 'calcetto' || n < 2 || n > 4 || !Array.isArray(cfg.teams)) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Calcetto Baso.', 'bad'); closeRoom(); V.playing = false; App.refresh(); return; }
+  stopGame();
+  const A = teamById(cfg.teams[0]), B = teamById(cfg.teams[1]), dur = DURATIONS.some(([d]) => d === cfg.duration) ? cfg.duration : 180;
+  const seats = cfg.order.map((seat, i) => ({ team: cfg.sides?.[i] ? 1 : 0, dev: i === me ? (isTouchDevice() ? 'touch' : 'any') : 'remote', name: String(cfg.names?.[i] || `G${i + 1}`).slice(0, 16) }));
+  const sk = Array.isArray(cfg.skill) ? cfg.skill.map((x) => Math.max(0.3, Math.min(0.97, +x || 0.7))) : [0.7, 0.7];
+  V.run = { page: 'online', variant: 'calcio', teams: [A.id, B.id], seats, skill: sk, duration: dur, per: 1, replay: false, seed: cfg.seed | 0, tier: gfxTier(), label: `Online · ${seats.filter((s) => !s.team).length} contro ${seats.filter((s) => s.team).length}`, net: { role: room.isHost ? 'host' : 'guest', room, me, order: cfg.order, names: cfg.names } };
+  V.playing = true; V.result = null;
+  try { sfx.ok?.(); } catch {}
+  if (App.cur === 'calcetto') App.refresh();
+}
+function playOnline(room, cfg) {
+  if (V.room !== room) {
+    closeRoom(); V.room = room;
+    V.roomOff.push(room.on('start', (c) => { if (V.room === room) startOnline(room, c); }));
+    V.roomOff.push(room.on('closed', (why) => {
+      if (V.room !== room) return;
+      V.room = null;
+      if (V.playing && !V.result) {
+        V.game?.togglePause?.(true);
+        const ov = document.getElementById('cc-over');
+        if (ov) ov.innerHTML = `<div class="cc-pause" role="dialog" aria-label="Stanza chiusa"><h2>Partita interrotta</h2><p>${esc(why === 'host-left' ? 'Chi ha creato la stanza l’ha chiusa.' : why === 'lost' ? 'Collegamento perso.' : 'La stanza è stata chiusa.')}</p><button class="btn primary" data-a="cc-net-leave">${icon('left')} Menu Calcetto</button></div>`;
+      } else App.toast('Stanza chiusa', 'La stanza online non è più aperta.', 'bad');
+    }));
+  }
+  startOnline(room, cfg);
+}
+async function lobby(mode, extra = {}) {
+  const { openLobby } = await import('../net/lobby.js');
+  const p = cbLoad(), A = teamById(p.team), B = teamById(p.opp);
+  const what = `${A.name} contro ${B.name} · ${DURATIONS.find(([d]) => d === p.time)?.[1] || '3 min'}`;
+  openLobby({
+    game: 'calcetto', title: 'Calcetto Baso online', sub: mode === 'host' ? `${what} · da 2 a 4 giocatori: in due 1 contro 1, in quattro 2 contro 2.` : 'Amichevole da 2 a 4, ognuno sul suo dispositivo.',
+    max: 4, min: 2, fast: true, meta: { what }, mode, ...extra,
+    startCfg: (room) => onlineCfg(room), onStart: (room, cfg) => playOnline(room, cfg),
+  });
+}
+
 const upd = (f) => { const p = cbLoad(); f(p); cbSave(p); App.refresh(); };
 const actions = {
   'cc-home'() { V.page = 'home'; App.refresh(); },
@@ -319,9 +382,13 @@ const actions = {
     playRun({ page: 'rigori', variant: 'rigori', solo: true, teams: [A.id, B.id], seats: [{ team: 0, dev: dv[0] }], skill: [0.7, d.keeperSkill], kicks: 5, first: 0, seed: d.seed, replay: false, tier: gfxTier(), label: `Sfida del giorno · portiere ${d.keeper}` });
   },
   'cc-resume'() { V.game?.togglePause(false); },
+  'cc-net-host'() { lobby('host'); },
+  'cc-net-join'() { lobby('choose', { canHost: false }); },
+  'cc-net-again'() { if (V.room?.isHost) V.room.start(onlineCfg(V.room)); },
+  'cc-net-leave'() { stopGame(); closeRoom(); V.playing = false; V.result = null; V.page = 'online'; App.refresh(); },
   'cc-skip'() { V.game?.skipReplay(); },
-  'cc-restart'() { const run = V.run; stopGame(); V.run = { ...run, seed: seed() }; V.playing = true; V.result = null; App.refresh(); },
-  'cc-again'() { const run = V.run; stopGame(); V.run = { ...run, seed: run.solo ? run.seed : seed() }; V.playing = true; V.result = null; App.refresh(); },
+  'cc-restart'() { if (V.run?.net) return; const run = V.run; stopGame(); V.run = { ...run, seed: seed() }; V.playing = true; V.result = null; App.refresh(); },
+  'cc-again'() { if (V.run?.net) return; const run = V.run; stopGame(); V.run = { ...run, seed: run.solo ? run.seed : seed() }; V.playing = true; V.result = null; App.refresh(); },
   'cc-quit'() { stopGame(); V.playing = false; App.refresh(); },
   'cc-back'() { stopGame(); V.playing = false; App.refresh(); },
   'cc-hall'() { stopGame(); V.playing = false; App.go('launcher'); },
@@ -331,23 +398,27 @@ registerScreen({
   id: 'calcetto', full: true,
   render(params) {
     if (params?.from) V.from = params.from; else if (params?.to === 'calcetto') V.from = 'launcher';
-    if (params?.page && !V.playing) { V.page = ['amichevole', 'coppa', 'campionato', 'dischetto', 'rigori'].includes(params.page) ? params.page : 'home'; delete params.page; }
+    if (params?.join) { V.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); V.playing = false; V.page = 'online'; }
+    if (params?.page && !V.playing) { V.page = MODE_ORDER.includes(params.page) ? params.page : 'home'; delete params.page; }
     if (params?.daily && !V.playing) { delete params.daily; V.page = 'rigori'; setTimeout(() => actions['cc-daily-go']()); }
     if (params?.quick && !V.playing && !V.quickDone) { V.quickDone = true; delete params.quick; setTimeout(() => actions['cc-quick']()); }
     if (V.playing) return `<div class="cc-stage dz-root" id="cc-root"><div class="cc-loading"><b>Calcetto Baso</b><span>Si entra in campo…</span></div></div><div class="cc-over" id="cc-over"></div>`;
     return menu(cbLoad());
   },
   async mount() {
+    if (V.join && !V.playing) { const j = V.join; V.join = null; lobby('join', { code: j.code, local: j.local }); return; }
     if (!V.playing) { requestAnimationFrame(() => document.querySelector('.cc-hero .btn.primary, .cc-go .btn.primary, .cc-daily .btn.primary')?.focus({ preventScroll: true })); return; }
     const root = document.getElementById('cc-root'), run = V.run;
     const { CalcettoGame } = await import('../calcetto/game.js');
-    if (!V.playing || !root.isConnected) return;
+    if (!V.playing || !root.isConnected || V.run !== run) return;
+    V.result = null;
     const s = getSettings();
     const g = V.game = new CalcettoGame(root, {
       ...run, volume: s.sound === false ? 0 : 1,
       onPause: (on) => {
-        const ov = document.getElementById('cc-over'); if (!ov) return;
-        ov.innerHTML = on ? `<div class="cc-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>${esc(run.label || '')}</p><button class="btn primary" data-a="cc-resume">${icon('play')} Riprendi</button><button class="btn" data-a="cc-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="cc-quit">${icon('left')} Esci</button></div>` : '';
+        const ov = document.getElementById('cc-over'); if (!ov || V.result) return;
+        if (run.net) ov.innerHTML = on ? `<div class="cc-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>Online la partita non si ferma: il tuo giocatore lo guida la CPU finché non riprendi.</p><button class="btn primary" data-a="cc-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="cc-net-leave">${icon('left')} ${run.net.role === 'host' ? 'Chiudi la stanza' : 'Esci dalla stanza'}</button></div>` : '';
+        else ov.innerHTML = on ? `<div class="cc-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>${esc(run.label || '')}</p><button class="btn primary" data-a="cc-resume">${icon('play')} Riprendi</button><button class="btn" data-a="cc-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="cc-quit">${icon('left')} Esci</button></div>` : '';
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
       onEnd: (r) => finishMatch(r),
@@ -355,6 +426,6 @@ registerScreen({
     window.__calcetto = { game: g, get sim() { return g.sim; }, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) g.step(dt); }, set hold(v) { g.hold = v; }, get hold() { return g.hold; }, render: () => g.render() };
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="cc-loading"><b>Impossibile avviare la partita</b><span>${esc(e.message || String(e))}</span><button class="btn mt16" data-a="cc-back">Indietro</button></div>`; }
   },
-  unmount() { stopGame(); V.playing = false; V.quickDone = false; },
+  unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.result = null; },
   actions,
 });

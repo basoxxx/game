@@ -1,6 +1,8 @@
 // Cingoli — the live game: three.js view of the deterministic sim (src/cingoli/sim.js), input, HUD, FX, sound.
 // Toy-diorama look: chunky flat-shaded tanks on a table board, soft shadows, juicy shells and debris.
 // The view never changes the sim: it feeds it input records and drains its events.
+// Online (o.net = { role: 'host'|'guest', room, me, order, names }): the host runs the sim and serves the guests
+// (CgHost); a guest draws a mirror sim fed by snapshots (CgGuest, src/cingoli/online.js).
 import * as THREE from 'three';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
@@ -11,6 +13,7 @@ import { CingoliInput, TouchSticks, aidOf } from './input.js';
 import { W, H, ARCH, PICKS, MODES, SEAT_COLORS, SEAT_NAMES, TEAM_NAMES, roomStars } from './meta.js';
 import { THEMES, themeFor, makeTank, pickTexture, softTexture, checkerTexture, lam } from './models.js';
 import { Parts, Debris, Rings, Marks } from './fx.js';
+import { CgHost, CgGuest } from './online.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -25,6 +28,7 @@ export class CingoliGame {
     this.seed = this.o.seed ?? this.o.daily?.seed ?? ((Date.now() & 0xffffff) + 5);
     this.paused = false; this.over = false; this.ended = false; this.endT = 0; this.clock = 0; this.hold = false;
     this.tv = new Map(); this.pv = new Map(); this.mv = new Map(); this.shake = 0; this.flashT = 0; this.rot = false;
+    this.online = this.o.net || null; this.guest = this.online?.role === 'guest'; this.me = this.online?.me ?? 0;
     this.recs = []; this.sx = [1, 0]; this.sy = [0, 1]; this.snd = this.o.volume > 0; this.bannerT = 0; this.crateSig = -1; this.lastRound = -1;
   }
 
@@ -35,13 +39,13 @@ export class CingoliGame {
     this.seatInfo = seats.map((s, i) => {
       const team = battle ? (sq ? (i < 2 ? 0 : 1) : i) : 0;
       const col = battle ? (sq ? SQUAD_COLORS[i] : SEAT_COLORS[i]) : SEAT_COLORS[0];
-      return { dev: s.dev, team, color: col[0], accent: col[1], name: s.name || (sq ? `${TEAM_NAMES[team]} ${(i % 2) + 1}` : SEAT_NAMES[i]), cpu: s.dev === 'cpu' };
+      return { dev: s.dev, team, color: col[0], accent: col[1], name: s.name || (sq ? `${TEAM_NAMES[team]} ${(i % 2) + 1}` : SEAT_NAMES[i]), cpu: s.dev === 'cpu', remote: s.dev === 'remote' };
     });
     this.sim = new CingoliSim({
       seed: this.seed, mode: o.mode, room: o.room, arena: o.arena, daily: o.daily, rounds: o.rounds, diff: o.diff,
       players: this.seatInfo.map((s) => ({ kind: s.cpu ? 'cpu' : 'human', team: s.team, name: s.name, aid: aidOf(s.dev), colors: [s.color, s.accent] })),
     });
-    this.battle = battle; this.humans = this.seatInfo.map((s, i) => (s.cpu ? -1 : i)).filter((i) => i >= 0);
+    this.battle = battle; this.humans = this.seatInfo.map((s, i) => (s.cpu || s.remote ? -1 : i)).filter((i) => i >= 0);
     root.innerHTML = `<canvas class="cg-cv"></canvas><div class="cg-hud ${o.touchUI ? 'touch' : ''}">
       <div class="cg-top"><div class="cg-title" id="cg-title"></div><div class="cg-mid" id="cg-mid"></div><div class="cg-right"><span class="cg-time" id="cg-time"></span><button class="cg-pausebtn" id="cg-pausebtn" aria-label="Pausa">II</button></div></div>
       <div class="cg-banner" id="cg-banner"></div>
@@ -64,9 +68,10 @@ export class CingoliGame {
     this.input = new CingoliInput(this.seatInfo.map((s) => s.dev), { cv: this.cv, pick: (cx, cy) => this.pickWorld(cx, cy), onPause: () => this.togglePause() });
     if (this.seatInfo.some((s) => s.dev === 'touch')) { this.touch = this.input.touch = new TouchSticks(root.querySelector('.cg-hud')); }
     this.$('cg-pausebtn').addEventListener('click', () => this.togglePause());
-    this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
+    this.onVis = () => { if (document.hidden && !this.paused && !this.over && !this.online) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.recs = this.sim.tanks.map(() => blankInput());
+    if (this.online) this.startNet();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(root);
     this.resize();
     this.syncCrates(true);
@@ -74,6 +79,17 @@ export class CingoliGame {
     this.banner(...this.introText());
     this.last = performance.now(); this.loop = this.loop.bind(this); this.raf = requestAnimationFrame(this.loop);
     document.activeElement?.blur?.();
+  }
+
+  startNet() {
+    const N = this.online;
+    if (N.role === 'host') {
+      this.net = new CgHost(N.room, this.sim, { order: N.order });
+      this.net.onAway = (i, away) => this.toast(`${this.seatInfo[i].name} ${away ? 'si è disconnesso: guida la CPU' : 'è tornato'}`, this.seatInfo[i].color);
+    } else {
+      this.net = new CgGuest(N.room, this.sim, { me: this.me });
+      this.net.onEnd = (r) => { if (this.ended) return; this.ended = true; this.over = true; this.o.onEnd?.(r); };
+    }
   }
 
   // ---------- scene
@@ -193,9 +209,12 @@ export class CingoliGame {
     const sim = this.sim, out = this.recs;
     for (const t of sim.tanks) {
       if (t.pi < 0 || !t.human) continue;
+      if (this.online && t.pi !== this.me) { if (this.net instanceof CgHost) this.net.input(t.pi, out[t.pi]); continue; }
       if (this.override?.[t.pi]) { Object.assign(out[t.pi], blankInput(), this.override[t.pi]); continue; }
       this.input.read(t.pi, out[t.pi], t, this.toWorld);
     }
+    // online the game never stops: a paused player's tank just stands still
+    if (this.paused && this.online && out[this.me]) Object.assign(out[this.me], blankInput());
     return out;
   }
   togglePause(force) {
@@ -211,7 +230,7 @@ export class CingoliGame {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
     if (this.hold) return;
-    if (!this.paused) this.step(dt); else this.readInputs();
+    if (!this.paused || this.online) this.step(dt); else this.readInputs();
     this.render();
     if (!this.paused) this.guard.tick();
   }
@@ -219,11 +238,17 @@ export class CingoliGame {
   step(dt) {
     this.clock += dt;
     const sim = this.sim;
-    if (!this.paused && !this.ended) {
+    if (this.guest) {
+      const t = sim.tanks[this.me], rec = this.input.read(this.me, this.recs[this.me], t, this.toWorld);
+      this.net.sendInput(this.paused || this.ended || !t?.alive ? blankInput() : rec, t?.aid ?? 0, dt);
+      this.net.update();
+      for (const e of this.net.takeEvents()) sim.ev.push(e);
+    } else if ((!this.paused || this.online) && !this.ended) {
       const recs = this.readInputs();
       sim.step(dt, recs);
       if (sim.state === 'won' || sim.state === 'lost' || sim.state === 'over') { this.endT += dt; if (this.endT > (sim.state === 'over' ? 1.2 : sim.state === 'won' ? 1.1 : 1.5)) this.finish(); }
     }
+    if (this.net instanceof CgHost) { for (const e of sim.ev) this.net.event(e); if (!this.ended) this.net.update(dt); }
     this.events();
     this.sync(dt);
     this.hudUpdate();
@@ -269,16 +294,16 @@ export class CingoliGame {
           for (let k = 0; k < Math.ceil(12 * fx); k++) { const a = Math.random() * 6.28, s = 2 + Math.random() * 5; this.debris.emit(e.x, 0.5, e.y, Math.cos(a) * s, 4 + Math.random() * 4, Math.sin(a) * s, 0.12 + Math.random() * 0.16, k % 3 === 0 ? '#2b2c33' : col, 2.2); }
           for (let k = 0; k < Math.ceil(10 * fx); k++) this.smoke.emit(e.x + (Math.random() - 0.5) * 0.5, 0.5, e.y + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 1.5, 1.5 + Math.random(), (Math.random() - 0.5) * 1.5, 0.18, 0.17, 0.17, 0.5, 1.6, 0.9);
           this.S('die', this.pan(e.x)); this.shake = Math.max(this.shake, 0.6 * sh); this.hitstop = 0.07;
-          if (t && t.pi >= 0 && !t.bot) rumble(0.8, 260);
+          if (t && t.pi >= 0 && !t.bot && (!this.online || t.pi === this.me)) rumble(0.8, 260);
           break;
         }
-        case 'pick': { const P = PICKS[e.type]; this.rings.add(e.x, e.y, 1.0, P.color, 0.45, 0.4); for (let k = 0; k < Math.ceil(10 * fx); k++) { const a = Math.random() * 6.28, c = rgb(P.color); this.sparks.emit(e.x, 0.4, e.y, Math.cos(a) * 3, 2 + Math.random() * 2, Math.sin(a) * 3, c[0], c[1], c[2], 0.2, 0.5); } this.S('pick', this.pan(e.x)); const v = this.tv.get(e.id); if (v && v.t.pi >= 0) this.toast(`${P.name}: ${P.desc}`, P.color); break; }
+        case 'pick': { const P = PICKS[e.type]; this.rings.add(e.x, e.y, 1.0, P.color, 0.45, 0.4); for (let k = 0; k < Math.ceil(10 * fx); k++) { const a = Math.random() * 6.28, c = rgb(P.color); this.sparks.emit(e.x, 0.4, e.y, Math.cos(a) * 3, 2 + Math.random() * 2, Math.sin(a) * 3, c[0], c[1], c[2], 0.2, 0.5); } this.S('pick', this.pan(e.x)); const v = this.tv.get(e.id); if (v && v.t.pi >= 0 && (!this.online || v.t.pi === this.me)) this.toast(`${P.name}: ${P.desc}`, P.color); break; }
         case 'mine': this.rings.add(e.x, e.y, 0.5, '#ff8a3d', 0.3, 0.1); this.S('mine', this.pan(e.x)); break;
         case 'drop': this.rings.add(e.x, e.y, 1.3, '#ffffff', 0.7, 0.4); this.S('drop'); break;
         case 'round': this.lastRound = e.n; this.resetVisuals(); if (this.snd) try { csfx.count(); } catch {} this.banner(...this.introText()); break;
         case 'go': this.banner('Via!', '', 700); this.S('go'); break;
         case 'roundEnd': {
-          const w = e.team; const nm = w < 0 ? 'Pareggio!' : this.o.mode === 'squadre' ? `Vincono i ${TEAM_NAMES[w]}!` : `${SEAT_NAMES[w]} vince il round!`;
+          const w = e.team; const nm = w < 0 ? 'Pareggio!' : this.o.mode === 'squadre' ? `Vincono i ${TEAM_NAMES[w]}!` : `${this.seatInfo[w]?.name || SEAT_NAMES[w]} vince il round!`;
           this.banner(nm, this.scoreLine(), 2000, w >= 0 ? this.seatColor(w) : null); break;
         }
         case 'won': this.banner('Stanza superata!', '', 1400, '#6dff7a'); try { if (this.snd) uisfx.win(); } catch {} break;
@@ -366,6 +391,9 @@ export class CingoliGame {
       const t = v.t;
       if (v.mats[0].userData.orig == null) for (const m of v.mats) m.userData.orig = '#' + m.color.getHexString();
       const g = v.g;
+      if (t.alive && v.dead) { // back for a new round (online the snapshot may arrive after the 'round' event)
+        v.dead = false; v.deadT = 0; v.popped = null; v.flash = 0; v.tur.visible = true; v.g.position.y = 0; v.g.rotation.set(0, 0, 0); for (const m of v.mats) if (m.userData.orig != null) m.color.set(m.userData.orig); v.body.rotation.set(0, 0, 0); v.tur.position.set(0, 0.46, 0); v.lastX = t.x; v.lastY = t.y;
+      }
       if (t.alive) {
         g.position.set(t.x, 0, t.y); v.body.rotation.y = -t.h; v.tur.rotation.y = -(t.t - t.h);
         v.recoil = Math.max(0, v.recoil - dt * 9); v.tur.position.x = -v.recoil * 0.12;
@@ -441,7 +469,7 @@ export class CingoliGame {
     if (!this.over && sim.state !== 'won' && sim.state !== 'lost') {
       for (const t of sim.tanks) {
         if (!t.alive) continue;
-        if (t.pi >= 0 && !t.bot && t.human && this.o.guide) this.placeStrips(this.guideStrips, gu, rayPath(sim.cells, t.x, t.y, t.t, 1 + (t.rimb > 0 ? 2 : 0) + B, 13), 0.5);
+        if (t.pi >= 0 && !t.bot && t.human && this.o.guide && (!this.online || t.pi === this.me)) this.placeStrips(this.guideStrips, gu, rayPath(sim.cells, t.x, t.y, t.t, 1 + (t.rimb > 0 ? 2 : 0) + B, 13), 0.5);
         else if (t.pi < 0 && t.P.tele && t.ai && t.ai.tele > 0.04 && t.ai.shotA != null) {
           const v = this.tv.get(t.id); if (v && !v.laser) { v.laser = true; this.S('laser', this.pan(t.x)); }
           this.placeStrips(this.laserStrips, la, rayPath(sim.cells, t.x, t.y, t.t, t.P.bounce + B, 26), 0.5, 0.05 + Math.min(0.06, t.ai.tele * 0.1));
@@ -467,17 +495,19 @@ export class CingoliGame {
     if (this.ended) return; this.ended = true;
     const sim = this.sim, o = this.o;
     let r;
-    if (this.battle) r = { mode: o.mode, winner: sim.winner, wins: sim.wins.slice(), seats: this.seatInfo.map((s) => ({ name: s.name, team: s.team, color: s.color, cpu: s.cpu })), rounds: o.rounds, kills: sim.tanks.filter((t) => t.pi >= 0).map((t) => t.kills), time: sim.time, round: sim.round, arena: sim.name };
+    if (this.battle) r = { mode: o.mode, winner: sim.winner, wins: sim.wins.slice(), seats: this.seatInfo.map((s) => ({ name: s.name, team: s.team, color: s.color, cpu: s.cpu })), rounds: o.rounds, kills: sim.tanks.filter((t) => t.pi >= 0).map((t) => t.kills), time: sim.time, round: sim.round, arena: sim.name, online: !!this.online };
     else {
       const won = sim.state === 'won', time = sim.time;
       r = { mode: o.mode, room: o.room, won, time, par: sim.par, attempts: o.attempt, kills: sim.tanks.filter((t) => t.pi >= 0).reduce((s, t) => s + t.kills, 0), foes: sim.tanks.filter((t) => t.pi < 0).length, daily: o.daily?.key, twist: sim.twist?.name };
       r.stars = won ? roomStars({ attempts: o.attempt, time, par: sim.par }) : 0;
     }
     this.over = true;
+    if (this.net instanceof CgHost) this.net.end(r);
     this.o.onEnd?.(r);
   }
   destroy() {
     cancelAnimationFrame(this.raf);
+    this.net?.dispose?.(); this.net = null;
     document.removeEventListener('visibilitychange', this.onVis);
     this.input?.destroy(); this.ro?.disconnect();
     this.scene?.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach((x) => { x.map?.dispose?.(); x.dispose?.(); }); });
