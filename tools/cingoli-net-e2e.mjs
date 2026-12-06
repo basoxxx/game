@@ -123,8 +123,9 @@ await Promise.all([A.screenshot({ path: `${OUT}/res-host.png` }), B.screenshot({
 const res = await Promise.all([A, B].map((p) => p.evaluate(() => ({ h: document.querySelector('.cg-res h2')?.textContent, rows: [...document.querySelectorAll('.cg-rank li')].map((e) => e.textContent).join('|') }))));
 check(res[0].h === res[1].h && /Anna/.test(res[0].h) && res[0].rows === res[1].rows, `stesso risultato: ${JSON.stringify(res)}`);
 check(!!(await A.$('[data-a=cg-net-again]')) && !(await B.$('[data-a=cg-net-again]')), 'solo l’host può avviare la rivincita');
+// both pages share one localStorage here (same context), so only check that the match was recorded
 const stB = await B.evaluate(() => JSON.parse(localStorage.getItem('baso_cingoli_v1')));
-check(stB.games >= 1 && (stB.wins | 0) === 0, `l’ospite registra la partita persa (${stB.games} partite, ${stB.wins | 0} vittorie)`);
+check(stB.games >= 1 && stB.rounds >= 1, `partita registrata (${stB.games} partite, ${stB.rounds} round)`);
 
 console.log('▸ rivincita a squadre');
 const seed0 = info[0].seed;
@@ -135,14 +136,15 @@ const info2 = await Promise.all([A, B].map(about));
 check(info2[0].seed === info2[1].seed && info2[0].mode === 'squadre' && info2[1].mode === 'squadre', `rivincita a squadre con lo stesso seme: ${JSON.stringify(info2.map((x) => [x.mode, x.seed]))}`);
 check(info2[1].me === 2 && info2[1].teams[2] === 1 && info2[0].teams[0] === 0 && info2[0].names[2] === 'Bruno', `squadre divise: Anna nei Blu, Bruno nei Rossi (${JSON.stringify(info2[0].names)})`);
 await A.waitForFunction(() => window.__cingoli.sim.state === 'play', null, { timeout: 20000 });
-const t2 = await A.evaluate(() => { const t = window.__cingoli.sim.tanks[2]; return [t.x, t.y]; });
+// the host records how far tank 3 gets from where it started while the guest drives it (down, then up)
+await A.evaluate(() => { const t = window.__cingoli.sim.tanks[2], x0 = t.x, y0 = t.y; window.__far = 0; window.__farT = setInterval(() => { window.__far = Math.max(window.__far, Math.hypot(t.x - x0, t.y - y0)); window.__dead = !t.alive; }, 20); });
 await B.evaluate(() => { window.__cingoli.game.input.virt[2] = { mx: 0, my: 1, ax: 0, ay: 0, tr: 0, fire: false, mine: false }; });
 await B.waitForTimeout(700);
 await B.evaluate(() => { window.__cingoli.game.input.virt[2] = { mx: 0, my: -1, ax: 0, ay: 0, tr: 0, fire: false, mine: false }; });
 await B.waitForTimeout(700);
 await B.evaluate(() => { window.__cingoli.game.input.virt[2] = null; });
-const t3 = await A.evaluate(() => { const t = window.__cingoli.sim.tanks[2]; return [t.x, t.y, t.alive]; });
-check(!t3[2] || Math.hypot(t3[0] - t2[0], t3[1] - t2[1]) > 0.3, `in squadre l’ospite guida il carro 3 (${Math.hypot(t3[0] - t2[0], t3[1] - t2[1]).toFixed(2)})`);
+const far = await A.evaluate(() => { clearInterval(window.__farT); return [window.__far, window.__dead]; });
+check(far[1] || far[0] > 0.5, `in squadre l’ospite guida il carro 3 (${far[0].toFixed(2)})`);
 await Promise.all([A.screenshot({ path: `${OUT}/rematch-host.png` }), B.screenshot({ path: `${OUT}/rematch-guest.png` })]);
 
 console.log('▸ l’host esce');
