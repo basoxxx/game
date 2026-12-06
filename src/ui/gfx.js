@@ -34,9 +34,9 @@ export function loadTex(path, srgb = true) { return load(BASE + path, srgb); }
 // PBR material from a Poly Haven texture set. repeat = [u, v]
 // res: '1k' | '2k' (albedo + normal; roughness stays 1k)
 export function pbr(id, { repeat = [1, 1], color = 0xffffff, normalScale = 1, roughness = 1, metalness = 0, res = '1k' } = {}) {
-  const map = load(`${BASE}tex/${id}_diff_${res}.jpg`, true).clone();
-  const nor = load(`${BASE}tex/${id}_nor_gl_${res}.jpg`).clone();
-  const rough = load(`${BASE}tex/${id}_rough_1k.jpg`).clone();
+  const map = load(`${BASE}tex/${id}_diff_${res}.webp`, true).clone();
+  const nor = load(`${BASE}tex/${id}_nor_gl_${res}.webp`).clone();
+  const rough = load(`${BASE}tex/${id}_rough_1k.webp`).clone();
   // clones share the image source: the upload happens once the original finishes loading
   for (const t of [map, nor, rough]) t.repeat.set(repeat[0], repeat[1]);
   return new THREE.MeshStandardMaterial({ map, normalMap: nor, roughnessMap: rough, roughness, metalness, color, normalScale: new THREE.Vector2(normalScale, normalScale) });
@@ -52,7 +52,7 @@ export function triMat(id, { scale = 0.25, color = 0xffffff, roughness = 1, meta
   if (emissive != null) Object.assign(base, { emissive, emissiveIntensity });
   if (low) return new THREE.MeshStandardMaterial(base);
   const mat = new THREE.MeshStandardMaterial(base);
-  const U = { tTriD: { value: load(`${BASE}tex/${id}_diff_1k.jpg`, true) }, tTriR: { value: load(`${BASE}tex/${id}_rough_1k.jpg`) }, tTriN: { value: load(`${BASE}tex/${id}_nor_gl_1k.jpg`) }, uTriS: { value: scale }, uTriNS: { value: normalScale } };
+  const U = { tTriD: { value: load(`${BASE}tex/${id}_diff_1k.webp`, true) }, tTriR: { value: load(`${BASE}tex/${id}_rough_1k.webp`) }, tTriN: { value: load(`${BASE}tex/${id}_nor_gl_1k.webp`) }, uTriS: { value: scale }, uTriNS: { value: normalScale } };
   mat.userData.tri = U;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
