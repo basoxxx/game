@@ -185,7 +185,7 @@ export class BottiGame {
     const hud = this.root.querySelector('.bt-hud'), topEl = hud?.querySelector('.bt-top'), botEl = hud?.querySelector('.bt-bottom');
     const top = Math.max(this.Hpx < 520 ? 34 : 50, topEl ? topEl.offsetHeight + 8 : 0);
     let bot = Math.max(8, botEl ? botEl.offsetHeight + 6 : 0);
-    if (this.touch && portrait) bot = Math.max(bot, this.Hpx * 0.3);
+    if (this.touch && portrait) bot = Math.max(bot, this.Hpx * 0.24);
     else if (this.touch) bot = Math.max(bot, 12);
     const cp = [[0, 0], [W, 0], [0, H], [W, H]], hs = [0, 0.9];
     const shift = -(top - bot) / this.Hpx;
