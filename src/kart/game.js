@@ -127,7 +127,9 @@ export class KartGame {
     const r = this.view.renderer, pr = r.getPixelRatio();
     r.setSize(W, H, false);
     const vps = this.layout(W, H);
-    this.view.setViewports(vps.map((v) => ({ x: Math.round(v.x * pr), y: Math.round(v.y * pr), w: Math.round(v.w * pr), h: Math.round(v.h * pr) })), Math.round(W * pr), Math.round(H * pr), pr);
+    // CSS pixels: three.js scales viewports and scissors by the pixel ratio itself (device pixels here made the
+    // picture shrink into a corner once the frame guard lowered the ratio below 1, or overflow above 1)
+    this.view.setViewports(vps.map((v) => ({ x: Math.round(v.x), y: Math.round(v.y), w: Math.round(v.w), h: Math.round(v.h) })), W, H, pr);
     // field of view per viewport: keep ~96° horizontally on wide views, more vertical room on tall ones
     vps.forEach((v, i) => { const a = v.w / v.h; const vf = (2 * Math.atan(Math.tan((48 * Math.PI) / 180) / a) * 180) / Math.PI; this.view.cams[i].fovBase = Math.max(46, Math.min(92, vf)); this.view.cams[i].portrait = a < 0.9; });
     this.hud.layout(vps, W, H);
