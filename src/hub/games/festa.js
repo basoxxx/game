@@ -1,4 +1,4 @@
-// Baso Hub entry: Festa Baso (local party game, 15 minigames built from the other Baso Hub games).
+// Baso Hub entry: Festa Baso (local party game, 18 minigames built from the other Baso Hub games).
 // Light on purpose: metadata, a progress line from the store and the lazy screen. See src/hub/registry.js.
 import { fePeek } from '../../festa/store.js';
 
@@ -7,8 +7,8 @@ const peek = () => fePeek() || {};
 
 export default {
   id: 'festa', order: 45, category: 'Party', section: 'Festa', title: 'Festa Baso', genre: 'Party · 2-4 giocatori', accent: '#ff4d6d',
-  desc: 'Il party game del Baso Hub: tabellone con dado, monete e stelle, 15 minigiochi lampo presi da Orda, Kart, Voragine, Serpentone, Minigolf, Ingorgo, Bastione e gli altri, per 2-4 giocatori sullo stesso schermo.',
-  stat: () => { const p = peek(), s = p.stats; return s?.minis ? `${s.boards || 0} feste · ${s.kings || 0} corone · ${(p.coins || 0).toLocaleString('it-IT')} monete` : '15 minigiochi · tabellone, torneo, allenamento'; },
+  desc: 'Il party game del Baso Hub: due tabelloni con dado, monete, stelle e negozio di oggetti, 18 minigiochi lampo presi da Orda, Kart, Voragine, Serpentone, Minigolf, Ingorgo, Bastione, Raffica, Calcetto e gli altri, per 2-4 giocatori sullo stesso schermo.',
+  stat: () => { const p = peek(), s = p.stats; return s?.minis ? `${s.boards || 0} feste · ${s.kings || 0} corone · ${(p.coins || 0).toLocaleString('it-IT')} monete` : '18 minigiochi · tabellone, torneo, allenamento'; },
   cover: 'covers/festa.webp',
   art: () => `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="#7fd0ff"/><ellipse cx="160" cy="150" rx="150" ry="40" fill="#78cc5a"/>
     ${['#2f8cff', '#ff4d4d', '#2fd36b', '#ffc21a', '#2f8cff', '#2f8cff'].map((c, i) => `<ellipse cx="${50 + i * 44}" cy="${148 - Math.sin(i) * 8}" rx="16" ry="6" fill="${c}"/>`).join('')}

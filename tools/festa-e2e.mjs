@@ -1,6 +1,6 @@
 // Festa Baso browser test: menus, a short board game and a tournament at 1440x900, 1180x820, 820x1180 and
-// 844x390 (touch on the last three, one with "tablet sul tavolo"), plus every minigame in Allenamento on
-// desktop. Headless WebGL crawls, so the loop is held and the test drives window.__festa.step(dt).
+// 844x390 (touch on the last three, one with "tablet sul tavolo"; two on the Vulcano board), the item menu and
+// the shop driven from the keyboard, plus every minigame in Allenamento on desktop (ready-up with the real key). Headless WebGL crawls, so the loop is held and the test drives window.__festa.step(dt).
 //   npx vite build && npx vite preview --port 4670 --strictPort
 //   node tools/festa-e2e.mjs [baseUrl] [outDir]      (ONLY=desktop,tablet,... MINIS=0 to skip the minigame tour)
 import { createRequire } from 'node:module';
@@ -17,13 +17,14 @@ const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--ignore-gp
 
 const CASES = [
   { name: 'desktop', vp: [1440, 900], tier: 'high', devs: ['kb1', 'kb2', 'cpu', 'cpu'], n: 3, minis: true },
-  { name: 'tablet-land', vp: [1180, 820], touch: true, devs: ['touch', 'touch', 'cpu', 'cpu'], n: 4 },
+  { name: 'tablet-land', vp: [1180, 820], touch: true, devs: ['touch', 'touch', 'cpu', 'cpu'], n: 4, board: 'vulcano' },
   { name: 'tablet-port', vp: [820, 1180], touch: true, devs: ['touch', 'touch', 'touch', 'cpu'], n: 3, flat: true },
-  { name: 'phone-land', vp: [844, 390], touch: true, mobile: true, tier: 'low', devs: ['touch', 'cpu', 'cpu', 'cpu'], n: 2 },
+  { name: 'phone-land', vp: [844, 390], touch: true, mobile: true, tier: 'low', devs: ['touch', 'cpu', 'cpu', 'cpu'], n: 2, board: 'vulcano' },
 ];
 const only = process.env.ONLY;
 const shot = async (page, name) => { await page.evaluate(() => window.__festa?.step(0, true)); await page.waitForTimeout(120); await page.screenshot({ path: `${OUT}/${name}.png` }); };
 const st = (page) => page.evaluate(() => window.__festa?.state());
+const MINI_SHOT = 'rigori';
 
 async function playUntil(page, C, done, maxSec = 900, shots = {}) {
   let simT = 0, lastMini = null, introShot = false, playShot = 0;
@@ -52,7 +53,7 @@ for (const C of CASES) {
   await page.addInitScript(([c]) => {
     if (sessionStorage.getItem('fz-init')) return; sessionStorage.setItem('fz-init', '1');
     localStorage.setItem('apexdynasty_settings', JSON.stringify({ gfxTier: c.tier || 'med', gfx: c.tier === 'low' ? 'low' : 'high', sound: false, music: false }));
-    localStorage.setItem('baso_festa_v1', JSON.stringify({ v: 1, coins: 500, seats: c.devs.map((d, i) => ({ char: ['baso', 'lella', 'pina', 'tito'][i], hat: ['festa', 'nessuno', 'nessuno', 'nessuno'][i], dev: d })), opts: { n: c.n, rounds: 2, target: 2, diff: 1, flat: !!c.flat, minis: null } }));
+    localStorage.setItem('baso_festa_v1', JSON.stringify({ v: 1, coins: 500, seats: c.devs.map((d, i) => ({ char: ['baso', 'lella', 'pina', 'tito'][i], hat: ['festa', 'nessuno', 'nessuno', 'nessuno'][i], dev: d })), opts: { n: c.n, rounds: 2, target: 2, diff: 1, flat: !!c.flat, minis: null, board: c.board || 'isola' } }));
   }, [C]);
   try {
     await page.goto(BASE + '?game=festa');
@@ -79,6 +80,35 @@ for (const C of CASES) {
     await page.evaluate(() => { window.__festa.hold = true; });
     await page.evaluate(() => window.__festa.run(0.3));
     await shot(page, `${C.name}-board`);
+    if ((await page.evaluate(() => window.__festa.B.map)) !== (C.board || 'isola')) issues.push(`${C.name}: wrong board ${await page.evaluate(() => window.__festa.B.map)}`);
+    if (C.name === 'desktop') { // items before rolling and the shop, from the real keyboard zones (G1 WASD + Space, G2 arrows + Enter)
+      const key = async (k) => { await page.keyboard.down(k); await page.evaluate(() => window.__festa.step(1 / 60, false)); await page.keyboard.up(k); await page.evaluate(() => window.__festa.step(1 / 60, false)); };
+      await page.evaluate(() => { const f = window.__festa; f.B.players[0].items = ['dado2', 'blocco']; f.B.players[0].coins = 40; f.menu = null; f.boardTurn(); });
+      let m = (await st(page)).menu;
+      if (!m || m.owner !== 0 || m.opts.join() !== 'roll,item:dado2,item:blocco') issues.push(`${C.name}: item menu ${JSON.stringify(m)}`);
+      await shot(page, `${C.name}-items-menu`);
+      await key('d'); m = (await st(page)).menu;
+      if (m?.k !== 1) issues.push(`${C.name}: D did not move the item menu (${m?.k})`);
+      await key('Space');
+      await page.evaluate(() => window.__festa.run(1.4));
+      if (!(await page.evaluate(() => window.__festa.B.double && window.__festa.B.used))) issues.push(`${C.name}: double die not armed from the menu`);
+      m = (await st(page)).menu;
+      if (m?.opts.join() !== 'roll') issues.push(`${C.name}: after an item only the roll is left (${JSON.stringify(m)})`);
+      await key('Space'); await page.evaluate(() => window.__festa.run(1));
+      const dd = await page.evaluate(() => [window.__festa.B.dice, window.__festa.B.dice2]);
+      if (!(dd[1] > 0)) issues.push(`${C.name}: double die rolled ${dd}`);
+      for (let k = 0; k < 80 && !(await page.evaluate(() => { const f = window.__festa; return f.B.phase === "roll" && f.B.turn === 1 && f.menu?.owner === 1; })); k++) await page.evaluate(() => { const f = window.__festa; if (f.menu?.owner === 0) f.menuPick(f.menu.opts.length - 1); f.run(0.25); });
+      await page.evaluate(() => { const f = window.__festa; f.menu = null; f.B.players[1].coins = 30; f.B.phase = 'shop'; f.shopTurn(); });
+      await shot(page, `${C.name}-shop`);
+      m = (await st(page)).menu;
+      if (m?.kind !== 'shop' || m.owner !== 1) issues.push(`${C.name}: shop menu ${JSON.stringify(m)}`);
+      await key('ArrowDown'); await key('ArrowDown'); // dado2 -> ladro -> stella
+      const pick = (await st(page)).menu?.opts[(await st(page)).menu.k];
+      await key('Enter'); await page.evaluate(() => window.__festa.run(0.3));
+      const its = await page.evaluate(() => window.__festa.B.players[1].items);
+      if (pick !== 'buy:stella' || its.join() !== 'stella') issues.push(`${C.name}: shop bought ${its} (cursor on ${pick})`);
+      await shot(page, `${C.name}-board-items`);
+    }
     await playUntil(page, C, (s) => s.ph === 'board' && s.board.phase === 'roll' && s.board.round === 2, 600, { intro: 'b', play: 'b' });
     await shot(page, `${C.name}-board-r2`);
     if (C.name === 'desktop') { // leave the party half-way and resume it from the menu: same round, same coins
@@ -119,7 +149,14 @@ for (const C of CASES) {
       for (const id of ids) {
         await page.click(`[data-a=fz-train][data-id=${id}]`);
         await page.waitForFunction(() => window.__festa?.stage, null, { timeout: 30000 });
-        await page.evaluate(() => { window.__festa.hold = true; window.__festa.run(3.4); });
+        await page.evaluate(() => { window.__festa.hold = true; window.__festa.run(0.8); });
+        // «come si gioca»: glyphs on the card, nobody starts before the human readies up with the real key
+        const card = await page.evaluate(() => ({ g: document.querySelectorAll('.fz-card.intro .fz-g').length, s: window.__festa.state() }));
+        if (!card.g || card.s.mph !== 'intro' || card.s.counting || card.s.ready[0]) issues.push(`${C.name}: ${id} intro card ${JSON.stringify(card)}`);
+        if (id === MINI_SHOT) await shot(page, `${C.name}-intro-${id}`);
+        await page.keyboard.down('Space'); await page.evaluate(() => window.__festa.step(1 / 60, false)); await page.keyboard.up('Space');
+        await page.evaluate(() => window.__festa.run(3.4));
+        if ((await st(page)).mph !== 'play') issues.push(`${C.name}: ${id} did not start after the ready-up (${(await st(page)).mph})`);
         if (id === 'porte') { // the real keyboard path: G1 holds D (WASD zone) and its crowd moves right
           await page.keyboard.down('d'); await page.evaluate(() => window.__festa.run(0.6)); await page.keyboard.up('d');
           const x = await page.evaluate(() => window.__festa.sim.x[0]); if (!(x > 1)) issues.push(`${C.name}: keyboard D did not steer (x=${x})`);

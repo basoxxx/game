@@ -2,6 +2,7 @@
 // room and two "phone" pages join it through the BroadcastChannel backend (?join=CODE&g=festa&local=1):
 // join with a name, automatic seats (G1 / G2), character change from the phone, dice rolled from each phone,
 // a minigame (Mini voragine) where the phone's stick moves its player, a mash (press counter) check,
+// an item picked with the phone's stick and used with A, the «come si gioca» ready-up from the phones,
 // a phone reload and a phone leaving and coming back (seat kept), portrait and landscape screenshots,
 // zero console errors on every page. The TV's loop is held and stepped by the test (headless WebGL crawls).
 //   npx vite build && npx vite preview --port 4672 --strictPort      (or: cd dist && python3 -m http.server 4672)
@@ -102,11 +103,44 @@ async function rollFrom(p, i) {
 }
 await P1.screenshot({ path: `${OUT}/tel1-turn.png` });
 await rollFrom(P1, 0);
-for (let k = 0; k < 80; k++) { const s = await S(); if (s.board.turn === 1 && s.board.phase === 'roll' && !(await TV.evaluate(() => window.__festa.rolling))) break; await run(0.25); await TV.waitForTimeout(10); }
+for (let k = 0; k < 80; k++) { const s = await S(); if (s.board.turn === 1 && s.board.phase === 'roll' && !(await TV.evaluate(() => window.__festa.rolling || window.__festa.busy))) break; if (s.menu?.owner === 0) await TV.evaluate(() => window.__festa.menuPick(window.__festa.menu.opts.length - 1)); await run(0.25); await TV.waitForTimeout(10); }
 await run(0.2); await TV.waitForTimeout(300); await run(0.2);
+// an item from the phone: G2 has the thief's glove, moves the menu with the stick (keys on the phone page) and uses it with A
+{
+  await TV.evaluate(() => { const f = window.__festa; f.B.players[1].items = ['ladro']; f.B.players[0].coins = 25; f.B.players[1].coins = 3; f.menu = null; f.boardTurn(); });
+  for (let k = 0; k < 20 && !(await P2.evaluate(() => /Guanto/.test(document.querySelector('.fp-hint')?.textContent || ''))); k++) { await TV.waitForTimeout(160); await TV.evaluate(() => window.__festa.step(0, false)); }
+  check(/Guanto del ladro/.test(await P2.textContent('.fp-hint')), `menu degli oggetti sul telefono: «${await P2.textContent('.fp-hint')}»`);
+  await P2.screenshot({ path: `${OUT}/tel2-items.png` });
+  await P2.keyboard.down('KeyD');
+  for (let k = 0; k < 30 && (await TV.evaluate(() => window.__festa.menu?.k)) !== 1; k++) { await run(0.05); await TV.waitForTimeout(25); }
+  await P2.keyboard.up('KeyD');
+  check((await TV.evaluate(() => window.__festa.menu?.k)) === 1, 'la levetta del telefono sposta il cursore del menu');
+  for (let k = 0; k < 20 && !(await P2.evaluate(() => /Guanto/.test(document.querySelector('[data-fz-in=A] span')?.textContent || ''))); k++) { await TV.waitForTimeout(160); await TV.evaluate(() => window.__festa.step(0, false)); }
+  check(/Guanto/.test(await P2.textContent('[data-fz-in=A] span')), `tasto A del telefono = oggetto scelto («${await P2.textContent('[data-fz-in=A] span')}»)`);
+  await tapA(P2);
+  for (let k = 0; k < 20 && !(await TV.evaluate(() => window.__festa.B.used)); k++) { await run(0.05); await TV.waitForTimeout(25); }
+  const co = await TV.evaluate(() => window.__festa.B.players.map((p) => p.coins));
+  check(co[0] === 17 && co[1] === 11, `guanto del ladro dal telefono: monete ${co}`);
+  await run(1.5); await TV.waitForTimeout(200); await run(0.1);
+}
 await rollFrom(P2, 1);
 
 // ───────── the minigame: Mini voragine, phone 1's stick pushes its hole to the right
+for (let k = 0; k < 120; k++) { const s = await S(); if (s.ph === 'mini') break; if (s.menu) await TV.evaluate(() => window.__festa.menuPick(window.__festa.menu.opts.length - 1)); await run(0.25); await TV.waitForTimeout(10); }
+// «come si gioca»: the phones ask to ready up, the countdown starts as soon as both pressed A
+{
+  await run(0.8);
+  for (let k = 0; k < 20 && !(await P1.evaluate(() => /Pronto/.test(document.querySelector('[data-fz-in=A] span')?.textContent || ''))); k++) { await TV.waitForTimeout(160); await TV.evaluate(() => window.__festa.step(0, false)); }
+  check(/Pronto/.test(await P1.textContent('[data-fz-in=A] span')), `il telefono chiede «Pronto!» (${await P1.textContent('[data-fz-in=A] span')})`);
+  await TV.evaluate(() => window.__festa.step(0, true)); await TV.screenshot({ path: `${OUT}/tv-intro.png` });
+  await P1.screenshot({ path: `${OUT}/tel1-ready.png` });
+  const s0 = await S();
+  check(s0.mph === 'intro' && !s0.counting, `la TV aspetta i giocatori (${JSON.stringify(s0.ready)})`);
+  await tapA(P1); await tapA(P2);
+  for (let k = 0; k < 20 && !(await S()).counting; k++) { await run(0.05); await TV.waitForTimeout(25); }
+  const s1 = await S();
+  check(s1.counting && s1.ready.every(Boolean), `pronti dai telefoni: conto alla rovescia (${JSON.stringify(s1.ready)})`);
+}
 for (let k = 0; k < 120; k++) { const s = await S(); if (s.ph === 'mini' && s.mph === 'play') break; await run(0.25); await TV.waitForTimeout(10); }
 let s = await S();
 check(s.ph === 'mini' && s.mini === 'voragine' && s.mph === 'play', `minigioco in corso (${s.mini} ${s.mph})`);
