@@ -30,6 +30,7 @@ export const MODES = {
   dischetto: { name: 'Dischetto', icon: 'target', sub: 'Hockey da tavolo: stessi comandi, il primo a 7 vince.' },
   campionato: { name: 'Campionato', icon: 'chart', sub: 'Girone all’italiana: classifica, giornate e trofeo; la CPU gioca le altre partite.' },
   rigori: { name: 'Sfida dei rigori', icon: 'calendar', sub: 'Cinque rigori al giorno contro un portiere sempre diverso.' },
+  online: { name: 'Online', icon: 'globe', sub: 'Amichevole 1 contro 1 o 2 contro 2, ognuno sul suo dispositivo.' },
 };
 
 // ───────── crests: a little SVG shield in the team colours
