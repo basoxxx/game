@@ -15,6 +15,8 @@ export const RIVALS = [
     intro: 'Sandro non corre per vincere: corre per distruggere. Sotto i riflettori diventa una belva.', taunt: ['Sento odore di lamiera bruciata.', 'Il tuo paraurti è mio.', 'Ti mando dal carrozziere.'], outroWin: 'Sandro esce dall’auto in fiamme e ride: «Finalmente uno vero».', outroLose: 'Sandro festeggia demolendo il podio.' },
   { id: 'barone', cup: 'finale', name: 'Il Barone Bullone', nick: 'campione in carica', pers: 'rivale', car: 'hotrod', color: '#3a3a3a', seed: 51,
     intro: 'Il Barone è il re del Gran Premio Rottame da dieci anni. Freddo, veloce, spietato.', taunt: ['Interessante. Ma no.', 'Il trono non si presta.', 'Ti aspettavo.'], outroWin: 'Il Barone si toglie il casco: «Il trono è tuo. Per ora».', outroLose: 'Il Barone resta re del rottame. Ancora un anno.' },
+  { id: 'gemma', cup: 'controcorrente', name: 'Gemma Specchio', nick: 'la gemella che guida al contrario', pers: 'rivale', car: 'rally', color: '#8e5bd6', seed: 61,
+    intro: 'Gemma conosce ogni curva di ogni pista, ma da destra a sinistra. Con la pioggia e al buio è ancora peggio.', taunt: ['Da questa parte sei più lento.', 'Il mondo è al contrario, io no.', 'Sotto la pioggia sono a casa.'], outroWin: 'Gemma ride: «Allora il mondo lo sai guardare da entrambi i lati».', outroLose: 'Gemma ti saluta dallo specchietto retrovisore. Ancora una volta.' },
 ];
 export const rivalOfCup = (cupId) => RIVALS.find((r) => r.cup === cupId) || null;
 

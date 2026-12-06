@@ -43,6 +43,7 @@ const BY_MODE = {
   re: [['corona20', 'kill1', 'vivo']],
   ondate: [['onda3', 'kill3', 'combo3']],
   distruzione: [['props60', 'hp50', 'pulito'], ['props30', 'derapata', 'veloce']],
+  scuola: [[]],
   parco: [['loop', 'jump40', 'props30'], ['due', 'flip', 'props60']],
 };
 export function pickObjectives(game) {

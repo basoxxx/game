@@ -25,7 +25,7 @@ import { CHAMPIONSHIP, champRecord } from './champ.js';
 import { driveOpts, handlingOf, surfaceAt, shapeSteer, PRESETS, PACE } from './handling.js';
 const AI_H = PRESETS.normale;
 import * as MODES5 from './modes.js';
-import { ARENA_MODES } from './modes.js';
+import { ARENA_MODES, SCUOLA_STEPS } from './modes.js';
 import { buildFurniture, PARK } from './park.js';
 import { pickObjectives, evalObjectives } from './objectives.js';
 import { rivalOfCup, rivalState, recordRival, portrait, cupPodium } from './rivals.js';
@@ -54,6 +54,7 @@ const CRASH_KINDS = {
   retro: { label: 'RETROMARCIA KILLER!', pts: 200, nitro: 14 },
 };
 
+const _hitV = new THREE.Vector3();
 export class DerbyGame {
   constructor(container, opts) {
     this.c = container; this.o = { opponents: 7, laps: null, ...opts };
@@ -68,6 +69,7 @@ export class DerbyGame {
 
   async start() {
     if (!this.venue) { const { VENUES } = await import('./tracks.js'); this.venue = VENUES.find((v) => v.id === this.o.venue) || VENUES[0]; }
+    if (this.o.mirror && this.venue.kind === 'race') this.venue = { ...this.venue, mirror: true }; // v8: the circuit mirrored, driven the other way round
     await initPhysics();
     if (this.dead) return;
     const kind = this.venue.kind;
@@ -75,6 +77,7 @@ export class DerbyGame {
     if (this.mode === 'time' || this.mode === 'stunt' || this.mode === 'distruzione' || this.mode === 'parco') this.o.opponents = this.o.keepOpp ? this.o.opponents : 0;
     if (this.mode === 'squadre') this.o.opponents = Math.max(3, this.o.opponents | 1); // even teams: 4 v 4, 3 v 3, 2 v 2
     if (this.mode === 'ondate') this.o.opponents = 6;
+    if (this.mode === 'scuola') this.o.opponents = 1; // the driving school: one training dummy
     if (this.mode === 'elim') this.o.opponents = Math.max(2, this.o.opponents);
     if (this.mode === 'caccia') this.o.opponents = Math.max(1, Math.min(5, this.o.opponents));
     this.track = buildTrack(this.venue);
@@ -421,7 +424,7 @@ export class DerbyGame {
     const car = this.player;
     if (this.state !== 'race' || car.hp <= 0 || car.finished || this.spectate) return false;
     if (car.respawnCool > 0) { this.message(`Riposizionamento tra ${Math.ceil(car.respawnCool)} s`, 'info'); return false; }
-    if (this.track.arena && !(car.flipT > 1 || car.slowT > 2)) {
+    if (this.track.arena && this.mode !== 'scuola' && !(car.flipT > 1 || car.slowT > 2)) {
       if (car.hp <= 8.5) { this.message('Telaio troppo danneggiato per riposizionarti', 'info'); return false; }
       car.hp -= 8; car.minHp = Math.min(car.minHp ?? 100, car.hp); this.message('Riposizionamento: -8% telaio', 'info');
     }
@@ -940,6 +943,18 @@ export class DerbyGame {
     if (d.grounded >= 2 && d.up.y < -0.7 && d.speed > 6) car._loopTop = this.time;
     if (car._loopTop && d.grounded >= 3 && d.up.y > 0.9 && this.time - car._loopTop < 2.5) { car._loopTop = 0; this.loops = (this.loops || 0) + 1; this.award(car, 30, 'GIRO DELLA MORTE!', 600); this.callout('GIRO DELLA MORTE!', 'gold'); }
   }
+  // v8: where did it hit me? an arc on the HUD ring, in screen space (relative to where the camera looks)
+  hitIndicator(car, wp, dir, zone, dmg) {
+    const box = this.hud?.hitRing; if (!box || !this.camera) return;
+    const p = car.body.translation(); let dx, dz;
+    if (wp) { dx = wp.x - p.x; dz = wp.z - p.z; } else { const f = car.dyn?.fwd, sd = car.dyn?.side; if (!f || !sd) return; const k = zone === 'front' ? [1, 0] : zone === 'rear' ? [-1, 0] : zone === 'left' ? [0, -1] : [0, 1]; dx = f.x * k[0] + sd.x * k[1]; dz = f.z * k[0] + sd.z * k[1]; }
+    if (dx * dx + dz * dz < 1e-4) return;
+    const cd = this.camera.getWorldDirection(_hitV); const cl = Math.hypot(cd.x, cd.z) || 1, fx = cd.x / cl, fz = cd.z / cl; // camera forward on the ground; right = (-fz, fx) seen from above
+    const ang = Math.atan2(dx * -fz + dz * fx, dx * fx + dz * fz) * 180 / Math.PI; // 0 = ahead of the camera (top of the screen), +90 = right
+    const el = document.createElement('i'); el.className = 'dzx-hitarc' + (dmg > 12 ? ' big' : ''); el.style.setProperty('--a', ang.toFixed(1) + 'deg');
+    box.appendChild(el); setTimeout(() => el.remove(), 900);
+    while (box.children.length > 5) box.firstChild.remove();
+  }
   applyDamage(car, dmg, local, dir, by, wp) {
     if (dmg <= 0.5) return;
     // the nose is the battering ram, flanks are soft, the boot is the derby driver's best shield
@@ -955,6 +970,7 @@ export class DerbyGame {
     const zone = local.x > L * 0.45 ? 'front' : local.x < -L * 0.45 ? 'rear' : local.z > 0 ? 'left' : 'right';
     (car.zoneDmg ||= { front: 0, rear: 0, left: 0, right: 0 })[zone] += dmg;
     car.lastHitInfo = { t: this.time, dmg, zone, kind: this._hitKind || (by ? 'car' : '') };
+    if (car.isPlayer && dmg > 1.5) this.hitIndicator(car, wp, dir, zone, dmg);
     if (car.isPlayer && wp && dmg > 4) {
       // the camera is knocked away from the impact; a very short hit-stop sells the big ones
       const pp = car.body.translation(); this.camKick ||= new THREE.Vector3();
@@ -1395,6 +1411,7 @@ export class DerbyGame {
     // free play pays less than the career (it used to pay twice a career win: the cups are the way to earn)
     if (!ev && ['race', 'derby', 'elim', 're'].includes(this.mode)) r.prize = Math.round(([5000, 3500, 2500, 1800, 1300, 1000, 800, 600][r.pos - 1] || 400) * (this.diff.prize || 1));
     if (this.mode === 'parco') r.prize = 0;
+    if (this.mode === 'scuola') { const done = !!prog().tutorial?.done; r.prize = done || r.steps < SCUOLA_STEPS ? 0 : 3000; r.firstTime = !done && r.steps >= SCUOLA_STEPS; }
     // bonus objectives of the event (each pays once per run)
     r.props = this.playerProps || 0; r.objectives = evalObjectives(this, r);
     // against the clock a run outside the bronze is not classified: no bonus objectives (a slow, careful lap ticked
@@ -1403,6 +1420,7 @@ export class DerbyGame {
     const objPay = r.objectives.reduce((s, o) => s + (o.done && !o.unpaid ? o.prize : 0), 0);
     r.bonus = Math.min(6000, (P.kills || 0) * 1000 + Math.round((P.score || 0) / 20) * 10) + objPay;
     if (this.mode === 'parco') r.bonus = Math.min(1500, r.bonus);
+    if (this.mode === 'scuola') r.bonus = 0;
     if (this.o.championship) r.bonus = Math.round(r.bonus / 2);
     let career = null;
     if (ev?.daily) { career = recordDaily(r.medal); r.prize += career.bonus; r.dailyBonus = career.bonus; }
@@ -1417,16 +1435,18 @@ export class DerbyGame {
         r.rivalHtml = `<div class="dzx-rivres">${portrait(this.rivalDef, 40)}<span><b>${this.rivalDef.name}</b>: ${beat ? 'battuto' : 'ti è stato davanti'}${this.rivalWrecked ? ', e l’hai demolito' : ''} · tu ${st.beat} – ${st.lost} lui · rancore ${st.grudge}/5<br><i>«${this.rivalDef.taunt[(st.beat + st.lost) % this.rivalDef.taunt.length]}»</i></span></div>`;
       }
       { const cup = CUPS.find((c) => c.id === ev.cup), pp = prog(); pp.cupDone ||= {};
-        if (cup && !pp.cupDone[cup.id] && cup.events.every((e) => (pp.career.res[e.id]?.medal || 0) >= 1)) { const rows = cupPodium(cup, pp); pp.cupDone[cup.id] = rows[0].me ? 1 : 2; saveProg(pp); r.podium = { cup, rows, rv: rivalOfCup(cup.id), win: rows[0].me }; } }
+        if (cup && !pp.cupDone[cup.id] && cup.events.every((e) => (pp.career.res[e.id]?.medal || 0) >= 1)) { const rows = cupPodium(cup, pp); pp.cupDone[cup.id] = rows[0].me ? 1 : 2; saveProg(pp); if (cup.bonus) { pp.money += cup.bonus; r.cupBonus = cup.bonus; saveProg(pp); } r.podium = { cup, rows, rv: rivalOfCup(cup.id), win: rows[0].me }; } }
     }
     r.career = career;
     // credits, wins, records
-    const p = prog(); p.money += r.prize + r.bonus; p.races++; if (r.pos === 1 && !['time', 'stunt', 'caccia', 'ondate', 'distruzione', 'parco'].includes(this.mode)) p.wins++; if (r.medal === 3) p.golds = (p.golds || 0) + 1;
-    if (!['time', 'stunt', 'caccia', 'ondate', 'distruzione', 'parco'].includes(this.mode)) p.best[this.venue.id] = Math.min(p.best[this.venue.id] || 99, r.pos);
+    const p = prog(); p.money += r.prize + r.bonus; p.races++; if (r.pos === 1 && !['time', 'stunt', 'caccia', 'ondate', 'distruzione', 'parco', 'scuola'].includes(this.mode)) p.wins++; if (r.medal === 3) p.golds = (p.golds || 0) + 1;
+    if (!['time', 'stunt', 'caccia', 'ondate', 'distruzione', 'parco', 'scuola'].includes(this.mode)) p.best[this.venue.id] = Math.min(p.best[this.venue.id] || 99, r.pos);
     p.stats.wrecks = (p.stats.wrecks || 0) + (P.kills || 0);
     if (this.mode === 'stunt') p.stats.jump = Math.max(p.stats.jump || 0, r.distance || 0);
     if (this.mode === 'time' && r.time) { const k = this.venue.id + ':' + this.laps; p.stats.tt ||= {}; p.stats.tt[k] = Math.min(p.stats.tt[k] || 1e9, r.time); }
     saveProg(p);
+    if (this.mode === 'scuola') { const pt = prog(); if (r.steps >= SCUOLA_STEPS) { pt.tutorial = { done: Date.now(), best: Math.min(pt.tutorial?.best || 1e9, Math.round(this.time)) }; saveProg(pt); } else if (!pt.tutorial) { pt.tutorial = { tried: Date.now() }; saveProg(pt); } }
+    r.weather = this.look.id; r.mirror = !!this.venue.mirror;
     r.car = P.spec.id; r.minHp = Math.round(P.minHp ?? P.hp); r.props = this.playerProps || 0;
     r.challenges = checkChallenges(r);
     r.money = prog().money;
@@ -1467,7 +1487,7 @@ export class DerbyGame {
       if (car.removeT > 0) { car.removeT -= dt; if (car.removeT <= 0) { car.removed = true; car.mesh.visible = false; car.body.setEnabled?.(false); const q = car.body.translation(); for (let k = 0; k < 14; k++) this.smoke.emit(q.x, q.y + 0.6, q.z, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 1.6, 1.4, 0.75, 0.73, 0.7, 0.5); } }
       if (car.out) { car.dyn = this.drive(car, { thr: 0, brk: 0, st: 0, hb: 0, nitro: 0 }, dt); continue; }
       const stuntHold = this.mode === 'stunt' && this.stunt.phase === 'hold';
-      let inp = !racing || stuntHold ? { thr: (this.state === 'countdown' || stuntHold) && car.isPlayer ? pin.thr : Math.random() < 0.02 ? 1 : 0, brk: 0, st: 0, hb: 0, nitro: 0, hold: 1 } : car.isPlayer && !(this.state === 'finished') ? pin : this.aiInput(car, dt);
+      let inp = !racing || stuntHold ? { thr: (this.state === 'countdown' || stuntHold) && car.isPlayer ? pin.thr : Math.random() < 0.02 ? 1 : 0, brk: 0, st: 0, hb: 0, nitro: 0, hold: 1 } : car.isPlayer && !(this.state === 'finished') ? pin : car.dummy ? { thr: 0, brk: 0, st: 0, hb: 1, nitro: 0 } : this.aiInput(car, dt);
       if (car.stunT > 0) car.stunT -= dt;
       if (car.respawnCool > 0) car.respawnCool -= dt;
       car.slowT = car.dyn && car.dyn.speed < 1 && racing && car.hp > 0 ? (car.slowT || 0) + dt : 0;

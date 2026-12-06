@@ -7,7 +7,8 @@
 // game.js calls these hooks; everything mode-specific lives here.
 import * as THREE from 'three';
 
-export const ARENA_MODES = ['derby', 'squadre', 're', 'ondate'];
+export const ARENA_MODES = ['derby', 'squadre', 're', 'ondate', 'scuola'];
+export const SCUOLA_STEPS = 5;
 export const TEAM = [{ name: 'Rossi', color: '#d32626', css: '#ff4a4a' }, { name: 'Blu', color: '#1f5fd6', css: '#4f8dff' }];
 const TEAM_SHADES = [['#c62828', '#e0512b', '#a51c30', '#ff6a3d'], ['#1e5fd1', '#2c84c9', '#283f9e', '#3a6fe0']];
 export const KING_T = 45, KING_R = 9, WAVES = 6;
@@ -34,6 +35,67 @@ export function setup(game) {
     for (const c of game.cars) if (!c.isPlayer) bench(game, c);
   }
   if (m === 'distruzione') { game.smashBonus = 0; }
+  if (m === 'scuola') schoolSetup(game);
+}
+
+// ---- Scuola guida (v8): a 60-second first-run lesson in the arena. Five steps, each ticked off in turn:
+// throttle, steering, nitro, reposition, ramming the training dummy for score.
+const SCHOOL = [
+  { id: 'gas', t: 'GAS', kb: 'Tieni premuto W (o ↑) e raggiungi l’anello verde', pad: 'Grilletto destro (RT) e vai all’anello verde', touch: 'Tieni il pedale destro e vai all’anello verde' },
+  { id: 'sterzo', t: 'STERZO', kb: 'Gira con A / D (o ← →) fino al secondo anello', pad: 'Stick sinistro: curva fino al secondo anello', touch: 'Tocca a sinistra o a destra per curvare fino al secondo anello' },
+  { id: 'nitro', t: 'NITRO', kb: 'Premi Shift mentre acceleri: il nitro ti spara avanti', pad: 'Tieni A mentre acceleri: il nitro ti spara avanti', touch: 'Tieni il pulsante NITRO mentre acceleri' },
+  { id: 'riposiziona', t: 'RIPOSIZIONA', kb: 'Premi R: l’auto torna in piedi in un punto libero', pad: 'Premi Y: l’auto torna in piedi in un punto libero', touch: 'Tocca il pulsante RIPOSIZIONA' },
+  { id: 'sperona', t: 'SPERONA', kb: 'Lancia il muso contro il manichino arancione: ogni botto vale Punti Scontro', pad: 'Lancia il muso contro il manichino arancione: ogni botto vale Punti Scontro', touch: 'Lancia il muso contro il manichino arancione: ogni botto vale Punti Scontro' },
+];
+export const schoolSteps = (game) => SCHOOL.map((s) => ({ id: s.id, t: s.t, hint: game.touch ? s.touch : game.pad ? s.pad : s.kb }));
+function schoolRing(game, x, z, color) {
+  const T = game.terrain, y = T.heightAt(x, z) + 0.08;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.2, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 30, 32, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
+  ring.position.set(x, y, z); beam.position.set(x, y + 15, z); ring.visible = beam.visible = false; game.scene.add(ring); game.scene.add(beam);
+  return { x, z, ring, beam };
+}
+function schoolSetup(game) {
+  const T = game.terrain, P = game.player, p = P.body.translation(), q = P.body.rotation();
+  const f = new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)); f.y = 0; f.normalize();
+  const R = game.track.R, c = { x: T.cx, z: T.cz }, inside = (x, z) => Math.hypot(x - c.x, z - c.z) < R * 0.78;
+  // ring 1 straight ahead (towards the middle of the arena), ring 2 off to the side, the dummy on the far side
+  let ax = p.x + f.x * 34, az = p.z + f.z * 34; if (!inside(ax, az)) { ax = c.x + (ax - c.x) * 0.5; az = c.z + (az - c.z) * 0.5; }
+  const sides = [[-f.z, f.x], [f.z, -f.x]].map(([sx, sz]) => [ax + sx * 30, az + sz * 30]).sort((a, b) => Math.hypot(a[0] - c.x, a[1] - c.z) - Math.hypot(b[0] - c.x, b[1] - c.z));
+  const [bx, bz] = sides[0];
+  const dx = c.x - (bx - c.x) * 0.45, dz = c.z - (bz - c.z) * 0.45;
+  const dummy = game.cars.find((k) => !k.isPlayer);
+  if (dummy) {
+    dummy.dummy = true; dummy.name = 'Manichino'; dummy.hp = 100; dummy.ai = null;
+    dummy.body.setTranslation({ x: dx, y: T.heightAt(dx, dz) + 0.8, z: dz }, true); dummy.body.setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI * 0.5), true);
+  }
+  game.school = { step: 0, t0: 0, rings: [schoolRing(game, ax, az, 0x3ddc84), schoolRing(game, bx, bz, 0x4fb3ff)], dummy, boostT: 0, resp0: 0, score0: 0, dmg0: 0, doneAt: null };
+  game.school.rings[0].ring.visible = game.school.rings[0].beam.visible = true;
+}
+function schoolAdvance(game) {
+  const S = game.school, P = game.player; S.step++; S.t0 = game.time; game.snd?.horn?.();
+  for (const r of S.rings) r.ring.visible = r.beam.visible = false;
+  if (S.step === 1) S.rings[1].ring.visible = S.rings[1].beam.visible = true;
+  if (S.step === 2) { P.nitro = 100; S.boostT = 0; }
+  if (S.step === 3) { S.resp0 = game.simStats.respawn; }
+  if (S.step === 4) { S.score0 = P.score || 0; S.dmg0 = S.dummy ? 100 - S.dummy.hp : 0; if (S.dummy) S.dummy.hp = 100; }
+  if (S.step >= SCUOLA_STEPS) { S.doneAt = game.time + 2.4; game.message('PATENTE CONSEGNATA!', 'big', 'sei pronto per la carriera'); game.callout('PATENTE!', 'gold'); }
+  else { const n = schoolSteps(game)[S.step]; game.message(`PASSO ${S.step + 1}/${SCUOLA_STEPS} · ${n.t}`, 'bonus', n.hint); }
+}
+function schoolTick(game, dt) {
+  const S = game.school, P = game.player; if (!S) return;
+  if (P.hp < 55) P.hp = 100; P.out = false;
+  if (!S.intro) { S.intro = 1; const n = schoolSteps(game)[0]; game.message(`PASSO 1/${SCUOLA_STEPS} · ${n.t}`, 'bonus', n.hint); }
+  for (const r of S.rings) if (r.ring.visible) { const k = 1 + 0.05 * Math.sin(game.time * 5); r.ring.scale.set(k, k, k); }
+  const p = P.body.translation(), sp = P.dyn?.speed || 0;
+  const near = (r) => Math.hypot(p.x - r.x, p.z - r.z) < 5.4;
+  if (S.step === 0 && near(S.rings[0])) schoolAdvance(game);
+  else if (S.step === 1 && near(S.rings[1])) schoolAdvance(game);
+  else if (S.step === 2) { if (P.boost && sp > 16) S.boostT += dt; else if (!P.boost) S.boostT = Math.max(0, S.boostT - dt * 0.5); P.nitro = Math.max(P.nitro, 40); if (S.boostT > 1.1) schoolAdvance(game); }
+  else if (S.step === 3 && game.simStats.respawn > S.resp0) { P.hp = 100; schoolAdvance(game); }
+  else if (S.step === 4 && S.dummy) { const hurt = 100 - S.dummy.hp - S.dmg0, gain = (P.score || 0) - S.score0; if (S.dummy.hp < 35 && !S.dummy.out) S.dummy.hp = 100; if (hurt >= 25 || gain >= 60) schoolAdvance(game); }
+  if (S.doneAt != null && game.time >= S.doneAt) { game.finishOrder = game.standings(); game.finish(); }
+  else if (game.time > 200) { game.message('Tempo scaduto: riprova quando vuoi', 'info'); game.finishOrder = game.standings(); game.finish(); }
 }
 
 function bench(game, c) { c.out = true; c.removed = true; c.benched = true; c.mesh.visible = false; c.body.setEnabled?.(false); }
@@ -84,6 +146,7 @@ export function tick(game, dt) {
     if (game.time > 360) { game.finishOrder = game.standings(); game.finish(); }
     return true;
   }
+  if (m === 'scuola') { schoolTick(game, dt); return true; }
   if (m === 'parco') return true; // no end: the pause menu ends the session
   return false;
 }
@@ -93,7 +156,7 @@ export function standings(game) {
   const m = game.mode, cars = game.cars.filter((c) => !c.benched || c.isPlayer);
   if (m === 'squadre') { const wt = game.winTeam ?? (teamHp(game, 0) >= teamHp(game, 1) ? 0 : 1); return cars.slice().sort((a, b) => ((a.team === wt ? 0 : 1) - (b.team === wt ? 0 : 1)) || (a.out - b.out) || ((b.kills || 0) - (a.kills || 0)) || b.hp - a.hp); }
   if (m === 're') return cars.slice().sort((a, b) => (b.crown || 0) - (a.crown || 0) || (a.out - b.out) || b.hp - a.hp);
-  if (m === 'ondate' || m === 'parco' || m === 'distruzione') return [game.player, ...cars.filter((c) => !c.isPlayer).sort((a, b) => (a.out - b.out) || b.hp - a.hp)];
+  if (m === 'ondate' || m === 'parco' || m === 'distruzione' || m === 'scuola') return [game.player, ...cars.filter((c) => !c.isPlayer).sort((a, b) => (a.out - b.out) || b.hp - a.hp)];
   return null;
 }
 
@@ -104,6 +167,7 @@ export function result(game, r) {
   if (m === 'ondate') { r.waves = game.wave.cleared; r.pos = 1; }
   if (m === 'distruzione') { r.rawTime = r.time; r.smash = game.smashBonus || 0; if (r.time) r.time = Math.max(1, Math.round((r.time - r.smash) * 100) / 100); r.pos = 1; }
   if (m === 'parco') { r.pos = 1; }
+  if (m === 'scuola') { r.pos = 1; r.steps = game.school?.step || 0; }
 }
 
 export function panel(game) {
@@ -113,6 +177,7 @@ export function panel(game) {
   if (m === 're') { const K = game.king, top = game.standings().slice(0, 3); return `<div class="dzx-mh">Re della collina · ${K.holder ? `corona a <b>${K.holder.isPlayer ? 'TE' : K.holder.name}</b>` : 'cerchio libero'} · servono ${KING_T} s</div><div class="dzx-crown">${top.map((c) => `<span class="${c.isPlayer ? 'me' : ''}"><i style="background:${c.color}"></i>${c.isPlayer ? 'Tu' : c.name.split(' ')[0]} <b>${(c.crown || 0).toFixed(1).replace('.', ',')}</b></span>`).join('')}</div><div class="dzx-hunt"><i style="width:${Math.min(100, (P.crown || 0) / KING_T * 100)}%"></i></div>`; }
   if (m === 'ondate') { const W = game.wave, left = game.cars.filter((c) => !c.isPlayer && !c.benched && !c.out).length; return `<div class="dzx-mh">Sopravvivenza · ondata <b>${Math.max(1, W.n)}/${WAVES}</b> · ${W.next != null ? `prossima tra ${Math.max(0, W.next).toFixed(0)} s` : `${left} demolitori rimasti`}</div><div class="dzx-tg">${[2, 4, 6].map((k, i) => `<span class="m${i + 1} ${W.cleared >= k ? 'got' : ''}"><i></i>${k} ondate</span>`).join('')}</div>`; }
   if (m === 'distruzione') { const cur = game.state === 'countdown' ? 0 : game.time; const adj = Math.max(0, cur - (game.smashBonus || 0)); return `<div class="dzx-mh">Demolizione a tempo · tempo netto <b>${f(adj)}</b> · bonus distruzione −${(game.smashBonus || 0).toFixed(1).replace('.', ',')} s</div><div class="dzx-tg">${[2, 1, 0].map((k, i) => `<span class="m${3 - i} ${adj > game.targets[k] ? 'gone' : ''}"><i></i>${f(game.targets[k])}</span>`).join('')}</div>`; }
+  if (m === 'scuola' && game.school) { const S = game.school, st = schoolSteps(game), cur = st[Math.min(S.step, st.length - 1)]; return `<div class="dzx-mh">Scuola guida · passo <b>${Math.min(S.step + 1, SCUOLA_STEPS)}/${SCUOLA_STEPS}</b></div><div class="dzx-sch">${st.map((x, i) => `<span class="${i < S.step ? 'ok' : i === S.step ? 'cur' : ''}"><i>${i < S.step ? '✓' : i + 1}</i>${x.t}</span>`).join('')}</div>${S.step < SCUOLA_STEPS ? `<div class="dzx-schhint"><b>${cur.t}</b> ${cur.hint}</div>` : ''}`; }
   if (m === 'parco') return `<div class="dzx-mh">Parco giochi · giro libero · migliore salto <b>${Math.round(game.maxJump || 0)} m</b> · giri della morte <b>${game.loops || 0}</b></div>`;
   return '';
 }

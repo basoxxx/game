@@ -7,7 +7,7 @@ import { sfx, music } from '../ui/audio.js';
 import { VENUES, buildTrack } from '../derby/tracks.js';
 import { BANGERS, LIVERIES, UPGRADES, tuneSpec } from '../derby/cars.js';
 import { CHAMPIONSHIP, champGet, champStart, champNext, champReset } from '../derby/champ.js';
-import { CHALLENGES, checkChallenges, prog, saveProg, PRICES, CAR_STARS, DIFFICULTY, MODES, MEDALS, MEDAL_COLORS, CUPS, eventById, starsOf, cupUnlocked, cupStars, venueUnlocked, VENUE_STARS, carBuyable, upgradePrice, tuneOf, lookOf, careerGoals, dailyState, stuntTargets } from '../derby/career.js';
+import { CHALLENGES, checkChallenges, prog, saveProg, PRICES, CAR_STARS, DIFFICULTY, MODES, MEDALS, MEDAL_COLORS, CUPS, eventById, starsOf, cupUnlocked, cupStars, venueUnlocked, VENUE_STARS, carBuyable, upgradePrice, tuneOf, lookOf, careerGoals, dailyState, stuntTargets, twistsOf } from '../derby/career.js';
 import { FILTER_PRESETS, applyFilterSettings } from '../ui/gfx.js';
 import { getSettings, setSettings } from '../engine/state.js';
 import { pixelRatio } from '../ui/quality.js';
@@ -155,21 +155,27 @@ function topCards(P) {
   const gl = goals.length ? `<section class="dz-goals7"><div class="dg-h">Prossimi obiettivi</div>${goals.map((g) => `<div class="dg"><span>${icon(g.icon)} ${esc(g.text)}</span><i><b style="width:${Math.round(Math.min(1, g.have / g.need) * 100)}%"></b></i><em>${g.money ? money(g.need - g.have) : `${g.need - g.have} ★`}</em></div>`).join('')}</section>` : '';
   return `<div class="dz-top7">${daily}${gl}</div>`;
 }
+function schoolCard(P) {
+  const done = !!P.tutorial?.done;
+  return `<section class="dz-school ${done ? 'done' : ''}"><div><div class="ds-k">${icon('steering')} Scuola guida${done ? ' · patente presa' : ' · consigliata'}</div><div class="ds-n">${done ? 'Ripassa la lezione' : 'Impara a guidare in un minuto'}</div>
+    <div class="ds-s">Gas, sterzo, nitro, riposizionamento e speronamento di un manichino per fare punti. Dura circa 60 secondi, con la Berlina Torpedo 78.${done ? '' : ' Premio della prima patente: ' + money(3000) + '.'}</div></div>
+    <button class="btn ${done ? '' : 'primary'} lg" data-a="dz-school">${icon('flag')} ${done ? 'Ripassa' : 'Inizia la lezione'}</button></section>`;
+}
 function careerTab(P) {
   const stars = starsOf(P);
   const ev = D.ev && eventById(D.ev);
-  return `${topCards(P)}<div class="dz-cups">${CUPS.map((c) => {
+  return `${schoolCard(P)}${topCards(P)}<div class="dz-cups">${CUPS.map((c) => {
     const open = cupUnlocked(c, P), cs = cupStars(c, P);
     return `<section class="dz-cup ${open ? '' : 'locked'}" style="--cc:${c.color}">
-      <div class="dz-cup-h"><div><div class="hh-eyebrow">${open ? `${cs}/${c.events.length * 3} stelle` : `${icon('lock')} Servono ${c.stars} stelle (ne hai ${stars})`}</div><div class="dz-cup-n">${esc(c.name)}</div><div class="small" style="color:var(--text2)">${esc(c.sub)}</div>${cupStory(c.id, P)}</div><div class="dz-cup-bar"><i style="width:${Math.round((cs / (c.events.length * 3)) * 100)}%"></i></div></div>
+      <div class="dz-cup-h"><div><div class="hh-eyebrow">${open ? `${cs}/${c.events.length * 3} stelle` : `${icon('lock')} Servono ${c.stars} stelle (ne hai ${stars})`}</div><div class="dz-cup-n">${esc(c.name)}</div>${c.bonus ? `<div class="tiny" style="color:#d9bcff">Premio speciale a coppa conclusa: ${money(c.bonus)}</div>` : ''}<div class="small" style="color:var(--text2)">${esc(c.sub)}</div>${cupStory(c.id, P)}</div><div class="dz-cup-bar"><i style="width:${Math.round((cs / (c.events.length * 3)) * 100)}%"></i></div></div>
       <div class="dz-evs">${c.events.map((e, i) => { const v = VENUES.find((x) => x.id === e.venue); const r = P.career.res[e.id]; const m = r?.medal || 0; return `<div class="dz-ev ${D.ev === e.id ? 'sel' : ''} ${open ? '' : 'locked'}" ${open ? `data-a="dz-ev" data-id="${e.id}"` : ''}>
         <div class="row between"><span class="dz-ev-mode">${icon(MODES[e.mode].icon)} ${esc(MODES[e.mode].name)}</span><span class="dz-ev-md">${[1, 2, 3].map((k) => `<i class="${m >= k ? 'on m' + k : ''}"></i>`).join('')}</span></div>
-        <b>${i + 1}. ${esc(e.name)}</b><div class="tiny">${esc(v?.name || e.venue)}${e.opponents ? ` · ${e.opponents} avversari` : ''}</div><div class="dz-ev-map">${v ? trackSVG(v) : ''}</div><div class="tiny dz-ev-prize">Oro: ${money(e.prize)}</div></div>`; }).join('')}</div>
+        <b>${i + 1}. ${esc(e.name)}</b><div class="tiny">${esc(v?.name || e.venue)}${e.opponents ? ` · ${e.opponents} avversari` : ''}${twistsOf(e).length ? `<span class="dz-ev-tw">${twistsOf(e).map((t) => `<u>${esc(t)}</u>`).join('')}</span>` : ''}</div><div class="dz-ev-map">${v ? trackSVG(v) : ''}</div><div class="tiny dz-ev-prize">Oro: ${money(e.prize)}</div></div>`; }).join('')}</div>
     </section>`;
   }).join('')}</div>
   <div class="dz-section mt24">Sfide · ${Object.keys(P.ach || {}).length}/${CHALLENGES.length}</div>
   <div class="dz-achs">${CHALLENGES.map((c) => { const done = !!P.ach?.[c.id]; return `<div class="dz-ach ${done ? 'done' : ''}"><div class="dz-ach-i">${icon(done ? 'check' : c.icon)}</div><div><b>${esc(c.name)}</b><div class="tiny">${esc(c.desc)}</div></div><span class="dz-ach-p">${done ? 'Fatto' : money(c.prize)}</span></div>`; }).join('')}</div>
-  ${ev ? `<div class="qr-go mt24"><div class="qg-sum"><b>${esc(ev.name)}</b><span>${esc(MODES[ev.mode].name)} · ${esc(VENUES.find((x) => x.id === ev.venue)?.name || '')} · ${esc(BANGERS.find((b) => b.id === D.car)?.name || '')}${ev.targets ? ` · medaglie a ${stuntTargets(ev.targets, D.car, tuneSpec(BANGERS.find((b) => b.id === D.car) || BANGERS[0], tuneOf(D.car, P)).top, PACE.stunt).join(' / ')} m con questa auto` : ''}</span><span class="tiny" style="display:block;color:var(--muted)">${esc(MODES[ev.mode].desc)}</span></div><button class="btn primary xl" style="min-width:300px" data-a="dz-go-ev">${icon('flag')} Corri l’evento</button></div>` : `<div class="qr-go mt24"><div class="qg-sum"><b>Scegli un evento</b><span>Vinci medaglie per guadagnare stelle: le stelle sbloccano nuove coppe, arene e auto.</span></div><button class="btn primary xl" style="min-width:300px" data-a="dz-next-ev">${icon('play')} Prossimo evento</button></div>`}`;
+  ${ev ? `<div class="qr-go mt24"><div class="qg-sum"><b>${esc(ev.name)}</b><span>${esc(MODES[ev.mode].name)} · ${esc(VENUES.find((x) => x.id === ev.venue)?.name || '')}${twistsOf(ev).length ? ` · ${esc(twistsOf(ev).join(' · '))}` : ''} · ${esc(BANGERS.find((b) => b.id === D.car)?.name || '')}${ev.targets ? ` · medaglie a ${stuntTargets(ev.targets, D.car, tuneSpec(BANGERS.find((b) => b.id === D.car) || BANGERS[0], tuneOf(D.car, P)).top, PACE.stunt).join(' / ')} m con questa auto` : ''}</span><span class="tiny" style="display:block;color:var(--muted)">${esc(MODES[ev.mode].desc)}</span></div><button class="btn primary xl" style="min-width:300px" data-a="dz-go-ev">${icon('flag')} Corri l’evento</button></div>` : `<div class="qr-go mt24"><div class="qg-sum"><b>Scegli un evento</b><span>Vinci medaglie per guadagnare stelle: le stelle sbloccano nuove coppe, arene e auto.</span></div><button class="btn primary xl" style="min-width:300px" data-a="dz-next-ev">${icon('play')} Prossimo evento</button></div>`}`;
 }
 function freeTab(P) {
   const v = VENUES.find((x) => x.id === D.venue) || VENUES[0];
@@ -286,6 +292,9 @@ registerScreen({
       for (const r of document.querySelectorAll('.dz-range')) r.addEventListener('change', () => { const k = r.dataset.k; setDriveOpts({ [k]: +r.value / 100 }); App.refresh(); });
       const pv = document.getElementById('dz-pv'); if (pv) mountPreview(pv, prog()).catch((e) => console.warn(e));
       if (D.tab === 'libero') setTimeout(makeThumbs, 400);
+      // first launch: offer the driving school once
+      { const P0 = prog(); if (!D.offered && !P0.tutorial && !P0.tutorialAsked && !P0.races) { D.offered = true; P0.tutorialAsked = 1; saveProg(P0);
+        setTimeout(() => { if (D.playing || !document.querySelector('.dz-menu')) return; App.confirm('Prima volta alla guida?', 'La Scuola guida dura circa un minuto: gas, sterzo, nitro, riposizionamento e speronamento. Puoi rifarla quando vuoi dalla Carriera.', () => { D.tab = 'carriera'; D.champ = false; D.run = { school: true, car: 'berlina' }; D.playing = true; App.refresh(); }, 'Vai a scuola'); }, 700); } }
       return;
     }
     cancelAnimationFrame(PV.raf);
@@ -295,13 +304,13 @@ registerScreen({
     if (!D.playing || !root?.isConnected) return; // left (or re-rendered) while the chunk was loading
     D.game?.destroy(); // a second mount of the same run must not leave the first game alive (listeners, GL context)
     const P = prog();
-    const ev = D.run?.event || null;
-    const venueId = ev ? ev.venue : D.run?.venue || D.venue;
+    const ev = D.run?.event || null, school = !!D.run?.school;
+    const venueId = school ? 'arena' : ev ? ev.venue : D.run?.venue || D.venue;
     const v = VENUES.find((x) => x.id === venueId);
-    const car = D.run?.car || D.car, look = lookOf(car, P);
+    const car = school ? 'berlina' : D.run?.car || D.car, look = lookOf(car, P);
     const g = D.game = new DerbyGame(root, {
-      venue: v, car, color: look.color, look, tune: tuneOf(car, P), opponents: ev?.opponents ?? D.run?.opponents ?? D.opponents, mode: ev?.mode || D.run?.mode || 'race', difficulty: P.diff,
-      weather: ev?.weather || D.run?.weather || 'auto', event: ev, laps: ev?.laps, targets: ev?.targets, aiBoost: ev?.aiBoost, championship: !!D.champ,
+      venue: v, car, color: look.color, look, tune: tuneOf(car, P), opponents: school ? 1 : ev?.opponents ?? D.run?.opponents ?? D.opponents, mode: school ? 'scuola' : ev?.mode || D.run?.mode || 'race', difficulty: P.diff,
+      weather: ev?.weather || D.run?.weather || 'auto', event: ev, mirror: !!ev?.mirror, laps: ev?.laps, targets: ev?.targets, aiBoost: ev?.aiBoost, championship: !!D.champ,
       onEnd: (r) => { try { r.medal === 3 || r.pos === 1 ? sfx.win() : sfx.ok(); } catch {} },
     });
     window.__derby = g;
@@ -354,6 +363,7 @@ registerScreen({
     'dz-champ-new'() { const P = prog(); if (!P.owned.includes(D.car)) D.car = 'berlina'; champStart(D.car, null); App.refresh(); },
     'dz-champ-reset'() { App.confirm('Ricominciare il campionato?', 'I punti raccolti andranno persi.', () => { champReset(); App.refresh(); }); },
     'dz-champ'() { const c = champGet(); const nx = champNext(); if (!c || !nx) return; const P = prog(); const car = P.owned.includes(c.car) ? c.car : D.car; D.champ = true; D.run = { venue: nx, mode: 'race', car, opponents: 7 }; D.playing = true; sfx.ok(); App.refresh(); },
+    'dz-school'() { D.champ = false; D.run = { school: true, car: 'berlina' }; D.playing = true; sfx.ok(); App.refresh(); },
     'dz-resume'() { D.game?.togglePause(); },
     'dz-restart'() { D.game?.destroy(); D.game = null; window.__derby = null; App.refresh(); },
     'dz-quit'() { D.game?.destroy(); D.game = null; window.__derby = null; D.playing = false; D.champ = false; D.run = null; App.refresh(); },
