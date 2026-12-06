@@ -88,12 +88,12 @@ export class KartGame {
     const N = this.o.net, S = this.sim;
     const karts = N.order.map((_, h) => S.karts.findIndex((k) => k.human === h));
     if (N.role === 'host') {
-      this.net = new KtHost(N.room, S, { order: N.order, karts });
+      this.net = new KtHost(N.room, S, { order: N.order, karts, id: this.o.seed });
       this.remote = karts.map((ki, h) => ({ h, ki })).filter((r) => r.h > 0 && r.ki >= 0);
       this.net.onAway = (h, away) => { const k = S.karts[karts[h]]; if (k) this.hud.msg(0, `${k.name} ${away ? 'si è disconnesso: guida la CPU' : 'è tornato'}`, away ? 'bad' : 'good', 2.4); };
     } else {
       this.guest = true;
-      this.net = new KtGuest(N.room, S, { me: N.me, kart: karts[N.me] });
+      this.net = new KtGuest(N.room, S, { me: N.me, kart: karts[N.me], id: this.o.seed });
       this.net.onEnd = (r) => this.netEnd(r);
     }
     this.scratch = { steer: 0, thr: 0, brk: 0, drift: 0, item: 0, back: 0 };

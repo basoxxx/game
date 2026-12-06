@@ -11,7 +11,7 @@
 //   · the results the host computes are shared as they are ('end'), so both sides show the same order.
 // No DOM: src/kart/game.js drives these; node tests can drive them over a fake room.
 //
-// Host:  const H = new KtHost(room, sim, { order, karts })   order[h] = room seat of human h (0 = host), karts[h] = its kart index
+// Host:  const H = new KtHost(room, sim, { order, karts, id })   id: race id (the seed) shared by both sides   order[h] = room seat of human h (0 = host), karts[h] = its kart index
 //        H.input(h, k.input) before sim.step for each remote human; H.event(e) for each sim event;
 //        H.update(dt) sends; H.end(res) shares the results; H.setAuto(h, on) (pause → autopilot)
 // Guest: const G = new KtGuest(room, sim, { me, kart })
@@ -63,7 +63,7 @@ export class KtHost {
   constructor(room, sim, o = {}) {
     this.room = room; this.sim = sim; this.order = o.order || [0]; this.karts = o.karts || [];
     this.acc = new InputAccept(); this.q = this.order.map(() => []); this.ack = this.order.map(() => 0);
-    this.gone = new Set(); this.paused = new Set(); this.evq = []; this.snapT = 1; this.n = 0; this.sent = 0;
+    this.gone = new Set(); this.paused = new Set(); this.evq = []; this.snapT = 1; this.n = 0; this.sent = 0; this.id = o.id | 0;
     this.offs = [
       room.on('msg', (k, d, seat) => this.msg(k, d, seat)),
       room.on('left', (seat) => { const h = this.order.indexOf(seat); if (h > 0) { this.gone.add(h); this.syncAuto(h); this.onAway?.(h, true); } }),
@@ -76,7 +76,7 @@ export class KtHost {
   syncAuto(h) { const k = this.kart(h); if (!k || k.finished || k.out) return; k.auto = this.gone.has(h) || this.paused.has(h); }
   setAuto(h, on) { if (on) this.paused.add(h); else this.paused.delete(h); this.syncAuto(h); }
   msg(k, d, seat) {
-    const h = this.order.indexOf(seat); if (h <= 0 || !d) return;
+    const h = this.order.indexOf(seat); if (h <= 0 || !d || (d.id | 0) !== this.id) return; // an earlier race's packets are ignored
     if (k === 'in' && Array.isArray(d.list)) {
       const start = Math.max(this.acc.ack(seat) + 1, d.from | 0);
       const fresh = this.acc.take(seat, d);
@@ -94,10 +94,10 @@ export class KtHost {
   }
   event(e) { this.evq.push(e); }
   snapshot() {
-    const s = snapshot(this.sim); s.n = ++this.n; s.A = this.order.map((_, h) => this.ack[h]);
+    const s = snapshot(this.sim); s.n = ++this.n; s.id = this.id; s.A = this.order.map((_, h) => this.ack[h]);
     return s;
   }
-  flush() { if (this.evq.length) { this.room.send('ev', this.evq); this.evq = []; } }
+  flush() { if (this.evq.length) { this.room.send('ev', { id: this.id, l: this.evq }); this.evq = []; } }
   update(dt) {
     this.snapT += dt; this.flush();
     if (this.snapT < 1 / SNAP_HZ) return false;
@@ -105,31 +105,32 @@ export class KtHost {
     this.room.sendFast('w', this.snapshot()); this.sent++;
     return true;
   }
-  end(res) { this.flush(); this.room.sendFast('w', this.snapshot()); this.room.send('end', res); }
+  end(res) { this.flush(); this.room.sendFast('w', this.snapshot()); this.room.send('end', { id: this.id, r: res }); }
   dispose() { for (const f of this.offs) f(); this.offs = []; }
 }
 
 // ───────── guest
 export class KtGuest {
   constructor(room, sim, o = {}) {
-    this.room = room; this.S = sim; this.me = o.me ?? 1; this.ki = o.kart ?? 0;
+    this.room = room; this.S = sim; this.me = o.me ?? 1; this.ki = o.kart ?? 0; this.id = o.id | 0; // race id: packets of an earlier race are ignored
     sim.mirror = true;
     this.ring = new InputRing(180); this.inT = 1; this.evq = []; this.got = 0;
     this.prev = null; this.cur = null; this.curAt = 0; this.gap = 1000 / SNAP_HZ; this.fresh = false;
     this.predicting = false; this.paused = false; this.err = 0;
     this.offs = [room.on('msg', (k, d) => this.msg(k, d))];
-    room.send('hi', {});
+    room.send('hi', { id: this.id });
   }
   get ready() { return !!this.cur; }
   msg(k, d) {
-    if (k === 'w' && d && Array.isArray(d.K)) {
+    if (!d || (d.id | 0) !== this.id) return;
+    if (k === 'w' && Array.isArray(d.K)) {
       if (this.cur && d.n <= this.cur.n) return; // late or duplicate
       const t = nowMs(); if (this.cur) this.gap = this.gap * 0.8 + Math.max(16, Math.min(250, t - this.curAt)) * 0.2;
       this.prev = this.cur; this.cur = d; this.curAt = t; this.got++; this.fresh = true;
-    } else if (k === 'ev' && Array.isArray(d)) { for (const e of d) this.evq.push(e); }
-    else if (k === 'end' && d) this.onEnd?.(d);
+    } else if (k === 'ev' && Array.isArray(d.l)) { for (const e of d.l) this.evq.push(e); }
+    else if (k === 'end' && d.r) this.onEnd?.(d.r);
   }
-  setPaused(on) { this.paused = !!on; this.room.send('ap', { on: this.paused }); }
+  setPaused(on) { this.paused = !!on; this.room.send('ap', { on: this.paused, id: this.id }); }
   canPredict() { const k = this.S.karts[this.ki]; return !!k && this.S.state === 'race' && !k.finished && !k.out && !k.auto && !this.paused && k.respawnT <= 0; }
   // one fixed step: the own input goes out (numbered) and moves the own kart at once
   tick(rec, dt = STEP) {
@@ -137,7 +138,7 @@ export class KtGuest {
     const pk = packInput(this.paused ? {} : rec);
     this.ring.push(pk);
     this.inT += dt;
-    if (this.inT >= 1 / INPUT_HZ) { this.inT = Math.min(this.inT - 1 / INPUT_HZ, 1 / INPUT_HZ); this.room.sendFast('in', this.ring.packet(16)); }
+    if (this.inT >= 1 / INPUT_HZ) { this.inT = Math.min(this.inT - 1 / INPUT_HZ, 1 / INPUT_HZ); this.room.sendFast('in', { ...this.ring.packet(16), id: this.id }); }
     if (!this.cur) return;
     if (S.state === 'count') {
       S.countT = Math.max(0, S.countT - dt);
