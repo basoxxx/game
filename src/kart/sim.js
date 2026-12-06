@@ -13,7 +13,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const DRIFT_TIERS = [0.85, 1.85, 2.9];
 const DRIFT_BOOST = [0, 0.75, 1.15, 1.6];
 const SLIP_RANGE = 12, SLIP_CONE = 15 * Math.PI / 180, SLIP_NEED = 1.2, SLIP_BONUS = 1.06;
-const SURF = { road: 1, dirt: 0.8, grass: 0.55, sand: 0.58, snow: 0.6, choco: 0.55, lava: 0.5, void: 1, mud: 0.45 };
+const SURF = { road: 1, dirt: 0.8, grass: 0.55, sand: 0.58, snow: 0.6, choco: 0.55, lava: 0.5, void: 1, mud: 0.45, ice: 1, glow: 1 };
 
 export class Sim {
   // o: { mode: 'race'|'tt'|'battle', track, laps, cls, karts: [{ char, body, wheels, paint, human, name }], seed }
@@ -117,7 +117,7 @@ export class Sim {
     // surface & top speed
     const surf = k.surf;
     let sf = SURF[surf] ?? 1;
-    if (surf !== 'road' && surf !== 'dirt' && surf !== 'void') sf = Math.min(1, st.off * (sf / 0.55));
+    if (surf !== 'road' && surf !== 'dirt' && surf !== 'void' && surf !== 'ice' && surf !== 'glow') sf = Math.min(1, st.off * (sf / 0.55));
     if (k.mudT > 0) sf = Math.min(sf, k.ice ? 1 : SURF.mud);
     let top = st.top * this.cls.mult * (1 + 0.006 * Math.min(k.coins, 10)) * (k.human < 0 ? k.rubber : 1);
     if (k.boostT > 0) { top *= 1.3; sf = Math.max(sf, 0.92); }
@@ -161,7 +161,7 @@ export class Sim {
     k.prevDrift = inp.drift;
     // velocity: forward speed + decaying sideways slip (low grip in a drift, on ice and in the air)
     fx = Math.sin(k.h); fz = Math.cos(k.h); rx = -fz; rz = fx;
-    let grip = st.grip * (k.drift ? 0.3 : 1) * (k.ice ? 0.22 : surf === 'snow' ? 0.7 : 1) * (k.air ? 0.06 : 1);
+    let grip = st.grip * (k.drift ? 0.3 : 1) * (k.ice ? 0.22 : surf === 'ice' ? 0.32 : surf === 'snow' ? 0.7 : 1) * (k.air ? 0.06 : 1);
     if (k.spinT > 0) grip = 1.5;
     lat *= Math.exp(-grip * dt);
     if (k.drift && !k.air) lat -= k.drift * Math.abs(fwd) * 0.9 * dt; // the kart slides to the outside
@@ -607,7 +607,7 @@ export class Sim {
       for (let c = 1; c < W.paths.length; c++) {
         const P = W.paths[c]; let d = P.sFrom % W.len - prog; if (d < -W.len / 2) d += W.len;
         if (d > 0 && d < 18 + sp * 0.4 && !A.cutSkip?.[c]) {
-          const want = (skill > 0.55 && P.surf === 'dirt' && this.rand() < skill) || (k.item && (ITEMS[k.item].as || k.item) === 'peperoncino');
+          const want = (skill > (P.surf === 'glow' ? 0.7 : 0.55) && (P.surf === 'dirt' || P.surf === 'ice' || P.surf === 'glow') && this.rand() < skill) || (k.item && (ITEMS[k.item].as || k.item) === 'peperoncino');
           if (want) A.cut = c; else { A.cutSkip = { ...(A.cutSkip || {}), [c]: true }; A.cutClear = this.t + 6; }
         }
       }
@@ -615,7 +615,9 @@ export class Sim {
     if (A.cutClear && this.t > A.cutClear) { A.cutSkip = null; A.cutClear = 0; }
     if (A.cut != null) {
       const P = W.paths[A.cut], q = P.nearest(k.x, k.z, -1, {});
-      if (q.s > P.len - 6 || Math.abs(q.lat) > P.w[0] / 2 + 2.5) { A.cut = null; A.cutSkip = { ...(A.cutSkip || {}), [W.paths.indexOf(P)]: true }; A.cutClear = this.t + 8; }
+      // before the branch point the offset is measured off the cut's first segment (large when the cut
+      // leaves the road at an angle): only once on it does running wide abort the cut. Lava stays strict.
+      if (q.s > P.len - 6 || ((q.s > 1 || W.off === 'lava') && Math.abs(q.lat) > P.w[0] / 2 + 2.5)) { A.cut = null; A.cutSkip = { ...(A.cutSkip || {}), [W.paths.indexOf(P)]: true }; A.cutClear = this.t + 8; }
       else { const a = q.s + look > P.len ? main.pointAt(P.sTo + (q.s + look - P.len)) : P.pointAt(q.s + look); tx = a.x; tz = a.z; if (k.item && (ITEMS[k.item].as || k.item) === 'peperoncino' && k.roul <= 0 && P.surf !== 'road' && k.boostT <= 0) this.aiUse(k); }
     }
     if (tx == null) {

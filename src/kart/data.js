@@ -124,6 +124,16 @@ export const TRACKS = [
     cuts: [{ from: 7.3, to: 8.9, via: [[40, -125]], w: 7, surf: 'dirt', items: false, coins: 4 }],
     sea: { side: 'south', z: -175 },
   },
+  { id: 'colline', name: 'Colline Girasole', cup: 0, theme: 'prato', w: 17, shoulder: 8,
+    sub: 'Saliscendi tra i girasoli, un dosso che fa volare e un sentiero nel campo.',
+    pts: [[0, 0, 0], [55, 0, 1], [101, -9, 3], [139, -37, 5], [173, -23, 6], [184, 16, 5], [164, 50, 3], [123, 56, 2], [92, 75, 2], [94, 109, 3], [125, 133, 5], [117, 170, 6], [75, 184, 5], [28, 170, 3], [-5, 140, 2], [-39, 125, 1], [-78, 101, 1], [-95, 61, 2], [-81, 22, 1], [-44, 2, 0]],
+    feats: [
+      { k: 'items', u: 1.4 }, { k: 'coins', u: 2.2, lat: 0.35, n: 6 }, { k: 'jump', u: 3.7, h: 2, len: 10 }, { k: 'boost', u: 4.7, lat: -0.3 },
+      { k: 'bumper', u: 7.5, amp: 0.65, period: 5, mesh: 'cow' }, { k: 'items', u: 8.6 }, { k: 'mud', u: 9.5, lat: 0.35, r: 4.5 }, { k: 'jump', u: 11.4, h: 1.8, len: 9 },
+      { k: 'coins', u: 12.4, lat: -0.3, n: 6 }, { k: 'items', u: 14.2 }, { k: 'boost', u: 15.6, lat: 0.3 }, { k: 'bumper', u: 16.6, amp: 0.6, period: 4.6, mesh: 'cow' }, { k: 'coins', u: 18.2, lat: 0, n: 5 },
+    ],
+    cuts: [{ from: 6.35, to: 10.15, via: [[153, 92]], w: 7, surf: 'dirt', items: true, coins: 4 }],
+  },
   { id: 'canyon', name: 'Canyon Ruggine', cup: 1, theme: 'canyon', w: 16, shoulder: 7,
     sub: 'Salti enormi sopra le gole e massi che rotolano.',
     pts: [[0, 0, 0], [80, 0, 2], [140, 22, 6], [162, 72, 9], [132, 112, 11], [72, 112, 11], [38, 142, 9], [58, 192, 6], [20, 232, 4], [-42, 222, 3], [-74, 172, 2], [-62, 112, 1], [-92, 62, 0], [-62, 16, 0]],
@@ -145,6 +155,16 @@ export const TRACKS = [
     cuts: [{ from: 3.3, to: 6.6, via: [[150, 96]], w: 6.5, surf: 'dirt', items: false, coins: 5 }],
     sea: { side: 'east', x: 200 },
   },
+  { id: 'miniera', name: 'Miniera Pepita', cup: 1, theme: 'canyon', w: 15, shoulder: 6,
+    sub: 'Tornanti su per la mesa, un tuffo nel vuoto e il sentiero dei minatori.',
+    pts: [[0, 0, 0], [53, 0, 0], [91, 15, 1], [106, 49, 3], [84, 76, 5], [38, 80, 7], [15, 106, 8], [38, 135, 9], [91, 137, 10], [129, 152, 10], [141, 190, 9], [106, 220, 7], [53, 217, 5], [8, 198, 3], [-30, 167, 2], [-46, 122, 2], [-38, 76, 1], [-61, 38, 0], [-42, 6, 0]],
+    feats: [
+      { k: 'items', u: 1.2 }, { k: 'boost', u: 2.2, lat: 0.3 }, { k: 'coins', u: 3.4, lat: -0.3, n: 5 }, { k: 'bumper', u: 5.3, amp: 0.65, period: 4.2, mesh: 'boulder' },
+      { k: 'items', u: 8.2 }, { k: 'coins', u: 9.3, lat: 0.3, n: 6 }, { k: 'jump', u: 11.6, h: 2.6, len: 11 }, { k: 'boost', u: 12.7, lat: 0 },
+      { k: 'items', u: 14.1 }, { k: 'mud', u: 15.4, lat: -0.35, r: 4.5 }, { k: 'jump', u: 16.4, h: 1.6, len: 8 }, { k: 'coins', u: 17.2, lat: 0.25, n: 5 },
+    ],
+    cuts: [{ from: 4.45, to: 7.35, via: [[62, 108]], w: 6.5, surf: 'dirt', items: true }],
+  },
   { id: 'neve', name: 'Picco Sorbetto', cup: 2, theme: 'neve', w: 16, shoulder: 8,
     sub: 'Si sale fra i pini innevati: attento al ghiaccio e alle palle di neve.',
     pts: [[0, 0, 0], [70, 10, 3], [120, 50, 7], [112, 102, 11], [62, 112, 13], [32, 152, 15], [-20, 172, 15], [-72, 152, 12], [-82, 102, 8], [-122, 72, 5], [-112, 20, 2], [-60, -10, 0]],
@@ -164,6 +184,16 @@ export const TRACKS = [
       { k: 'items', u: 9.7 }, { k: 'bumper', u: 11.6, amp: 0.6, period: 3.8, mesh: 'press' }, { k: 'boost', u: 13.3, lat: 0, belt: true }, { k: 'coins', u: 14.4, lat: 0.3, n: 6 },
     ],
     cuts: [{ from: 10.4, to: 13.5, via: [[-40, 100], [-70, 64]], w: 6, surf: 'choco', items: false, coins: 5 }],
+  },
+  { id: 'lago', name: 'Lago Pinguino', cup: 2, theme: 'neve', w: 16, shoulder: 8,
+    sub: 'Giro del lago ghiacciato: chi osa lo attraversa, scivolando come un pinguino.',
+    pts: [[0, 0, 0], [63, -5, 0], [117, -27, 1], [162, -9, 2], [180, 36, 3], [162, 81, 3], [117, 90, 2], [72, 81, 1], [36, 99, 1], [14, 140, 1], [-36, 168, 1], [-96, 160, 1], [-136, 120, 1], [-140, 66, 1], [-112, 22, 1], [-60, -4, 0]],
+    feats: [
+      { k: 'items', u: 0.9 }, { k: 'coins', u: 1.7, lat: -0.3, n: 6 }, { k: 'jump', u: 3.2, h: 2, len: 10 }, { k: 'mud', u: 4.4, lat: 0.3, r: 5.5, mesh: 'ice', ice: true },
+      { k: 'items', u: 5.4 }, { k: 'bumper', u: 6.3, amp: 0.7, period: 4, mesh: 'snowball' }, { k: 'boost', u: 7, lat: -0.3 }, { k: 'geyser', u: 7.8, lat: 0.35, period: 4.2 },
+      { k: 'items', u: 8.6 }, { k: 'mud', u: 11.6, lat: -0.35, r: 5, mesh: 'ice', ice: true }, { k: 'coins', u: 13.6, lat: 0.3, n: 6 }, { k: 'boost', u: 14.5, lat: 0 },
+    ],
+    cuts: [{ from: 9.5, to: 13, via: [[-70, 112]], w: 10, surf: 'ice', items: false, coins: 5 }],
   },
   { id: 'vulcano', name: 'Vulcano Bollente', cup: 3, theme: 'vulcano', w: 16, shoulder: 3.5,
     sub: 'Lava ai bordi, geyser di fuoco e un salto sopra il cratere.',
@@ -186,14 +216,26 @@ export const TRACKS = [
     ],
     cuts: [],
   },
+  { id: 'lattea', name: 'Via Lattea', cup: 3, theme: 'cometa', w: 15, shoulder: 0, void: true,
+    sub: 'Salite e picchiate nel cielo stellato, e un ponte di luce senza sponde.',
+    pts: [[0, 0, 20], [66, 0, 22], [115, -16, 26], [156, 8, 30], [164, 57, 32], [131, 94, 30], [82, 90, 26], [49, 57, 22], [8, 49, 20], [-25, 82, 22], [-16, 131, 26], [-57, 164, 30], [-107, 148, 32], [-123, 98, 26], [-107, 49, 24], [-98, 8, 22], [-53, -7, 20]],
+    rails: [[0, 1.2], [2.6, 4.6], [6.2, 8.4], [12.6, 14.4]],
+    feats: [
+      { k: 'items', u: 0.8 }, { k: 'boost', u: 1.8, lat: 0 }, { k: 'coins', u: 3, lat: -0.3, n: 6 }, { k: 'jump', u: 5.4, h: 2.2, len: 10 },
+      { k: 'items', u: 6.5 }, { k: 'bumper', u: 7.6, amp: 0.6, period: 3.8, mesh: 'planet' }, { k: 'boost', u: 8.6, lat: 0.3 }, { k: 'items', u: 9.6 },
+      { k: 'coins', u: 13.8, lat: 0.3, n: 6 }, { k: 'jump', u: 14.6, h: 2, len: 10 }, { k: 'items', u: 15.4 }, { k: 'boost', u: 16.3, lat: -0.3 },
+    ],
+    cuts: [{ from: 10.05, to: 13.15, via: [[-80, 128]], w: 6, surf: 'glow', items: false, coins: 6 }],
+  },
 ];
-// Four cups of four races: the cup's two home tracks, then both again run backwards ("rovescio":
-// same scenery, mirrored flow, features and shortcuts moved to match). Tracks open with their cup.
+// Four cups of four races. Each cup owns three home tracks (`tracks`: they open with the cup); its Grand
+// Prix runs them in order and closes with the first one backwards ("rovescio": same scenery, mirrored
+// flow, features and shortcuts moved to match). Every track can still be raced backwards on its own.
 export const CUPS = [
-  { id: 'basilico', name: 'Coppa Basilico', color: '#2fbf4a', races: ['prato', 'spiaggia', 'prato:r', 'spiaggia:r'] },
-  { id: 'peperoncino', name: 'Coppa Peperoncino', color: '#ff3b2f', races: ['canyon', 'porto', 'canyon:r', 'porto:r'] },
-  { id: 'ghiacciolo', name: 'Coppa Ghiacciolo', color: '#4ad6ff', races: ['neve', 'biscotti', 'neve:r', 'biscotti:r'] },
-  { id: 'cometa', name: 'Coppa Cometa', color: '#b28bff', races: ['vulcano', 'cometa', 'vulcano:r', 'cometa:r'] },
+  { id: 'basilico', name: 'Coppa Basilico', color: '#2fbf4a', tracks: ['prato', 'spiaggia', 'colline'], races: ['prato', 'spiaggia', 'colline', 'prato:r'] },
+  { id: 'peperoncino', name: 'Coppa Peperoncino', color: '#ff3b2f', tracks: ['canyon', 'porto', 'miniera'], races: ['canyon', 'porto', 'miniera', 'canyon:r'] },
+  { id: 'ghiacciolo', name: 'Coppa Ghiacciolo', color: '#4ad6ff', tracks: ['neve', 'biscotti', 'lago'], races: ['neve', 'biscotti', 'lago', 'neve:r'] },
+  { id: 'cometa', name: 'Coppa Cometa', color: '#b28bff', tracks: ['vulcano', 'cometa', 'lattea'], races: ['vulcano', 'cometa', 'lattea', 'vulcano:r'] },
 ];
 
 // "prato:r" → the track definition run backwards; "prato:m" → mirrored left/right (class Specchio);
@@ -227,6 +269,7 @@ export const trackName = (key) => trackDef(key).name;
 export const ARENAS = [
   { id: 'cortile', name: 'Cortile Baso', theme: 'prato', size: 62, sub: 'Un cortile quadrato con fontana e rampe.', pillars: [[0, 0, 7], [-30, -30, 3.5], [30, -30, 3.5], [-30, 30, 3.5], [30, 30, 3.5]], ramps: [[-46, 0, 0], [46, 0, Math.PI], [0, -46, Math.PI / 2], [0, 46, -Math.PI / 2]] },
   { id: 'cratere', name: 'Cratere Lunare', theme: 'cometa', size: 66, round: true, sub: 'Un cratere tondo sotto le stelle.', pillars: [[0, 0, 5], [-26, 14, 4], [26, 14, 4], [0, -30, 4], [-34, -22, 3], [34, -22, 3]], ramps: [[0, 40, -Math.PI / 2], [-40, 0, 0], [40, 0, Math.PI]] },
+  { id: 'laghetto', name: 'Laghetto Gelato', theme: 'neve', size: 64, round: true, floor: ['#cfe6fa', '#e6f3ff'], rock: '#eef4fb', sub: 'Un laghetto ghiacciato con l’isola al centro e chiazze dove si scivola.', pillars: [[0, 0, 6], [-30, -18, 3.5], [30, -18, 3.5], [0, 34, 3.5], [-38, 26, 2.5], [38, 26, 2.5]], ramps: [[0, -44, Math.PI / 2], [-44, 0, 0], [44, 0, Math.PI]], ice: [[-20, 16, 7], [20, 16, 7], [0, -24, 6.5], [-24, -40, 5], [24, -40, 5]] },
 ];
 
 export const trackById = (id) => TRACKS.find((t) => t.id === id) || TRACKS[0];

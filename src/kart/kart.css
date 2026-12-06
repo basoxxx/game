@@ -55,6 +55,7 @@
 .kt-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .kt-tracks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .kt-tracks.two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; }
+.kt-tracks.three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1100px; }
 .kt-track { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 82px 14px 14px; background: var(--s1); border: 1px solid var(--line2); cursor: pointer; overflow: hidden; transition: transform .15s, border-color .15s; }
 .kt-track:hover, .kt-track:focus-visible { transform: translateY(-2px); border-color: var(--line3); }
 .kt-track.on { border-color: var(--kt); box-shadow: inset 0 3px 0 var(--kt); }
@@ -265,6 +266,7 @@
 @media (max-width: 1100px) {
   .kt-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .kt-tracks, .kt-cups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kt-tracks.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .kt-garage { grid-template-columns: 1fr; } .kt-gar-prev { position: relative; top: 0; }
   .kt-chars, .kt-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -272,7 +274,7 @@
   .kt-hero { grid-template-columns: 1fr; } .kt-hero-art { min-height: 200px; } .kt-hero-body { padding: 16px 18px 22px; } .kt-hero-body h2 { font-size: 34px; }
   .kt-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kt-items { grid-template-columns: 1fr 1fr; }
   .kt-row3, .kt-records, .kt-ctrl { grid-template-columns: 1fr; }
-  .kt-tracks.two { grid-template-columns: 1fr 1fr; }
+  .kt-tracks.two, .kt-tracks.three { grid-template-columns: 1fr 1fr; }
   .kt-paints { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .kt-tabs button { padding: 8px 10px; font-size: 13px; }
   .kt-stats div { grid-template-columns: 100px 1fr; }
@@ -281,7 +283,7 @@
   .kt-mp-in { margin-left: 0; width: 100%; }
 }
 @media (max-width: 460px) {
-  .kt-tracks, .kt-cups, .kt-items, .kt-tracks.two { grid-template-columns: 1fr; }
+  .kt-tracks, .kt-cups, .kt-items, .kt-tracks.two, .kt-tracks.three { grid-template-columns: 1fr; }
   .kt-modes { grid-template-columns: 1fr 1fr; }
   .kt-mode { padding: 12px; } .kt-mode b { font-size: 18px; }
   .kt-track { padding-top: 70px; } .kt-track-art { height: 60px; }

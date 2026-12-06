@@ -208,8 +208,8 @@ export class KartView {
       }
     }
     if (boosting && Math.random() < 0.9) for (const sd of [-1, 1]) this.fx.spawn(rearX + rx * sd * 0.2 - fx * 0.4, k.y + 0.62, rearZ + rz * sd * 0.2 - fz * 0.4, -fx * 6 + k.vx * 0.6, 0.5, -fz * 6 + k.vz * 0.6, 0.18, 0.55, k.mokaT > 0 ? `hsl(${(this.t * 500) % 360},100%,60%)` : '#ff8a2a', 0, 3);
-    if (!k.air && sp > 10 && k.surf !== 'road' && k.surf !== 'void' && Math.random() < 0.5) {
-      const dc = { grass: '#8ad06a', sand: '#f3d99a', snow: '#ffffff', choco: '#7a4a2a', dirt: '#b8885a', lava: '#ff7a2a' }[k.surf] || '#cccccc';
+    if (!k.air && sp > 10 && k.surf !== 'road' && k.surf !== 'void' && k.surf !== 'glow' && Math.random() < 0.5) {
+      const dc = { grass: '#8ad06a', sand: '#f3d99a', snow: '#ffffff', choco: '#7a4a2a', dirt: '#b8885a', lava: '#ff7a2a', ice: '#eaf8ff' }[k.surf] || '#cccccc';
       this.smoke.spawn(rearX + (Math.random() - 0.5) * 1.6, k.y + 0.3, rearZ + (Math.random() - 0.5) * 1.6, -fx * 2 + (Math.random() - 0.5) * 2, 1.2 + Math.random(), -fz * 2 + (Math.random() - 0.5) * 2, 0.6, 0.9, dc, 3, 1, 1.5);
     }
     if (k.spinT > 0 && Math.random() < 0.6) this.smoke.spawn(k.x, k.y + 0.4, k.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0.8, 1.2, '#d8d8e0', -0.5, 1, 2);
