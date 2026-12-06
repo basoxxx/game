@@ -1,4 +1,4 @@
-// Bastione — the 24 campaign maps (4 worlds x 6), their build spots and waves; generators for the
+// Bastione — the 30 campaign maps (5 worlds x 6), their build spots and waves; generators for the
 // endless mode and the daily challenge. Pure data + deterministic generators (node friendly).
 //
 // Map space: x in [-18, 18] (left → right), z in [-12, 12] (top → bottom on screen in landscape).
@@ -6,7 +6,7 @@
 // Extra paths join the first one; enemies pick a path per group.
 // Level JSON (generated levels use the same shape):
 //   { id, world, name, tip, paths: [[[x,z]...], ...], slots: n, waves: n, pow, hp, gold, roster: {type: weight},
-//     boss?: type, intro?: type }
+//     boss?: type, intro?: type, fog?: [{x, z, r}] (world 5: patches that cut tower range, see FOG_CUT) }
 // buildLevel(def) adds: slotsXY [[x,z]...] (build spots), waveList [[{type, n, gap, delay, path}]], keep [x,z]
 import { ENEMIES, WORLDS } from './data.js';
 
@@ -43,6 +43,19 @@ const C = [
   { name: 'Il serpente di fuoco', tip: 'Un serpentone infinito: c’è tempo per colpire, ma arrivano a frotte.', paths: [[[-20, -10], [14, -10], [14, -4], [-14, -4], [-14, 2], [14, 2], [14, 8], [-10, 8]]], slots: 14, waves: 15, roster: { fante: 0.6, lesto: 0.8, scudato: 0.9, volante: 0.7, gemello: 0.7, sciamano: 0.6, bruto: 0.7 } },
   { name: 'Forgia oscura', tip: 'Ultima prova prima del Tiranno: tutto quello che hai imparato.', paths: [[[-20, -9], [-10, -9], [-10, 9], [0, 9], [0, -9], [10, -9], [10, 3], [15, 3]], [[10, -13], [10, -9], [10, 3], [15, 3]]], slots: 13, waves: 15, roster: { fante: 0.5, lesto: 0.8, scudato: 1, volante: 0.8, gemello: 0.7, sciamano: 0.6, bruto: 0.8 } },
   { name: 'Cuore del vulcano', tip: 'Il Tiranno evoca rinforzi mentre avanza. Ferma l’ultima ondata e la valle è salva!', paths: [[[-20, -8], [-8, -8], [-8, 8], [4, 8], [4, -4], [15, -4]], [[-2, 13], [-2, 8], [4, 8], [4, -4], [15, -4]], [[4, -13], [4, -4], [15, -4]]], slots: 14, waves: 16, roster: { fante: 0.5, lesto: 0.8, scudato: 1, volante: 0.8, gemello: 0.7, sciamano: 0.7, bruto: 0.9 }, boss: 'tiranno' },
+  // ── Palude Nebbiosa: fog patches (towers shoot into / out of them at 60% range)
+  { name: 'Canneto sussurrante', tip: 'Nebbia! Una torre spara dentro o fuori da un banco di nebbia solo al 60% della gittata. Spazzala con la Folata di vento (R).', paths: [[[-20, -7], [-8, -7], [-8, 5], [4, 5], [4, -6], [15, -6]]], slots: 12, waves: 13, roster: { fante: 0.7, lesto: 0.7, scudato: 0.7, volante: 0.5, gemello: 0.5, sciamano: 0.4, bruto: 0.5 }, late: { rospo: 1.2 },
+    fog: [{ x: -8, z: -1, r: 3.4 }, { x: 9.5, z: -6, r: 3.2 }] },
+  { name: 'Acquitrino delle lucciole', tip: 'I Melmosi si rigenerano: il Veleno e il fuoco li tengono a bada. Il lampo della Tesla illumina la nebbia.', paths: [[[-20, -8], [-6, -8], [-6, 2], [15, 2]], [[-20, 9], [3, 9], [3, 2], [15, 2]]], slots: 12, waves: 14, roster: { fante: 0.6, lesto: 0.7, scudato: 0.8, volante: 0.5, gemello: 0.5, sciamano: 0.5, bruto: 0.5, rospo: 0.6 }, late: { melma: 1 },
+    fog: [{ x: -6, z: -3, r: 3.3 }, { x: 3, z: 6, r: 3 }, { x: 10.5, z: 2, r: 3 }] },
+  { name: 'Pontili marci', tip: 'Quattro file di pontili nella foschia: le torri al centro lavorano su due file, se la nebbia lo permette.', paths: [[[-20, -9], [10, -9], [10, -3], [-12, -3], [-12, 3], [10, 3], [10, 9], [-4, 9]]], slots: 13, waves: 14, roster: { fante: 0.6, lesto: 0.7, scudato: 0.8, volante: 0.6, gemello: 0.6, sciamano: 0.5, bruto: 0.6, rospo: 0.8, melma: 0.6 },
+    fog: [{ x: -3, z: -6, r: 3.4 }, { x: 4, z: 6, r: 3.4 }, { x: -12, z: 0, r: 3 }] },
+  { name: 'Bocche del pantano', tip: 'Due ingressi e quattro banchi di nebbia: il fuoco a terra (Napalm, meteore) la dirada.', paths: [[[-20, 0], [-10, 0], [-10, -7], [4, -7], [4, 0], [14, 0]], [[-4, 13], [-4, 6], [8, 6], [8, 0], [14, 0]]], slots: 13, waves: 15, roster: { fante: 0.5, lesto: 0.7, scudato: 0.8, volante: 0.6, gemello: 0.6, sciamano: 0.6, bruto: 0.7, rospo: 0.8, melma: 0.7 },
+    fog: [{ x: -3, z: -7, r: 3.2 }, { x: -10, z: -3, r: 2.8 }, { x: 2, z: 6, r: 3.2 }, { x: 10.5, z: 0, r: 3 }] },
+  { name: 'Nebbia fitta', tip: 'Cinque banchi di nebbia su una strada lunghissima: scegli bene dove costruire.', paths: [[[-20, -9], [-12, -9], [-12, 9], [-2, 9], [-2, -9], [8, -9], [8, 4], [15, 4]], [[3, 13], [3, -9], [8, -9], [8, 4], [15, 4]]], slots: 14, waves: 15, roster: { fante: 0.5, lesto: 0.8, scudato: 0.9, volante: 0.7, gemello: 0.6, sciamano: 0.6, bruto: 0.7, rospo: 0.8, melma: 0.8 },
+    fog: [{ x: -12, z: 0, r: 3.4 }, { x: -2, z: 0, r: 3.4 }, { x: 8, z: -3, r: 3.2 }, { x: 3, z: 8, r: 2.8 }, { x: -7, z: -9, r: 3 }] },
+  { name: 'Trono della Strega', tip: 'La Strega delle Nebbie si nasconde in una nebbia che la segue: tieni pronta la Folata quando arriva a tiro.', paths: [[[-20, -4], [-9, -4], [-9, 6], [3, 6], [3, -2], [15, -2]], [[-2, -13], [-2, -7], [9, -7], [9, -2], [15, -2]]], slots: 14, waves: 16, roster: { fante: 0.5, lesto: 0.8, scudato: 0.9, volante: 0.7, gemello: 0.6, sciamano: 0.6, bruto: 0.8, rospo: 0.9, melma: 0.8 }, boss: 'strega',
+    fog: [{ x: -9, z: 1, r: 3.2 }, { x: 3, z: 2, r: 3 }, { x: 3.5, z: -7, r: 3 }, { x: -14, z: -4, r: 2.6 }] },
 ];
 // per level tuning: [budget multiplier, enemy hp multiplier, starting gold, boss hp multiplier]
 // (tools/bastione-balance.mjs searches these so that the campaign autopilot wins every level)
@@ -51,6 +64,7 @@ const TUNE = [
   [1.25, 2, 420], [1.3, 2.35, 440], [1.35, 1.7, 460], [1.4, 2.2, 480], [1.45, 1.85, 500], [1.5, 1.85, 540, 0.5],
   [1.5, 1.4, 540], [1.55, 1.15, 560], [1.6, 1.45, 580], [1.65, 1.45, 600], [1.7, 1.6, 620], [1.75, 1.65, 660, 0.8],
   [1.75, 2.25, 660], [1.8, 3, 680], [1.85, 2.5, 700], [1.9, 3, 720], [1.95, 1.6, 740], [2, 1.8, 800, 1.6],
+  [1.95, 2.2, 760], [2, 2.1, 780], [2.05, 2.05, 800], [2.1, 1.85, 820], [2.15, 3, 840], [2.2, 1.7, 880, 1.4],
 ];
 export const LEVELS = C.map((c, i) => ({ ...c, id: i + 1, world: Math.floor(i / 6), pow: TUNE[i][0], hp: TUNE[i][1], gold: TUNE[i][2], bossHp: TUNE[i][3] || 1 }));
 export const levelById = (id) => LEVELS.find((l) => l.id === +id) || null;
@@ -153,7 +167,7 @@ export function buildLevel(L) {
 export function endlessLevel(mapId) {
   const base = levelById(mapId) || LEVELS[0];
   const L = { ...base, id: `inf-${base.id}`, mapId: base.id, name: base.name, tip: 'Ondate senza fine: quante ne reggi?', endless: true, waves: 999, hp: 1, pow: 1, gold: 450, boss: null,
-    roster: { fante: 0.7, lesto: 0.7, scudato: 0.8, volante: 0.6, gemello: 0.6, sciamano: 0.5, bruto: 0.5 } };
+    roster: { fante: 0.7, lesto: 0.7, scudato: 0.8, volante: 0.6, gemello: 0.6, sciamano: 0.5, bruto: 0.5, ...(base.fog ? { rospo: 0.6, melma: 0.5 } : {}) } };
   L.slotsXY = makeSlots(base.paths, Math.max(base.slots, 12), base.id);
   L.waveList = [];
   L.keep = base.paths[0][base.paths[0].length - 1]; L._built = true;
@@ -165,7 +179,7 @@ export function endlessWave(L, w) {
   const np = L.paths.length, budget = 5 + 2.4 * w + 0.1 * w * w, hp = 1 + 0.07 * w + 0.004 * w * w;
   const groups = [], ng = Math.min(5, 1 + Math.floor(w / 3));
   let delay = 0;
-  const roster = { ...L.roster }; if (w < 3) { roster.bruto = 0; roster.sciamano = 0; } if (w < 5) roster.volante = 0;
+  const roster = { ...L.roster }; if (w < 3) { roster.bruto = 0; roster.sciamano = 0; roster.melma = 0; } if (w < 5) roster.volante = 0;
   for (let g = 0; g < ng; g++) {
     const type = pickW(R, roster), E = ENEMIES[type], n = Math.max(1, Math.round(budget / ng / E.threat)), gap = Math.max(0.3, 1.2 / E.speed);
     groups.push({ type, n, gap, delay, path: (w + g) % np }); delay += n * gap * 0.5 + 1;
@@ -185,12 +199,13 @@ export const DAILY_RULES = [
   { id: 'senzaeroe', name: 'Senza eroe', desc: 'L’eroe resta al castello: solo torri e incantesimi.', noHero: true },
   { id: 'cielo', name: 'Cielo affollato', desc: 'Molti più nemici volanti.', roster: { volante: 2 } },
 ];
+const DAILY_MAPS = 24; // the daily challenge draws from the first four worlds (stable day → map mapping)
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const BASTIONE_EPOCH = Date.UTC(2026, 10, 1);
 export function dailyInfo(d = new Date()) {
   const key = dayKey(d), seed = hashStr(`bastione:${key}`), R = rng(seed);
   const num = Math.max(1, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - BASTIONE_EPOCH) / 864e5) + 1);
-  const map = 1 + Math.floor(R() * LEVELS.length), rule = DAILY_RULES[1 + Math.floor(R() * (DAILY_RULES.length - 1))];
+  const map = 1 + Math.floor(R() * DAILY_MAPS), rule = DAILY_RULES[1 + Math.floor(R() * (DAILY_RULES.length - 1))];
   return { key, num, seed, map, rule, gems: 5 };
 }
 export function dailyLevel(d = new Date()) {

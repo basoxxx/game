@@ -23,7 +23,9 @@ export class Autopilot {
   constructor(sim, { skill = 'good', seed = 7, hero = true, spells = true } = {}) {
     this.s = sim; this.skill = skill; this.R = rng(seed); this.next = 0; this.hero = hero; this.spells = spells && skill === 'good';
     const L = sim.L, samples = sim.paths.flatMap((p) => p.samples);
-    this.cover = sim.slots.map((sl) => samples.filter((q) => d2(q.x, q.z, sl.x, sl.z) < 36).length);
+    // road covered by a 6 m tower; in the fog (spot or road inside a patch) only 60% of that reaches
+    const fogAt = (x, z) => (L.fog || []).some((f) => d2(x, z, f.x, f.z) < f.r * f.r);
+    this.cover = sim.slots.map((sl) => { const sf = fogAt(sl.x, sl.z); return samples.filter((q) => { const d = d2(q.x, q.z, sl.x, sl.z); return d < 36 && (d < 13 || (!sf && !fogAt(q.x, q.z)) || this.skill === 'casual'); }).length; });
     this.coverFar = sim.slots.map((sl) => samples.filter((q) => d2(q.x, q.z, sl.x, sl.z) < 90).length);
     const types = new Set(); for (const w of L.waveList || []) for (const g of w) types.add(g.type); for (const k of Object.keys(L.roster || {})) types.add(k); if (L.boss) types.add(L.boss);
     this.air = [...types].some((t) => ENEMIES[t]?.fly);
@@ -124,6 +126,17 @@ export class Autopilot {
     if (this.spells && s.state === 'play') {
       for (const sp of s.spells) {
         if (sp.cd > 0) continue;
+        if (sp.def.id === 'vento') {
+          // clear the fog patch hiding the most enemies (or the boss) near the towers
+          let best = null, bn = 0;
+          for (const f of s.fog) {
+            if (f.rev > 0) continue;
+            let n = 0; for (const e of s.enemies) if (e.hp > 0 && !e.fly && d2(e.x, e.z, f.x, f.z) < (f.r + 1) ** 2) n += e.def.boss ? 6 : 1;
+            if (n > bn && s.towers.some((t) => !t.def.mine && !t.def.barracks && d2(t.x, t.z, f.x, f.z) < 100)) { bn = n; best = f; }
+          }
+          if (best && bn >= 4) s.cast('vento', best.x, best.z);
+          continue;
+        }
         if (sp.def.id === 'rinforzi') {
           // in front of the most advanced ground enemy
           let lead = null; for (const e of s.enemies) if (e.hp > 0 && !e.fly && (!lead || e.d / s.paths[e.path].len > lead.d / s.paths[lead.path].len)) lead = e;

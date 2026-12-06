@@ -66,7 +66,7 @@ if (MODE === 'tune') {
   const P = progress(), rows = [];
   for (const l of LEVELS) {
     const { tree, hero, heroLvl } = P;
-    const margin = M0 + ((M1 - M0) * (l.id - 1)) / 23;
+    const margin = M0 + ((M1 - M0) * Math.min(1, (l.id - 1) / 23));
     const ok = (hp, bossHp) => [1, 2].every((seed) => autoplay(Sim, { ...l, hp, bossHp, _built: false, waveList: null, slotsXY: null }, { tree, hero, heroLvl, seed }, { skill: 'good', seed }).r.stars === 3);
     const search = (f) => { let lo = 0.05, hi = 6; for (let k = 0; k < 10; k++) { const m = (lo + hi) / 2; if (f(m)) lo = m; else hi = m; } return lo; };
     const lim = search((m) => ok(m, 0.01));
