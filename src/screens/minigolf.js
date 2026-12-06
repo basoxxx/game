@@ -72,7 +72,7 @@ function tabMulti(p) {
     <div class="mg-pl">${Array.from({ length: n }, (_, i) => `<label style="--c:${PLAYER_COLORS[i]}"><i></i><input class="mg-pname" data-i="${i}" maxlength="14" value="${esc(p.players[i])}" aria-label="Nome giocatore ${i + 1}"></label>`).join('')}</div>
     <p class="muted">Si tira a turno, un colpo a testa: le altre palline sono fantasmi e non si urtano. Vince chi chiude con meno colpi.</p></section>
     <section><h3>Percorso</h3><div class="mg-mc">${COURSES.map((c) => `<button class="mg-mc-b" data-a="mg-multi-go" data-c="${c.id}" style="--a:${c.accent};--k0:${c.sky[0]};--k1:${c.sky[1]}">${icon(c.icon)}<b>${esc(c.name)}</b><span>9 buche · Par ${coursePar(c)}</span></button>`).join('')}
-      <button class="mg-mc-b" data-a="mg-multi-go" data-c="mix" style="--a:#ffd23f;--k0:#222;--k1:#555">${icon('star')}<b>Misto</b><span>9 buche scelte dai 6 percorsi</span></button></div></section>
+      <button class="mg-mc-b" data-a="mg-multi-go" data-c="mix" style="--a:#ffd23f;--k0:#222;--k1:#555">${icon('star')}<b>Misto</b><span>9 buche scelte dai 7 percorsi</span></button></div></section>
     <section class="mg-online"><h3>Online</h3>
       <p class="muted">Da 2 a 4 giocatori, ognuno sul suo dispositivo: si tira a turno sullo stesso percorso e la pallina rotola uguale per tutti. Crea una stanza e passa il codice (o il QR) agli amici, oppure entra con il loro codice.</p>
       <div class="mg-seg">${[...COURSES, { id: 'mix', name: 'Misto' }].map((c) => `<button class="${V.netCourse === c.id ? 'on' : ''}" data-a="mg-net-course" data-c="${c.id}">${esc(c.name)}</button>`).join('')}</div>
@@ -101,7 +101,7 @@ function menu() {
   const p = mgLoad();
   const body = { gioca: tabGioca, percorsi: tabPercorsi, multi: tabMulti, daily: tabDaily, armadietto: tabShop }[V.tab] || tabGioca;
   return `<div class="full-screen mg-menu">
-    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Party', title: 'Minigolf Baso', sub: '6 percorsi, 54 buche: mulini, giri della morte, lava, turbo, ghiaccio e gravità bassa.', right: wallet(p) })}
+    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Party', title: 'Minigolf Baso', sub: '7 percorsi, 63 buche: mulini, giri della morte, lava, turbo, ghiaccio e gravità bassa.', right: wallet(p) })}
     <nav class="mg-tabs" role="tablist">${TABS.map(([id, ic, n]) => `<button role="tab" aria-selected="${V.tab === id}" class="${V.tab === id ? 'on' : ''}" data-a="mg-tab" data-id="${id}">${icon(ic)}<span>${n}</span></button>`).join('')}<button data-a="mg-editor">${icon('wrench')}<span>Editor</span></button></nav>
     ${body(p)}
   </div>`;
@@ -113,13 +113,13 @@ function results(r) {
   const holes = r.holes;
   const order = [...r.players].sort((a, b) => a.total - b.total);
   const head = `<tr><th>Buca</th>${holes.map((h, i) => `<th title="${esc(h.name)}">${i + 1}</th>`).join('')}<th>Tot</th></tr><tr class="par"><td>Par</td>${holes.map((h) => `<td>${h.par}</td>`).join('')}<td>${r.par}</td></tr>`;
-  const rows = r.players.map((p) => `<tr style="--c:${p.color}"><td><i></i>${esc(p.name)}</td>${holes.map((h, i) => { const s = p.card[i]; const d = s - h.par; return `<td class="${s === 1 ? 'ace' : d < 0 ? 'under' : d > 0 ? 'over' : ''}">${s ?? '–'}</td>`; }).join('')}<td><b>${p.total}</b></td></tr>`).join('');
+  const rows = r.players.map((p) => `<tr style="--c:${p.color}"><td><i></i>${esc(p.name)}</td>${holes.map((h, i) => { const s = p.card[i]; const d = s - h.par; return `<td class="${s === 1 ? 'ace' : d < 0 ? 'under' : d > 0 ? 'over' : ''}${solo && r.recs?.[i] ? ' rec' : ''}"${solo && r.recs?.[i] ? ' title="Nuovo record personale"' : ''}>${s ?? '–'}</td>`; }).join('')}<td><b>${p.total}</b></td></tr>`).join('') + (solo && r.bests ? `<tr class="best"><td>Record</td>${holes.map((h, i) => `<td>${r.bests[i] ?? '–'}</td>`).join('')}<td>${r.bests.every((b) => b) ? r.bests.reduce((a, b) => a + b, 0) : '–'}</td></tr>` : '');
   const title = solo ? (r.players[0].vs <= 0 ? 'Percorso completato!' : 'Fine del giro') : `Vince ${esc(order[0].name)}!`;
   return `<div class="mg-res" role="dialog" aria-label="Risultati"><div class="mg-res-card">
     <div class="mg-card-k">${esc(r.title)}</div><h2>${title}</h2>
     ${solo ? `<div class="mg-res-big">${r.players[0].total} colpi <span>${fmtPar(r.players[0].vs)}</span></div>` : `<ol class="mg-podium">${order.map((p, i) => `<li style="--c:${p.color}"><span>${i + 1}°</span><i></i><b>${esc(p.name)}</b><em>${p.total} (${fmtPar(p.vs)})</em></li>`).join('')}</ol>`}
     ${r.stars != null ? `<div class="mg-stars big">${stars(r.stars)}</div>` : ''}
-    <div class="mg-sc-wrap"><table class="mg-sc">${head}${rows}</table></div>
+    ${solo && r.recs?.some(Boolean) ? '<p class="mg-sc-leg"><b>★</b> nuovo record personale su questa buca</p>' : ''}<div class="mg-sc-wrap"><table class="mg-sc">${head}${rows}</table></div>
     ${r.coins ? `<div class="mg-card-coins">+${r.coins} monete${r.bonus ? ` (bonus percorso +${r.bonus})` : ''}${r.unlocked ? ` · <b>sbloccato ${esc(r.unlocked)}!</b>` : ''}</div>` : ''}
     <div class="mg-card-btns">${r.online ? `${V.room?.isHost ? `<button class="btn primary" data-a="mg-net-again">${icon('replay')} Rivincita</button>` : '<span class="mg-wait">Aspetta la rivincita dell’host…</span>'}<button class="btn ghost" data-a="mg-net-leave">${icon('left')} Esci dalla stanza</button>` : `<button class="btn primary" data-a="mg-again">${icon('replay')} Rigioca</button><button class="btn" data-a="mg-menu">${icon('left')} Menu minigolf</button><button class="btn ghost" data-a="mg-hub">${icon('gamepad')} Baso Hub</button>`}</div>
   </div></div>`;
@@ -199,13 +199,13 @@ registerScreen({
     const { MinigolfGame } = await import('../minigolf/game.js');
     if (!V.playing || !root?.isConnected) return;
     const s = getSettings(), play = V.playing;
-    const totals = { coins: 0 };
+    const totals = { coins: 0, recs: [] };
     const g = V.game = new MinigolfGame(root, {
       holes: play.holes, players: play.players, net: play.net, onNetClosed, ghost: play.kind === 'daily' ? mgLoad().daily[play.holes[0].daily]?.shots : null, tier: gfxTier(), sound: s.sound !== false,
       label: (i) => play.kind === 'daily' ? 'Buca del giorno' : play.kind === 'shared' ? 'Buca condivisa' : play.kind === 'custom' ? (play.test ? 'Prova editor' : 'Buca personalizzata') : play.holes.length === 1 ? `${THEMES[play.holes[0].theme]?.name || ''} · Buca ${play.holes[0].n + 1}` : `Buca ${i + 1} di ${play.holes.length}`,
-      onHole: (spec, res) => {
+      onHole: (spec, res, hi) => {
         if (play.players.length > 1 || play.kind === 'custom' || play.kind === 'shared') return {};
-        const st = mgLoad(), r = res[0];
+        const st = mgLoad(), r = res[0], prevBest = st.best[spec.id];
         st.stats.holes++; st.stats.shots += r.strokes; if (r.strokes === 1) st.stats.aces++;
         let coins = 0, record = false;
         if (play.kind === 'daily') {
@@ -226,13 +226,14 @@ registerScreen({
           // coins: full reward for a better result than before, a token otherwise (no farming)
           coins += !before || r.strokes < before ? holeCoins(r.strokes, spec.par) : 1;
         }
-        st.coins += coins; totals.coins += coins;
+        st.coins += coins; totals.coins += coins; if (record && prevBest && play.kind !== 'daily') totals.recs[hi] = true;
         mgSave(st);
         return { coins, record, stars: holeStars(r.strokes, spec.par) };
       },
       onEnd: (sum) => {
         const st = mgLoad();
         const r = { ...sum, title: play.title || '', coins: totals.coins, online: !!play.net };
+        if (play.players.length === 1 && play.kind !== 'custom' && play.kind !== 'shared') { r.bests = sum.holes.map((h) => st.best[h.id] || null); r.recs = sum.holes.map((h, i) => !!totals.recs[i]); }
         if (play.kind === 'round' && play.players.length === 1) {
           const c = courseById(play.course), tot = sum.players[0].total;
           const prev = st.courses[c.id];

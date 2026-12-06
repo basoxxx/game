@@ -9,23 +9,28 @@ export const WORLDS = [
   { id: 'incroci', name: 'Gli Incroci', mech: 'semafori', icon: 'alert', color: '#2fb5ff', rule: 'I semafori cambiano a ogni mossa: col rosso non si entra nella casella.', short: 'Semafori' },
   { id: 'porto', name: 'Il Porto', mech: 'porto', icon: 'globe', color: '#3a6bff', rule: 'Un canale taglia il piazzale: sposta il traghetto per attraversarlo (si muove solo vuoto).', short: 'Traghetto' },
   { id: 'punta', name: 'Ora di Punta', mech: 'punta', icon: 'hourglass', color: '#c54bff', rule: 'Tutto insieme e contro il tempo: esci prima che scada il cronometro.', short: 'A tempo' },
+  { id: 'maestri', name: 'Maestri del Traffico', mech: 'misto', size: 12, icon: 'trophy', color: '#f5c542', rule: 'Il bis dei campioni: regole mescolate (sensi unici, semafori, traghetto, tutti fuori), soluzioni lunghe e niente cronometro.', short: 'Maestri' },
 ];
+// bonus world: 12 extra puzzles after the six worlds (levels 61-72), each with the mechanic it was built on
+export const BONUS_MECH = ['sensi', 'semafori', 'porto', 'tutti', 'sensi', 'semafori', 'porto', 'punta', 'tutti', 'semafori', 'porto', 'punta'];
 export const MECH_NAME = { classico: 'Parcheggio', tutti: 'Tutti fuori', sensi: 'Sensi unici', semafori: 'Semafori', porto: 'Traghetto', punta: 'Ora di punta' };
 export const MECH_RULE = Object.fromEntries(WORLDS.map((w) => [w.mech, w.rule]));
 export const PER_WORLD = 10;
-export const TOTAL = WORLDS.length * PER_WORLD;
+export const worldSize = (w) => WORLDS[w]?.size || PER_WORLD;
+export const worldOf = (n) => Math.min(WORLDS.length - 1, Math.floor((n - 1) / PER_WORLD));
+export const TOTAL = WORLDS.reduce((a, w) => a + (w.size || PER_WORLD), 0);
 
 const _cache = new Map();
 // campaign level n (1-based)
 export function campaignLevel(n) {
   if (_cache.has(n)) return _cache.get(n);
   const L = decodeLevel(CAMPAIGN[n - 1]);
-  const w = Math.floor((n - 1) / PER_WORLD);
-  L.id = `c${n}`; L.n = n; L.world = w; L.mech = WORLDS[w].mech;
+  const w = worldOf(n);
+  L.id = `c${n}`; L.n = n; L.world = w; L.mech = w === WORLDS.length - 1 ? BONUS_MECH[n - w * PER_WORLD - 1] : WORLDS[w].mech;
   _cache.set(n, L);
   return L;
 }
-export const levelName = (n) => `${Math.floor((n - 1) / PER_WORLD) + 1}-${((n - 1) % PER_WORLD) + 1}`;
+export const levelName = (n) => `${worldOf(n) + 1}-${n - worldOf(n) * PER_WORLD}`;
 
 // ---------------------------------------------------------------- cosmetics (coins only, no ads)
 export const PAINTS = [
