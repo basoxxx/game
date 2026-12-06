@@ -17,6 +17,7 @@
 //   AUDIO_BUSES (mixer metadata), audioDebug() (levels for tests).
 //   duck(depth, hold, buses) — dip music/ambience/engines under an important sound
 //   tsfx.* — Cingoli tank-arena kit (shot, bounce, crate, boom, die, pick, mine, laser)
+//   bsfx.* — Botti bomb-arena kit (place, boom(p, chain), crate, pick, kick, remote, die, hurry, fall, door…)
 //   csfx.* — Calcetto Baso kit (kick, boards, posts, whistle, goal horn, crowd)
 //   vsfx.* — Voragine sound kit (gulp(size, kind), level, rival, rivalGone, lost, beep, tick, end)
 // Mixing / performance: master → limiter → soft safety clipper (ceiling ≈ -0.6 dBFS);
@@ -584,6 +585,46 @@ export const tsfx = {
   count() { vsfx.beep(false); },
 };
 for (const k of Object.keys(tsfx)) { const f = tsfx[k]; tsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('tsfx', k, e); } }; }
+
+// ---------------------------------------------------------------------------
+// BOTTI — bomb-arena kit (plonk of a dropped bomb, fizzing fuse, booms that climb in pitch along a chain
+// reaction, crates, power-ups, kicks, the remote click, the hurry alarm and falling blocks). `p` = pan -1..1.
+// ---------------------------------------------------------------------------
+const BS = { boomT: -9, chain: 0, cT: 0, pT: 0 };
+export const bsfx = {
+  place(p = 0) { const t = ctx.currentTime; if (t - BS.pT < 0.03) return; BS.pT = t; osc('sine', 260, t, 0.1, 0.07, { slide: 0.55, pan: p }); osc('triangle', 520, t, 0.04, 0.02, { slide: 0.6, pan: p }); nz(0.05, 0.02, { t, type: 'lowpass', f: 900, pan: p }); },
+  fuse(p = 0) { const t = ctx.currentTime; nz(0.14, 0.008, { t, type: 'highpass', f: 5200, pan: p, voice: 'low' }); },
+  boom(p = 0, chain = 0, big = 1) {
+    const t = ctx.currentTime;
+    if (t - BS.boomT < 0.5) BS.chain = Math.min(10, BS.chain + 1); else BS.chain = 0;
+    BS.boomT = t;
+    const k = Math.max(chain, BS.chain), up = Math.pow(1.06, k), lv = Math.max(0.45, 1 - k * 0.07);
+    if (k === 0) duck(0.4, 0.5, ['music']);
+    osc('sine', 70 * up, t, 0.5 * big, 0.2 * lv, { slide: 0.42, pan: p });
+    nz(0.55 * big, 0.13 * lv, { t, type: 'lowpass', f: 1300 * up, sweep: 90, a: 0.003, pan: p });
+    osc('square', 150 * up, t, 0.08, 0.03 * lv, { slide: 0.4, cut: 1500, pan: p });
+    if (k > 0) bell(mtof(64 + PENT[Math.min(PENT.length - 1, k)]), t + 0.01, 0.28, 0.018, { ratio: 2.4, index: 1.2, pan: p, rev: 0.2 });
+    debris(t + 0.04, 6, 0.45, 0.025, 1000, 4800);
+  },
+  crate(p = 0) { const t = ctx.currentTime; if (t - BS.cT < 0.035) return; BS.cT = t; nz(0.16, 0.06, { t, f: 700, q: 0.9, sweep: 200, pan: p }); osc('triangle', 190, t, 0.1, 0.04, { slide: 0.5, pan: p }); },
+  pick(p = 0, kind = 1) { const t = ctx.currentTime; const base = 72 + (kind % 3) * 2;[0, 4, 7, 12].forEach((n, i) => bell(mtof(base + n), t + i * 0.045, 0.28, 0.024, { ratio: 2, index: 0.7, pan: p })); },
+  burn(p = 0) { const t = ctx.currentTime; osc('sawtooth', 500, t, 0.18, 0.015, { slide: 0.4, cut: 1800, pan: p }); },
+  kick(p = 0) { const t = ctx.currentTime; osc('sine', 180, t, 0.08, 0.06, { slide: 0.6, pan: p }); nz(0.2, 0.02, { t, f: 1200, q: 2, sweep: 400, pan: p }); },
+  stop(p = 0) { const t = ctx.currentTime; osc('sine', 120, t, 0.06, 0.04, { slide: 0.7, pan: p }); },
+  remote() { const t = ctx.currentTime; osc('square', 1500, t, 0.03, 0.015, { cut: 3000 }); osc('square', 2100, t + 0.04, 0.03, 0.015, { cut: 3500 }); },
+  die(p = 0) { const t = ctx.currentTime; duck(0.4, 0.8, ['music']); osc('square', 660, t, 0.5, 0.03, { slide: 0.25, slideT: 0.5, cut: 2400, pan: p }); osc('sine', 90, t + 0.05, 0.4, 0.12, { slide: 0.5, pan: p }); [0, 1, 2].forEach((i) => bell(mtof(84 - i * 5), t + 0.08 + i * 0.07, 0.25, 0.015, { ratio: 3.1, index: 0.9, pan: p })); },
+  shield(p = 0) { const t = ctx.currentTime; bell(1318, t, 0.45, 0.04, { ratio: 3, index: 1, pan: p, rev: 0.3 }); osc('sine', 660, t, 0.2, 0.03, { slide: 1.8, pan: p }); },
+  enemy(p = 0) { const t = ctx.currentTime; osc('square', 880, t, 0.06, 0.02, { slide: 1.6, cut: 3000, pan: p }); osc('sine', 300, t + 0.05, 0.14, 0.05, { slide: 0.4, pan: p }); },
+  bossHit(p = 0) { const t = ctx.currentTime; osc('sawtooth', 110, t, 0.3, 0.06, { slide: 0.6, cut: 900, pan: p }); nz(0.2, 0.06, { t, type: 'lowpass', f: 800, pan: p }); },
+  bossDie() { const t = ctx.currentTime; duck(0.6, 1.6, ['music']); nz(1.6, 0.18, { t, type: 'lowpass', f: 400, buf: brownBuf, sweep: 70, a: 0.03 }); osc('sine', 50, t, 1.3, 0.22, { slide: 0.5 }); debris(t + 0.1, 16, 1.4, 0.035, 700, 5000); },
+  door() { const t = ctx.currentTime;[60, 64, 67, 72, 76].forEach((n, i) => bell(mtof(n + 12), t + i * 0.07, 0.6, 0.026, { ratio: 3.5, index: 1, pan: (i - 2) * 0.25, rev: 0.25 })); },
+  hurry() { const t = ctx.currentTime; for (let i = 0; i < 4; i++) { osc('square', 740, t + i * 0.22, 0.1, 0.03, { cut: 2600 }); osc('square', 554, t + i * 0.22 + 0.11, 0.1, 0.03, { cut: 2600 }); } },
+  fall(p = 0) { const t = ctx.currentTime; osc('sine', 90, t, 0.18, 0.08, { slide: 0.5, pan: p }); nz(0.12, 0.05, { t, type: 'lowpass', f: 700, pan: p }); },
+  count(go = false) { vsfx.beep(go); },
+  summon(p = 0) { const t = ctx.currentTime; osc('triangle', 300, t, 0.3, 0.03, { slide: 2.2, pan: p }); nz(0.25, 0.02, { t, f: 1800, q: 2, sweep: 5000, pan: p }); },
+  slam(p = 0) { const t = ctx.currentTime; osc('sine', 70, t, 0.3, 0.14, { slide: 0.55, pan: p }); nz(0.22, 0.07, { t, type: 'lowpass', f: 600, pan: p }); },
+};
+for (const k of Object.keys(bsfx)) { const f = bsfx[k]; bsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('bsfx', k, e); } }; }
 
 // ---------------------------------------------------------------------------
 // MUSIC — generative but composed: each theme has chords per bar, a section
