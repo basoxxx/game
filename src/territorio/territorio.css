@@ -217,3 +217,9 @@
 .tr-port .tr-hud:not(.mp) .tr-top .tr-timer { font-size: 28px; }
 .tr-port .tr-hud:not(.mp) .tr-pw { bottom: 74px; }
 .tr-port .tr-toast { top: 110px; }
+
+/* online */
+.tr-online p { margin: 4px 0 12px; max-width: 70ch; }
+.tr-online .tr-seg { margin-bottom: 12px; }
+.tr-go2 { display: flex; gap: 10px; flex-wrap: wrap; }
+.tr-wait { align-self: center; color: var(--text2); font-size: 14px; padding: 0 8px; }
