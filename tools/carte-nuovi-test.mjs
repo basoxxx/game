@@ -5,6 +5,7 @@ import { simulate } from '../src/carte/core/match.js';
 import SM, { value, isReale } from '../src/carte/games/settemezzo.js';
 import RM from '../src/carte/games/rubamazzo.js';
 import BR from '../src/carte/games/briscola.js';
+import CU from '../src/carte/games/cucu.js';
 
 const QUICK = !!process.env.QUICK;
 let ok = 0, fail = 0;
@@ -147,6 +148,40 @@ t('briscola a tre: 39 carte, 13 prese a testa', () => {
 });
 t('briscola a tre: IA contro IA, anche a 2 e 4 invariata', () => {
   soak(BR, [{ variant: 'tre', n: 3, target: 2 }, { variant: 'due', n: 2, target: 2 }, { variant: 'coppie', n: 4, target: 2, options: { segnali: true } }], QUICK ? 10 : 40);
+});
+
+// ---------------------------------------------------------------- Cucù
+// a hand-made deal: hands = one card each (player 0 plays first when the dealer is the last seat)
+function cucu(hands, o = {}) { const s = CU.setup(1, { n: hands.length, dealer: hands.length - 1, target: 3 }); s.hands = hands.map((c) => [c]); s.deck = o.deck || ['4d', '5d', '6d']; return s; }
+t('cucù: scambio, Re che rifiuta, mazziere col mazzo', () => {
+  let s = cucu(['3c', '9s', '5d']);
+  eq(CU.legalMoves(s, 0).map((m) => m.a), ['keep', 'swap']); eq(CU.legalMoves(s, 1), [], 'non è il suo turno');
+  s = CU.apply(s, { a: 'swap' }); eq(s.hands.map((h) => h[0]), ['9s', '3c', '5d'], 'scambio col vicino di sinistra'); eq(s.turn, 1);
+  s = cucu(['3c', '10s', '5d']); s = CU.apply(s, { a: 'swap' });
+  eq(s.hands.map((h) => h[0]), ['3c', '10s', '5d'], 'il Re rifiuta'); eq(s.rev, [false, true, false]); eq(s.say.text, 'Cucù!');
+  s = CU.apply(s, { a: 'keep' }); eq(CU.legalMoves(s, 2).map((m) => m.a), ['keep', 'draw'], 'il mazziere pesca');
+  const d = CU.apply(s, { a: 'draw' }); eq(d.hands[2][0], '6d'); eq(d.disc, ['5d']); yes(d.over);
+  const k = CU.apply(cucu(['3c', '9s', '2d'], { deck: ['3d', '10c'] }), { a: 'keep' }); const kd = CU.apply(CU.apply(k, { a: 'keep' }), { a: 'draw' });
+  eq(kd.hands[2][0], '2d', 'un Re dal mazzo non vale'); eq(kd.disc, ['10c']);
+});
+t('cucù: perde la carta più bassa, i pari perdono insieme, le vite', () => {
+  let s = cucu(['3c', '9s', '5d']); for (let k = 0; k < 3; k++) s = CU.apply(s, { a: 'keep' });
+  yes(CU.isOver(s)); eq(s.losers, [0]); eq(s.lives, [2, 3, 3]); eq(CU.scores(s).points, [-1, 0, 0]);
+  s = cucu(['3c', '3s', '5d']); for (let k = 0; k < 3; k++) s = CU.apply(s, { a: 'keep' }); eq(s.losers, [0, 1], 'asso < ... pari');
+  s = cucu(['1c', '10s', '1d']); for (let k = 0; k < 3; k++) s = CU.apply(s, { a: 'keep' }); eq(s.losers, [0, 2], 'due Assi insieme');
+  eq(CU.matchOver([-2, 0, -1], { target: 3 }), -1); eq(CU.matchOver([-3, -1, 0], { target: 3 }), 2); eq(CU.matchOver([-3, 0, 0], { target: 3 }), 'draw');
+  eq(CU.setup(5, { n: 3, target: 3, totals: [-2, 0, -3] }).lives, [1, 3, 0], 'le vite vengono dai totali');
+});
+t('cucù: IA legale, tiene il Re e non scambia con un Re scoperto', () => {
+  let s = cucu(['10c', '4s', '5d']); eq(CU.ai(s, 0, 'normale', Math.random).a, 'keep');
+  s = cucu(['1c', '10s', '5d']); s.rev[1] = true; eq(CU.ai(s, 0, 'difficile', Math.random).a, 'keep', 'Re scoperto alla sinistra');
+  s = cucu(['1c', '4s', '5d']); eq(CU.ai(s, 0, 'normale', Math.random).a, 'swap', 'un Asso va cambiato');
+});
+t('cucù: soak IA contro IA a 2-6 giocatori', () => { soak(CU, [2, 3, 4, 5, 6].map((n) => ({ n, target: 3 })), QUICK ? 15 : 60); });
+t('cucù: nessuna carta nascosta nella vista di un altro', () => {
+  const s = CU.setup(9, { n: 4, target: 3 });
+  const v = CU.view(s, 0, {}), up = v.piles.filter((p) => p.id.startsWith('hand')).flatMap((p) => p.cards.filter((c) => c.up).map((c) => c.id));
+  eq(up, [s.hands[0][0]], 'solo la mia carta è scoperta');
 });
 
 console.log(`${ok} ok, ${fail} falliti`);
