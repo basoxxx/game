@@ -7,14 +7,15 @@ import { sfx, music } from '../ui/audio.js';
 import { getSettings } from '../engine/state.js';
 import { gfxTier } from '../ui/quality.js';
 import { igLoad, igSave, nextLevel, totalStars } from '../ingorgo/store.js';
-import { WORLDS, PER_WORLD, TOTAL, campaignLevel, levelName, MECH_NAME, MECH_RULE, SHOP, PAINTS, MODELS, HORN_LIST, THEMES, rewardFor } from '../ingorgo/meta.js';
+import { WORLDS, PER_WORLD, TOTAL, worldSize, worldOf, campaignLevel, levelName, MECH_NAME, MECH_RULE, SHOP, PAINTS, MODELS, HORN_LIST, THEMES, rewardFor } from '../ingorgo/meta.js';
 import { PACKS, MECH_IDS, dailyInfo, dayKey } from '../ingorgo/gen.js';
-import { starLimits } from '../ingorgo/core.js';
+import { starLimits, levelCode, parseLevelCode } from '../ingorgo/core.js';
 import { job, stopJobs } from '../ingorgo/jobs.js';
 import { snd, HORNS, setVolume, followVolume } from '../ingorgo/sound.js';
 import '../ingorgo/ingorgo.css';
 
-const G = { view: 'home', from: 'launcher', play: null, game: null, world: null, pack: 'facile', zenNext: null, daily: null, packNext: null, packCache: new Map() };
+const CORSA_SECS = 180;
+const G = { corsa: null, corsaNext: null, view: 'home', from: 'launcher', play: null, game: null, world: null, pack: 'facile', zenNext: null, daily: null, packNext: null, packCache: new Map() };
 const fmt = (n) => Math.round(n).toLocaleString('it-IT');
 const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const starsHtml = (n, cls = '') => `<span class="ig-stars-s ${cls}">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
@@ -33,10 +34,10 @@ function heroArt() {
 function wallet(p) {
   return `<div class="ig-wallet"><div class="w-k">Monete</div><b>${icon('coin')} ${fmt(p.coins)}</b><div class="w-s">${p.solved} puzzle risolti · ★ ${totalStars(p)}/${TOTAL * 3}</div></div>`;
 }
-const TABS = [['home', 'play', 'Gioca'], ['livelli', 'map', 'Livelli'], ['daily', 'calendar', 'Del giorno'], ['zen', 'sun', 'Zen'], ['garage', 'wrench', 'Garage']];
+const TABS = [['home', 'play', 'Gioca'], ['livelli', 'map', 'Livelli'], ['daily', 'calendar', 'Del giorno'], ['zen', 'sun', 'Zen'], ['corsa', 'hourglass', 'Corsa'], ['garage', 'wrench', 'Garage']];
 
 function homeView(p) {
-  const n = nextLevel(p, TOTAL), done = n > TOTAL, nn = Math.min(n, TOTAL), w = WORLDS[Math.floor((nn - 1) / PER_WORLD)];
+  const n = nextLevel(p, TOTAL), done = n > TOTAL, nn = Math.min(n, TOTAL), w = WORLDS[worldOf(nn)];
   const info = dailyInfo(), dd = p.daily?.key === info.key && p.daily.done;
   return `<section class="ig-hero" style="--acc:${w.color}">
       ${heroArt()}
@@ -64,11 +65,11 @@ function homeView(p) {
 
 function levelsView(p) {
   const n = nextLevel(p, TOTAL);
-  const wsel = G.world ?? Math.min(WORLDS.length - 1, Math.floor((Math.min(n, TOTAL) - 1) / PER_WORLD));
+  const wsel = G.world ?? worldOf(Math.min(n, TOTAL));
   const W = WORLDS[wsel];
-  const wStars = (w) => { let s = 0; for (let k = 1; k <= PER_WORLD; k++) s += p.stars[`c${w * PER_WORLD + k}`] || 0; return s; };
+  const wStars = (w) => { let s = 0; for (let k = 1; k <= worldSize(w); k++) s += p.stars[`c${w * PER_WORLD + k}`] || 0; return s; };
   const tiles = [];
-  for (let k = 1; k <= PER_WORLD; k++) {
+  for (let k = 1; k <= worldSize(wsel); k++) {
     const id = wsel * PER_WORLD + k, st = p.stars[`c${id}`] || 0, open = id <= n;
     const L = campaignLevel(id);
     tiles.push(`<button class="ig-lv ${st ? 'done' : ''} ${open ? '' : 'locked'} ${id === n ? 'next' : ''}" data-a="ig-level" data-n="${id}" ${open ? '' : 'aria-disabled="true"'} aria-label="Livello ${levelName(id)}"><b>${k}</b>${open ? starsHtml(st) : icon('lock')}<small>${open ? `${L.opt} mosse${L.time ? ` · ${fmtT(L.time)}` : ''}` : ''}</small></button>`);
@@ -76,7 +77,7 @@ function levelsView(p) {
   const P = PACKS.find((x) => x.id === G.pack) || PACKS[0], pdone = p.packs[P.id] || 0;
   const ptiles = [];
   for (let k = 1; k <= P.n; k++) { const st = p.stars[`${P.id}-${k}`] || 0, open = k <= pdone + 1; ptiles.push(`<button class="ig-pv ${st ? 'done' : ''} ${open ? '' : 'locked'} ${k === pdone + 1 ? 'next' : ''}" data-a="ig-pack-lv" data-n="${k}" aria-label="${esc(P.name)} ${k}">${k}${st ? `<i>${'★'.repeat(st)}</i>` : ''}</button>`); }
-  return `<nav class="ig-worlds" aria-label="Mondi">${WORLDS.map((w, i) => { const open = i * PER_WORLD + 1 <= n; return `<button class="ig-wt ${i === wsel ? 'on' : ''} ${open ? '' : 'locked'}" data-a="ig-world" data-w="${i}" style="--wc:${w.color}">${icon(open ? w.icon : 'lock')}<b>${i + 1}. ${esc(w.name)}</b><small>★ ${wStars(i)}/${PER_WORLD * 3}</small></button>`; }).join('')}</nav>
+  return `<nav class="ig-worlds" aria-label="Mondi">${WORLDS.map((w, i) => { const open = i * PER_WORLD + 1 <= n; return `<button class="ig-wt ${i === wsel ? 'on' : ''} ${open ? '' : 'locked'}" data-a="ig-world" data-w="${i}" style="--wc:${w.color}">${icon(open ? w.icon : 'lock')}<b>${i + 1}. ${esc(w.name)}</b><small>★ ${wStars(i)}/${worldSize(i) * 3}</small></button>`; }).join('')}</nav>
     <section class="ig-world" style="--wc:${W.color}"><div class="ig-world-h"><div><div class="ig-k">Mondo ${wsel + 1} · ${esc(W.short)}</div><h3>${esc(W.name)}</h3><p>${esc(W.rule)}</p></div></div>
       <div class="ig-lvs">${tiles.join('')}</div></section>
     <section class="ig-packs" id="ig-packs"><h3 class="ig-h">Sfide generate · ${PACKS.length * 100} livelli</h3>
@@ -85,11 +86,20 @@ function levelsView(p) {
       <div class="ig-pvs">${ptiles.join('')}</div></section>`;
 }
 
+// spoiler-free picture of the puzzle: red = the hero car, other colours = traffic, black = obstacles
+const CAR_SQ = ['🟦', '🟨', '🟩', '🟪', '🟧', '🟫'];
+function boardEmoji(L) {
+  const g = Array.from({ length: L.h }, () => Array(L.w).fill('⬜'));
+  if (L.ferry) for (let y = 0; y < L.h; y++) if (y < L.ferry.y || y >= L.ferry.y + L.ferry.len) g[y][L.ferry.x] = '🌊';
+  for (const [x, y] of L.walls || []) g[y][x] = '⬛';
+  L.cars.forEach((c, i) => { for (let k = 0; k < c.len; k++) g[c.ax === 0 ? c.y : c.y + k][c.ax === 0 ? c.x + k : c.x] = c.hero ? '🟥' : CAR_SQ[i % CAR_SQ.length]; });
+  return g.map((r) => r.join('')).join('\n');
+}
 function shareText(info, d) {
   const sq = Math.max(1, Math.min(10, Math.round((d.opt / Math.max(d.moves, d.opt)) * 10)));
   return [`Ingorgo #${info.num} 🚗 ${'⭐'.repeat(d.stars)}${'☆'.repeat(3 - d.stars)}`,
     `${'🟩'.repeat(sq)}${'🟥'.repeat(10 - sq)} ${d.moves} mosse (minimo ${d.opt})`,
-    `⏱ ${fmtT(d.time)}${d.hints ? ` · 💡 ${d.hints}` : ''}${G.streak > 1 ? ` · 🔥 ${G.streak}` : ''}`].join('\n');
+    `⏱ ${fmtT(d.time)}${d.hints ? ` · 💡 ${d.hints}` : ''}${G.streak > 1 ? ` · 🔥 ${G.streak}` : ''}`, ...(d.grid ? ['', d.grid] : [])].join('\n');
 }
 function dailyView(p) {
   const info = dailyInfo(), d = p.daily?.key === info.key ? p.daily : null;
@@ -120,6 +130,17 @@ function zenView(p) {
       <div class="ig-btns mt16"><button class="btn primary big" data-a="ig-zen">${icon('play')} Inizia</button>${z.solved ? `<span class="ig-note">${z.solved} puzzle risolti in Zen</span>` : ''}</div>
     </div></section>`;
 }
+function corsaView(p) {
+  const c = p.corsa;
+  return `<section class="ig-zen ig-corsa">
+    <div class="ig-zen-b"><div class="ig-k">${icon('hourglass')} Corsa · ${fmtT(CORSA_SECS)}</div><h2>Quanti ingorghi in 3 minuti?</h2>
+      <p>Risolvi più puzzle che puoi prima dello scadere: ogni nuovo ingorgo è un po’ più difficile e il cronometro non si ferma mai (tra un puzzle e l’altro sì). Ogni puzzle vale 2 monete, il nuovo record altre 10.</p>
+      <div class="ig-btns"><button class="btn primary big" data-a="ig-corsa">${icon('play')} Parti</button><span class="ig-note">${c.best ? `Record: <b>${c.best}</b> puzzle · ${c.runs} corse` : 'Nessun record: fissane uno!'}</span></div>
+    </div></section>
+    <section class="ig-zen ig-code"><div class="ig-zen-b"><div class="ig-k">${icon('upload')} Codici livello</div><h3 class="ig-h">Gioca il livello di un amico</h3>
+      <p>Durante una partita (pausa o risultati) puoi copiare il codice del livello. Incolla qui un codice <b>IG1-…</b> per giocarlo: il risolutore ne calcola il minimo di mosse.</p>
+      <div class="ig-btns"><input id="ig-code-in" class="ig-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="IG1-…" aria-label="Codice livello"><button class="btn primary" data-a="ig-import">${icon('download')} Importa e gioca</button></div></div></section>`;
+}
 function garageView(p) {
   const sec = (kind, title, list, chip) => `<section class="ig-shop"><h3 class="ig-h">${title}</h3><div class="ig-items">${list.map((it) => {
     const own = p.owned[kind].includes(it.id), on = p[kind] === it.id;
@@ -134,7 +155,7 @@ function garageView(p) {
 }
 
 function menu(p) {
-  const views = { home: homeView, livelli: levelsView, daily: dailyView, zen: zenView, garage: garageView };
+  const views = { home: homeView, livelli: levelsView, daily: dailyView, zen: zenView, corsa: corsaView, garage: garageView };
   return `<div class="full-screen ig-menu">
     ${pageHead({ back: G.from, eyebrow: 'Baso Hub · Puzzle', title: 'Ingorgo', sub: 'Sblocca il traffico: sposta auto, furgoni e autobus nell’ordine giusto e fai uscire tutti dal parcheggio.', right: wallet(p) })}
     <nav class="ig-tabs" role="tablist">${TABS.map(([id, ic, name]) => `<button role="tab" aria-selected="${G.view === id}" class="${G.view === id ? 'on' : ''}" data-a="ig-tab" data-v="${id}">${icon(ic)}<span>${name}</span></button>`).join('')}</nav>
@@ -151,7 +172,7 @@ function results(r, x) {
   if (r.win && P.kind === 'campaign' && P.n < TOTAL) next = `<button class="btn primary" data-a="ig-go-next">${icon('play')} Livello ${levelName(P.n + 1)}</button>`;
   if (r.win && P.kind === 'pack' && P.n < 100) next = `<button class="btn primary" data-a="ig-go-next">${icon('play')} Prossimo</button>`;
   if (P.kind === 'zen') next = `<button class="btn primary" data-a="ig-go-next">${icon('play')} Nuovo puzzle</button>`;
-  const head = P.kind === 'campaign' ? `Livello ${levelName(P.n)} · ${esc(WORLDS[L.world].name)}` : P.kind === 'pack' ? `Sfida ${esc(PACKS.find((q) => q.id === P.pack)?.name)} ${P.n}` : P.kind === 'daily' ? `Puzzle del giorno #${P.info.num}${x.practice ? ' · allenamento' : ''}` : `Zen · ${esc(MECH_NAME[L.mech] || '')}`;
+  const head = P.kind === 'campaign' ? `Livello ${levelName(P.n)} · ${esc(WORLDS[L.world].name)}` : P.kind === 'pack' ? `Sfida ${esc(PACKS.find((q) => q.id === P.pack)?.name)} ${P.n}` : P.kind === 'shared' ? 'Livello condiviso' : P.kind === 'daily' ? `Puzzle del giorno #${P.info.num}${x.practice ? ' · allenamento' : ''}` : `Zen · ${esc(MECH_NAME[L.mech] || '')}`;
   return `<div class="ig-res" role="dialog" aria-label="Risultati"><div class="ig-res-card ${r.fail ? 'fail' : ''}">
     <div class="ig-k">${head}</div>
     <h2>${title}</h2>
@@ -165,7 +186,9 @@ function results(r, x) {
     ${r.fail ? '<p class="ig-note">Il traffico non aspetta: riprova, ormai conosci la strada.</p>' : P.kind !== 'zen' ? `<p class="ig-note">★★★ entro ${s3} mosse · ★★ entro ${s2}${L.time ? ' · e in fretta' : ''}${r.hinted ? ' · con l’aiuto massimo ★★' : ''}${x.record ? ' · <b>nuovo record!</b>' : ''}</p>` : ''}
     ${x.share ? `<pre class="ig-share" id="ig-share">${esc(x.share)}</pre>` : ''}
     <div class="ig-btns">${next}${x.share ? `<button class="btn ${next ? '' : 'primary'}" data-a="ig-share">${icon('upload')} Copia risultato</button>` : ''}
+      ${r.win && P.kind !== 'corsa' ? `<button class="btn" data-a="ig-watch">${icon('eye')} Guarda la soluzione</button>` : ''}
       <button class="btn ${next || x.share ? '' : 'primary'}" data-a="ig-again">${icon('replay')} Rigioca</button>
+      <button class="btn ghost" data-a="ig-code">${icon('upload')} Codice livello</button>
       <button class="btn ghost" data-a="ig-quit">${icon('left')} Menu</button>
       <button class="btn ghost" data-a="ig-hall">${icon('gamepad')} Baso Hub</button></div>
   </div></div>`;
@@ -173,7 +196,7 @@ function results(r, x) {
 
 // ---------------------------------------------------------------- playing
 // stopped jobs never settle: forget the prepared puzzles that were waiting on them
-function dropJobs() { stopJobs(); G.zenNext = null; G.packNext = null; }
+function dropJobs() { stopJobs(); G.zenNext = null; G.packNext = null; G.corsaNext = null; }
 function stopGame() { G.game?.destroy(); G.game = null; window.__ingorgo = null; }
 function startPlay(play) { stopGame(); G.play = play; App.refresh(); }
 async function loadLevel(P) {
@@ -193,6 +216,10 @@ async function loadLevel(P) {
     const L = await (G.packNext?.key === key ? G.packNext.p : packJob(P.pack, P.n));
     if (G.packNext?.key === key) G.packNext = null;
     return L;
+  }
+  if (P.kind === 'corsa') {
+    const L = await (G.corsaNext || corsaJob(G.corsa.solved)); G.corsaNext = null;
+    return { ...L, time: Math.max(5, Math.ceil(G.corsa.left)) };
   }
   if (P.kind === 'zen') {
     if (G.zenNext) { const z = await G.zenNext; G.zenNext = null; return z; }
@@ -223,14 +250,49 @@ function zenJob() {
   const [a, b] = ZEN_D[z.diff] || ZEN_D.rilassato;
   return job('gen', { seed: (Math.random() * 2 ** 31) | 0, mech, d: a + Math.random() * (b - a) }, progOpt).then((L) => { delete L.time; L.id = 'zen'; return L; });
 }
+const CORSA_MECH = ['classico', 'classico', 'tutti', 'sensi', 'semafori', 'porto'];
+function corsaJob(n) {
+  const mech = CORSA_MECH[Math.floor(Math.random() * CORSA_MECH.length)], d = Math.min(0.65, 0.08 + 0.06 * n);
+  return job('gen', { seed: (Math.random() * 2 ** 31) | 0, mech, d }, progOpt).then((L) => { delete L.time; L.id = 'corsa'; return L; });
+}
 function playTitle(P, L) {
+  if (P.kind === 'corsa') return ['Corsa', `Puzzle ${G.corsa.solved + 1} · ${G.corsa.solved} risolti`];
+  if (P.kind === 'shared') return ['Livello condiviso', MECH_NAME[L.mech] || ''];
   if (P.kind === 'campaign') return [`Livello ${levelName(P.n)}`, WORLDS[L.world].name];
   if (P.kind === 'pack') return [`${PACKS.find((q) => q.id === P.pack)?.name} ${P.n}`, MECH_NAME[L.mech] || ''];
   if (P.kind === 'daily') return [`Del giorno #${P.info?.num ?? ''}`, MECH_NAME[L.mech] || ''];
   return ['Zen', MECH_NAME[L.mech] || ''];
 }
 
+function corsaResults(run, x) {
+  return `<div class="ig-res" role="dialog" aria-label="Risultati"><div class="ig-res-card">
+    <div class="ig-k">Corsa · ${fmtT(CORSA_SECS)}</div><h2>${run.solved} ${run.solved === 1 ? 'puzzle' : 'puzzle'}${x.record ? ' · record!' : ''}</h2>
+    <div class="ig-res-stats"><div><b>${run.solved}</b><span>puzzle</span></div><div><b>${run.moves}</b><span>mosse</span></div><div><b>${run.opt}</b><span>minimo</span></div>${x.coins ? `<div class="gold"><b>+${x.coins}</b><span>monete</span></div>` : ''}</div>
+    <p class="ig-note">${x.best ? `Il tuo record: <b>${x.best}</b> puzzle.` : ''}</p>
+    <pre class="ig-share" id="ig-share">${esc(x.share)}</pre>
+    <div class="ig-btns"><button class="btn primary" data-a="ig-corsa">${icon('replay')} Riprova</button><button class="btn" data-a="ig-share">${icon('upload')} Copia risultato</button><button class="btn ghost" data-a="ig-quit">${icon('left')} Menu</button><button class="btn ghost" data-a="ig-hall">${icon('gamepad')} Baso Hub</button></div>
+  </div></div>`;
+}
+function onCorsaEnd(r) {
+  const run = G.corsa;
+  if (r.win) { run.left -= r.time; run.solved++; run.moves += r.moves; run.opt += r.opt; }
+  else run.left = 0;
+  if (r.win && run.left >= 4) { try { snd.coin(); } catch {} startPlay({ kind: 'corsa' }); return; }
+  const p = igLoad(), x = { coins: run.solved * 2 };
+  x.record = run.solved > p.corsa.best; if (x.record) x.coins += 10;
+  p.corsa.runs++; if (x.record) { p.corsa.best = run.solved; p.corsa.bestMoves = run.moves; }
+  x.best = p.corsa.best; p.solved += run.solved; p.movesTotal += run.moves; p.coins += x.coins; igSave(p);
+  x.share = [`Ingorgo · Corsa ${fmtT(CORSA_SECS)} 🏁`, `${'🟩'.repeat(Math.min(run.solved, 20))}${run.solved ? '' : '🟥'} ${run.solved} ${run.solved === 1 ? 'puzzle' : 'puzzle'}`, `${run.moves} mosse (minimo ${run.opt})${x.record ? ' · 🏆 record' : ''}`].join('\n');
+  G.corsaNext = null;
+  setTimeout(() => {
+    const ov = document.getElementById('ig-over'); if (!ov || !G.play) return;
+    ov.innerHTML = corsaResults(run, x);
+    try { sfx.win(); if (x.coins) setTimeout(() => snd.coin(), 500); } catch {}
+    requestAnimationFrame(() => ov.querySelector('.btn.primary')?.focus({ preventScroll: true }));
+  }, 250);
+}
 function onEnd(r) {
+  if (G.play?.kind === 'corsa') { onCorsaEnd(r); return; }
   const P = G.play, L = P.level, p = igLoad(), x = { coins: 0 };
   if (r.win) {
     p.solved++; p.movesTotal += r.moves; p.hintsUsed += r.hints;
@@ -245,11 +307,11 @@ function onEnd(r) {
       if (first) {
         const y = new Date(); y.setDate(y.getDate() - 1);
         p.streak = p.lastDaily === dayKey(y) ? (p.streak || 0) + 1 : 1; p.lastDaily = info.key;
-        p.daily = { key: info.key, num: info.num, done: true, moves: r.moves, opt: L.opt, time: Math.round(r.time), hints: r.hints, stars: r.stars };
+        p.daily = { key: info.key, num: info.num, done: true, moves: r.moves, opt: L.opt, time: Math.round(r.time), hints: r.hints, stars: r.stars, grid: boardEmoji(L) };
         x.coins = info.reward + Math.min(50, (p.streak - 1) * 5);
         G.streak = p.streak; x.share = shareText(info, p.daily);
       } else { x.practice = true; x.coins = 1; }
-    } else { x.coins = rewardFor('zen'); p.zen.solved++; }
+    } else if (P.kind === 'shared') { x.coins = 0; } else { x.coins = rewardFor('zen'); p.zen.solved++; }
     p.coins += x.coins;
   }
   igSave(p);
@@ -257,7 +319,7 @@ function onEnd(r) {
   if (P.kind === 'pack' && r.win) prefetchPack(P.pack, P.n + 1);
   setTimeout(() => {
     const ov = document.getElementById('ig-over'); if (!ov || !G.play) return;
-    ov.innerHTML = results(r, x);
+    ov.innerHTML = G.resHtml = results(r, x);
     try { r.win ? (r.stars >= 3 || P.kind === 'zen' ? sfx.win() : sfx.ok()) : sfx.bad(); if (x.coins) setTimeout(() => snd.coin(), 500); } catch {}
     requestAnimationFrame(() => ov.querySelector('.btn.primary')?.focus({ preventScroll: true }));
   }, 250);
@@ -289,15 +351,17 @@ registerScreen({
     if (G.play !== P || !root.isConnected) return;
     const p = igLoad(), [title, sub] = playTitle(P, L);
     const g = G.game = new IngorgoGame(root, {
-      level: L, mode: P.kind, title: esc(title), sub: esc(sub), paint: p.paint, model: p.model, horn: p.horn, theme: p.theme, tier: gfxTier(), volume: volume(),
+      level: L, mode: P.kind, corsa: P.kind === 'corsa', title: esc(title), sub: esc(sub), paint: p.paint, model: p.model, horn: p.horn, theme: p.theme, tier: gfxTier(), volume: volume(),
       onPause: (on) => {
         const ov = document.getElementById('ig-over'); if (!ov) return;
-        ov.innerHTML = on ? `<div class="ig-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p class="ig-note">${esc(MECH_RULE[L.mech] || '')}</p><button class="btn primary" data-a="ig-resume">${icon('play')} Riprendi</button><button class="btn" data-a="ig-again">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="ig-quit">${icon('left')} Esci</button></div>` : '';
+        ov.innerHTML = on ? `<div class="ig-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p class="ig-note">${esc(MECH_RULE[L.mech] || '')}</p><button class="btn primary" data-a="ig-resume">${icon('play')} Riprendi</button><button class="btn" data-a="ig-again">${icon('replay')} Ricomincia</button><button class="btn" data-a="ig-code">${icon('upload')} Codice livello</button><button class="btn ghost" data-a="ig-quit">${icon('left')} Esci</button></div>` : '';
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
       onEnd,
+      onDemoEnd: () => { const ov = document.getElementById('ig-over'); if (ov && G.resHtml) { ov.innerHTML = G.resHtml; requestAnimationFrame(() => ov.querySelector('.btn')?.focus({ preventScroll: true })); } },
     });
     window.__ingorgo = g;
+    if (P.kind === 'corsa' && !G.corsaNext) { G.corsaNext = corsaJob(G.corsa.solved + 1); G.corsaNext.catch(() => {}); }
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="ig-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn mt16" data-a="ig-quit">Indietro</button></div>`; }
   },
   unmount() { stopGame(); dropJobs(); G.play = null; G.quickDone = G.dailyDone = G.zenDone = false; },
@@ -310,6 +374,22 @@ registerScreen({
     'ig-pack-lv'(el) { const n = +el.dataset.n, p = igLoad(); if (n > (p.packs[G.pack] || 0) + 1) { sfx.bad?.(); App.toast('Livello bloccato', 'Risolvi prima il livello precedente di questa serie.', 'bad'); return; } startPlay({ kind: 'pack', pack: G.pack, n }); },
     'ig-daily'() { startPlay({ kind: 'daily' }); },
     'ig-zen'() { startPlay({ kind: 'zen' }); },
+    'ig-corsa'() { G.corsa = { left: CORSA_SECS, solved: 0, moves: 0, opt: 0 }; G.corsaNext = null; startPlay({ kind: 'corsa' }); },
+    async 'ig-code'() {
+      const L = G.play?.level; if (!L) return;
+      const t = levelCode(L); let ok = false;
+      try { if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ text: t }); ok = true; } } catch {}
+      if (!ok) try { await navigator.clipboard.writeText(t); ok = true; } catch {}
+      App.toast(ok ? 'Codice copiato' : 'Copia non riuscita', ok ? 'Chi lo incolla in «Corsa → Codici livello» gioca lo stesso puzzle.' : t, ok ? 'good' : 'bad');
+    },
+    async 'ig-import'() {
+      const inp = document.getElementById('ig-code-in'), r = parseLevelCode(inp?.value);
+      if (r.error) { sfx.bad?.(); App.toast('Codice non valido', r.error, 'bad'); return; }
+      App.toast('Controllo il livello…', 'Il risolutore calcola il minimo di mosse.', 'good');
+      let res = null; try { res = await job('check', { level: r.level }); } catch {}
+      if (!res?.opt) { sfx.bad?.(); App.toast('Livello impossibile', 'Il risolutore non trova una soluzione: il codice non è giocabile.', 'bad'); return; }
+      r.level.opt = res.opt; startPlay({ kind: 'shared', level: r.level });
+    },
     'ig-zmech'(el) { const p = igLoad(); p.zen.mech = el.dataset.id; igSave(p); if (G.zenNext) dropJobs(); App.refresh(); },
     'ig-zdiff'(el) { const p = igLoad(); p.zen.diff = el.dataset.id; igSave(p); if (G.zenNext) dropJobs(); App.refresh(); },
     'ig-buy'(el) {
@@ -326,17 +406,34 @@ registerScreen({
       if (!ok) try { await navigator.clipboard.writeText(t); ok = true; } catch {}
       App.toast(ok ? 'Risultato copiato' : 'Copia non riuscita', ok ? 'Incollalo dove vuoi per sfidare gli amici.' : 'Seleziona il testo e copialo a mano.', ok ? 'good' : 'bad');
     },
+    'ig-watch'() {
+      const ov = document.getElementById('ig-over'), g = G.game; if (!ov || !g) return;
+      g.playSolution().then((ok) => {
+        if (!ok) { App.toast('Soluzione non disponibile', 'Il calcolo non è riuscito: riprova tra un attimo.', 'bad'); return; }
+        ov.innerHTML = `<div class="ig-demobar" role="group" aria-label="Soluzione"><span>${icon('eye')} Soluzione ottimale</span><button class="btn" data-a="ig-demo-skip">${icon('ff')} Velocizza</button><button class="btn primary" data-a="ig-demo-close">${icon('x')} Chiudi</button></div>`;
+      });
+    },
+    'ig-demo-skip'() { G.game?.skipDemo(); },
+    'ig-demo-close'() { const g = G.game; if (g?.demo) { g.skipDemo(); } else g?.o.onDemoEnd?.(); },
     'ig-resume'() { G.game?.togglePause(false); },
-    'ig-again'() { const P = G.play; if (!P) return; startPlay({ ...P }); },
+    'ig-again'() {
+      const P = G.play; if (!P) return;
+      if (P.kind === 'corsa') { // restarting costs the time already spent on this puzzle
+        G.corsa.left -= G.game?.time || 0;
+        if (G.corsa.left < 4) { onCorsaEnd({ win: false }); return; }
+        startPlay({ ...P, level: { ...P.level, time: Math.ceil(G.corsa.left) } }); return;
+      }
+      startPlay({ ...P });
+    },
     'ig-go-next'() {
       const P = G.play; if (!P) return;
       if (P.kind === 'campaign') startPlay({ kind: 'campaign', n: P.n + 1, level: campaignLevel(P.n + 1) });
       else if (P.kind === 'pack') startPlay({ kind: 'pack', pack: P.pack, n: P.n + 1 });
       else startPlay({ kind: 'zen' });
     },
-    'ig-quit'() { const P = G.play; stopGame(); G.play = null; G.view = P?.kind === 'daily' ? 'daily' : P?.kind === 'zen' ? 'zen' : P?.kind === 'pack' || P?.kind === 'campaign' ? 'livelli' : G.view; if (P?.kind === 'pack') G.scrollPacks = true; if (P?.kind === 'campaign') G.world = P.level.world; App.refresh(); },
+    'ig-quit'() { const P = G.play; stopGame(); G.play = null; G.view = P?.kind === 'daily' ? 'daily' : P?.kind === 'zen' ? 'zen' : P?.kind === 'corsa' || P?.kind === 'shared' ? 'corsa' : P?.kind === 'pack' || P?.kind === 'campaign' ? 'livelli' : G.view; if (P?.kind === 'pack') G.scrollPacks = true; if (P?.kind === 'campaign') G.world = P.level.world; App.refresh(); },
     'ig-hall'() { stopGame(); G.play = null; App.go('launcher'); },
     // leave the loading screen: the abandoned generation is dropped with the worker
-    'ig-cancel'() { const P = G.play; if (G.game) return; dropJobs(); G.play = null; G.view = P?.kind === 'daily' ? 'daily' : P?.kind === 'zen' ? 'zen' : P?.kind === 'pack' ? 'livelli' : G.view; App.refresh(); },
+    'ig-cancel'() { const P = G.play; if (G.game) return; dropJobs(); G.play = null; G.view = P?.kind === 'daily' ? 'daily' : P?.kind === 'zen' ? 'zen' : P?.kind === 'corsa' || P?.kind === 'shared' ? 'corsa' : P?.kind === 'pack' ? 'livelli' : G.view; App.refresh(); },
   },
 });

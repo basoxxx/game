@@ -2,7 +2,7 @@
 // items and projectiles, track hazards, laps and standings, AI drivers, battle balloons.
 // Fixed step (1/60 s) and a seeded RNG: the same inputs give the same race, so it runs headless in
 // Node or in tests (window.__kart.step) exactly as on screen.
-import { kartStats, CLASSES, ITEMS, ITEM_IDS, charById } from './data.js';
+import { kartStats, CLASSES, ITEMS, ITEM_IDS, charById, mirrorKey } from './data.js';
 import { makeWorld, rng, hashStr } from './track.js';
 
 const G = 24;               // cartoon gravity
@@ -12,7 +12,11 @@ const wrapA = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += T
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const DRIFT_TIERS = [0.85, 1.85, 2.9];
 const DRIFT_BOOST = [0, 0.75, 1.15, 1.6];
-const SURF = { road: 1, dirt: 0.8, grass: 0.55, sand: 0.58, snow: 0.6, choco: 0.55, lava: 0.5, void: 1, mud: 0.45 };
+// rocket start, in countdown seconds left when the gas went down (and stayed down until "Via!"):
+// [from, to] windows; earlier than `stall` floods the engine. The HUD gauge draws the same numbers.
+export const ROCKET = { good: [1.15, 0.05], perfect: [0.75, 0.3], stall: 2.1 };
+const SLIP_RANGE = 12, SLIP_CONE = 15 * Math.PI / 180, SLIP_NEED = 1.2, SLIP_BONUS = 1.06;
+const SURF = { road: 1, dirt: 0.8, grass: 0.55, sand: 0.58, snow: 0.6, choco: 0.55, lava: 0.5, void: 1, mud: 0.45, ice: 1, glow: 1 };
 
 export class Sim {
   // o: { mode: 'race'|'tt'|'battle', track, laps, cls, karts: [{ char, body, wheels, paint, human, name }], seed }
@@ -20,8 +24,8 @@ export class Sim {
     this.o = o;
     this.mode = o.mode || 'race';
     this.battle = this.mode === 'battle';
-    this.world = makeWorld(o.track, this.battle);
     this.cls = CLASSES.find((c) => c.id === o.cls) || CLASSES[1];
+    this.world = makeWorld(this.cls.mirror && !this.battle ? mirrorKey(o.track) : o.track, this.battle);
     this.laps = o.laps || 3;
     this.rand = rng(o.seed ?? hashStr(String(o.track)));
     this.t = 0; this.countT = o.countdown ?? 3.6; this.state = 'count';
@@ -49,7 +53,7 @@ export class Sim {
       i, id: d.char, name: d.name || ch.name, human: d.human ?? -1, char: d.char, body: d.body || 'classico', wheels: d.wheels || 'standard', paint: d.paint || 'auto', color: d.color || ch.color,
       st, x: s.x, y: s.y, z: s.z, h: s.h, vx: 0, vz: 0, vy: 0, fwd: 0, air: false, airT: 0, vyG: 0, gy: s.y,
       drift: 0, dCharge: 0, dTier: 0, hopT: 0, trick: false, trickT: 0,
-      boostT: 0, spinT: 0, tumbleT: 0, invT: 0, shieldT: 0, mokaT: 0, magT: 0, respawnT: 0, padT: 0, mudT: 0,
+      boostT: 0, spinT: 0, tumbleT: 0, invT: 0, shieldT: 0, mokaT: 0, magT: 0, respawnT: 0, padT: 0, mudT: 0, slipT: 0, slip: false,
       item: null, uses: 0, roul: 0, coins: this.battle ? 0 : 0, coinsGot: 0, hits: 0, balloons: this.battle ? 3 : 0, out: false,
       dist: s.prog || 0, lastP: null, maxLap: 0, lap: 1, lapStart: 0, lapTimes: [], finished: false, finishT: 0, place: i + 1,
       ni: -1, surf: 'road', offT: 0, wrongT: 0, lavaT: 0, stuckT: 0, revT: 0, thrAt: -1,
@@ -63,6 +67,9 @@ export class Sim {
     return k;
   }
   ev(e) { this.events.push(e); if (this.events.length > 400) this.events.splice(0, 100); }
+  // online guest: one kart's own physics for one step (no items, hits, pickups, laps or respawns: those
+  // come from the host), for client-side prediction (src/kart/online.js)
+  predictKart(k, dt = 1 / 60) { this.predict = true; try { this.kart(k, dt); } finally { this.predict = false; } }
   popEvents() { const e = this.events; this.events = []; return e; }
 
   // ───────── main step
@@ -79,8 +86,10 @@ export class Sim {
       if (this.countT <= 0) {
         this.state = 'race'; this.ev({ t: 'go' });
         for (const k of this.karts) {
-          if (k.thrAt > 0.05 && k.thrAt < 1.15) { k.boostT = 1.1; k.fwd = k.st.top * 0.6; this.ev({ t: 'boost', k: k.i, start: true }); }
-          else if (k.thrAt > 2.1) { k.stallT = 0.9; this.ev({ t: 'stall', k: k.i }); }
+          // rocket start: gas held from inside the window (perfect in its heart); too early stalls
+          const perfect = k.thrAt >= ROCKET.perfect[1] && k.thrAt <= ROCKET.perfect[0];
+          if (k.thrAt > ROCKET.good[1] && k.thrAt < ROCKET.good[0]) { k.boostT = perfect ? 1.5 : 1.1; k.fwd = k.st.top * (perfect ? 0.7 : 0.6); this.ev({ t: 'boost', k: k.i, start: true, perfect }); }
+          else if (k.thrAt > ROCKET.stall) { k.stallT = 0.9; this.ev({ t: 'stall', k: k.i }); }
         }
       }
       return;
@@ -88,7 +97,7 @@ export class Sim {
     if (this.state === 'done') { this.t += dt; for (const k of this.karts) { if (k.auto || k.finished) this.ai(k, dt); this.kart(k, dt); } this.updateProj(dt); return; }
     this.t += dt;
     this.updateWorld(dt);
-    if (!this.battle) this.rubberBand();
+    if (!this.battle) { this.rubberBand(); this.slipstream(dt); }
     for (const k of this.karts) {
       if (k.out) continue;
       if (k.auto || k.finished) this.ai(k, dt);
@@ -116,12 +125,13 @@ export class Sim {
     // surface & top speed
     const surf = k.surf;
     let sf = SURF[surf] ?? 1;
-    if (surf !== 'road' && surf !== 'dirt' && surf !== 'void') sf = Math.min(1, st.off * (sf / 0.55));
+    if (surf !== 'road' && surf !== 'dirt' && surf !== 'void' && surf !== 'ice' && surf !== 'glow') sf = Math.min(1, st.off * (sf / 0.55));
     if (k.mudT > 0) sf = Math.min(sf, k.ice ? 1 : SURF.mud);
     let top = st.top * this.cls.mult * (1 + 0.006 * Math.min(k.coins, 10)) * (k.human < 0 ? k.rubber : 1);
     if (k.boostT > 0) { top *= 1.3; sf = Math.max(sf, 0.92); }
     if (k.mokaT > 0) { top *= 1.16; sf = 1; }
     if (k.magT > 0) top *= 1.2;
+    if (k.slip) top *= SLIP_BONUS;
     top *= sf;
     if (control) {
       if (k.boostT > 0 || k.mokaT > 0) fwd = Math.min(top, fwd + 34 * dt);
@@ -159,7 +169,7 @@ export class Sim {
     k.prevDrift = inp.drift;
     // velocity: forward speed + decaying sideways slip (low grip in a drift, on ice and in the air)
     fx = Math.sin(k.h); fz = Math.cos(k.h); rx = -fz; rz = fx;
-    let grip = st.grip * (k.drift ? 0.3 : 1) * (k.ice ? 0.22 : surf === 'snow' ? 0.7 : 1) * (k.air ? 0.06 : 1);
+    let grip = st.grip * (k.drift ? 0.3 : 1) * (k.ice ? 0.22 : surf === 'ice' ? 0.32 : surf === 'snow' ? 0.7 : 1) * (k.air ? 0.06 : 1);
     if (k.spinT > 0) grip = 1.5;
     lat *= Math.exp(-grip * dt);
     if (k.drift && !k.air) lat -= k.drift * Math.abs(fwd) * 0.9 * dt; // the kart slides to the outside
@@ -210,7 +220,7 @@ export class Sim {
       if (k.stuckT > 5) { k.stuckT = 0; this.respawn(k); }
       if (!this.battle && !k.finished) { if (this.t - (k.progT || 0) > 6) { if (k.dist - (k.progD ?? -1e9) < 12 && k.respawnT <= 0) { k.ai.cut = null; this.respawn(k); } k.progT = this.t; k.progD = k.dist; } }
     }
-    if (inp.item && !k.prevItem && control && !k.auto) this.useItem(k);
+    if (inp.item && !k.prevItem && control && !k.auto && !this.predict) this.useItem(k);
     k.prevItem = inp.item;
   }
   startDrift(k, dir) { k.drift = dir; k.dCharge = 0; k.dTier = 0; this.ev({ t: 'drift', k: k.i, dir }); }
@@ -232,7 +242,7 @@ export class Sim {
     }
   }
   respawn(k) {
-    if (k.respawnT > 0) return;
+    if (k.respawnT > 0 || this.predict) return;
     const r = this.battle ? this.world.respawnAt(0, this.rand) : this.world.respawnAt(k.lastP ?? 0);
     k.x = r.x; k.z = r.z; k.y = r.y + 0.05; k.h = r.h; k.vx = k.vz = k.vy = 0; k.fwd = 0; k.air = false; k.gy = r.y;
     k.drift = 0; k.boostT = 0; k.spinT = 0; k.tumbleT = 0; k.mokaT = 0; k.magT = 0;
@@ -242,6 +252,7 @@ export class Sim {
     this.ev({ t: 'respawn', k: k.i });
   }
   laps_(k) {
+    if (this.predict) return;
     const L = this.world.len;
     const lapsDone = Math.floor(k.dist / L);
     if (lapsDone > k.maxLap && !k.finished) {
@@ -254,8 +265,8 @@ export class Sim {
 
   // ───────── pickups and hazards
   pickups(k) {
-    const F = this.F;
-    for (const b of F.boxes) {
+    const F = this.F, pr = this.predict;
+    if (!pr) for (const b of F.boxes) {
       if (b.t > 0) continue;
       const dx = b.x - k.x, dz = b.z - k.z;
       if (dx * dx + dz * dz < 5.3 && Math.abs(b.y - 1 - k.y) < 2.5) {
@@ -263,7 +274,7 @@ export class Sim {
         if (!k.item && k.roul <= 0 && this.mode !== 'tt') { k.item = this.rollItem(k); k.uses = ITEMS[k.item].uses || 1; k.roul = k.human >= 0 ? 1.1 : 0.6; }
       }
     }
-    for (const c of F.coins) {
+    if (!pr) for (const c of F.coins) {
       if (c.t > 0) continue;
       const dx = c.x - k.x, dz = c.z - k.z;
       if (dx * dx + dz * dz < 3.2 && Math.abs(c.y - 0.9 - k.y) < 2) { c.t = this.battle ? 10 : 18; if (k.coins < 10) k.coins++; k.coinsGot++; this.ev({ t: 'coin', k: k.i }); }
@@ -290,7 +301,7 @@ export class Sim {
     } else if (k.mokaT > 0) {
       for (const b of F.bumpers) { const dx = k.x - b.x, dz = k.z - b.z, d = Math.hypot(dx, dz), R = b.r + KR; if (d < R) { const nx = dx / (d || 1), nz = dz / (d || 1); k.x = b.x + nx * R; k.z = b.z + nz * R; } }
     }
-    for (let i = this.oils.length - 1; i >= 0; i--) {
+    if (!pr) for (let i = this.oils.length - 1; i >= 0; i--) {
       const o = this.oils[i]; const dx = k.x - o.x, dz = k.z - o.z;
       if (dx * dx + dz * dz < (o.r + 0.6) ** 2 && Math.abs(k.y - o.y) < 1.6 && !k.air && (o.owner !== k.i || o.age > 0.8)) {
         this.oils.splice(i, 1); this.ev({ t: 'oilhit', x: o.x, y: o.y, z: o.z }); this.hit(k, 'spin', o.owner);
@@ -308,6 +319,13 @@ export class Sim {
       const n = this.karts.length, r = n > 1 ? (k.place - 1) / (n - 1) : 0;
       const band = r < 0.3 ? 0 : r < 0.7 ? 1 : 2;
       wts = ITEM_IDS.map((id) => ITEMS[id].w[band]);
+      // several humans: a human trailing the leading human drifts towards the "back" weights with the gap
+      // (the AI rubber band only follows the leader, so a lagging friend would otherwise get no help)
+      if (k.human >= 0 && this.humans.length > 1) {
+        const lead = Math.max(...this.humans.filter((h) => !h.finished).map((h) => h.dist));
+        const t = clamp((lead - k.dist) / 120, 0, 1) * 0.8;
+        if (t > 0) wts = ITEM_IDS.map((id, i) => wts[i] * (1 - t) + ITEMS[id].w[2] * t);
+      }
       // one Super Moka on the track at a time
       if (this.karts.some((x) => x.mokaT > 0 || x.item === 'moka')) wts[ITEM_IDS.indexOf('moka')] = 0;
     }
@@ -371,6 +389,7 @@ export class Sim {
     if (!t) return;
     const dx = t.x - k.x, dz = t.z - k.z, d = Math.hypot(dx, dz);
     if (d < 2.8) {
+      if (this.predict) return;
       if (t.item && !k.item && t.roul <= 0) { k.item = t.item; k.uses = t.uses; t.item = null; t.uses = 0; this.ev({ t: 'steal', k: k.i, from: t.i }); }
       else this.ev({ t: 'steal', k: k.i, from: t.i, none: true });
       t.vx += (dx / d) * 4; t.vz += (dz / d) * 4; k.magT = 0; return;
@@ -381,6 +400,7 @@ export class Sim {
     k.vx += (dx / d) * 9 * dt; k.vz += (dz / d) * 9 * dt;
   }
   hit(k, kind, by) {
+    if (this.predict) return false;
     if (k.mokaT > 0 || k.respawnT > 0 || k.out) return false;
     if (k.invT > 0) return false;
     if (k.shieldT > 0 && kind !== 'bump') { k.shieldT = 0; k.invT = 0.5; this.ev({ t: 'shield', k: k.i }); return false; }
@@ -403,6 +423,7 @@ export class Sim {
   updateProj(dt) {
     const W = this.world;
     for (const o of this.oils) o.age += dt;
+    for (const p of this.proj) if (!p.id) p.id = this.pid = (this.pid || 0) + 1;
     for (let i = this.proj.length - 1; i >= 0; i--) {
       const p = this.proj[i]; p.age += dt; p.life -= dt;
       let dead = p.life <= 0;
@@ -482,7 +503,7 @@ export class Sim {
       const w = (TAU / b.period), s = Math.sin(this.t * w + b.phase), off = b.amp * s, v = b.amp * Math.cos(this.t * w + b.phase) * w;
       b.x = b.cx + b.nx * off; b.z = b.cz + b.nz * off; b.vx = b.nx * v; b.vz = b.nz * v;
     }
-    for (const g of F.geysers) { const ph = ((this.t + g.phase) % g.period) / g.period; g.warn = ph > 0.62 && ph < 0.8; const on = ph >= 0.8 && ph < 0.95; if (on && !g.on) this.ev({ t: 'geyser', x: g.x, y: g.y, z: g.z }); g.on = on; }
+    for (const g of F.geysers) { const ph = ((this.t + g.phase) % g.period) / g.period; g.warn = ph > 0.62 && ph < 0.8; const on = ph >= 0.8 && ph < 0.95; if (on && !g.on && !this.mirror) this.ev({ t: 'geyser', x: g.x, y: g.y, z: g.z }); g.on = on; }
   }
   collideKarts() {
     const K = this.karts;
@@ -507,6 +528,27 @@ export class Sim {
         if (A.boostT > 0 && B.boostT <= 0 && B.invT <= 0 && this.hit(B, 'spin', A.i)) { if (A.balloons < 5) { A.balloons++; this.ev({ t: 'steal', k: A.i, from: B.i, balloon: true }); } }
         else if (B.boostT > 0 && A.boostT <= 0 && A.invT <= 0 && this.hit(A, 'spin', B.i)) { if (B.balloons < 5) { B.balloons++; this.ev({ t: 'steal', k: B.i, from: A.i, balloon: true }); } }
       }
+    }
+  }
+  // Slipstream: ~1.2 s within SLIP_RANGE m and SLIP_CONE of the tail of another kart gives +6% top speed
+  // until you leave the draft for good (hysteresis). Uses positions of the previous step only, so the
+  // result does not depend on kart order.
+  slipstream(dt) {
+    const K = this.karts, cosC = Math.cos(SLIP_CONE);
+    for (const k of K) {
+      let inZone = false;
+      if (!k.out && !k.finished && k.respawnT <= 0 && !k.air && k.fwd > 10 && k.spinT <= 0 && k.tumbleT <= 0) {
+        const fx = Math.sin(k.h), fz = Math.cos(k.h);
+        for (const o of K) {
+          if (o === k || o.out || o.respawnT > 0 || o.fwd < 6) continue;
+          const dx = o.x - k.x, dz = o.z - k.z, d2 = dx * dx + dz * dz;
+          if (d2 > SLIP_RANGE * SLIP_RANGE || d2 < 1) continue;
+          if (dx * fx + dz * fz >= Math.sqrt(d2) * cosC) { inZone = true; break; }
+        }
+      }
+      k.slipT = inZone ? Math.min(SLIP_NEED + 0.6, k.slipT + dt) : Math.max(0, k.slipT - dt * 1.5);
+      if (!k.slip && k.slipT >= SLIP_NEED) { k.slip = true; this.ev({ t: 'slip', k: k.i }); }
+      else if (k.slip && k.slipT < 0.3) k.slip = false;
     }
   }
   rubberBand() {
@@ -577,7 +619,7 @@ export class Sim {
       for (let c = 1; c < W.paths.length; c++) {
         const P = W.paths[c]; let d = P.sFrom % W.len - prog; if (d < -W.len / 2) d += W.len;
         if (d > 0 && d < 18 + sp * 0.4 && !A.cutSkip?.[c]) {
-          const want = (skill > 0.55 && P.surf === 'dirt' && this.rand() < skill) || (k.item && (ITEMS[k.item].as || k.item) === 'peperoncino');
+          const want = (skill > (P.surf === 'glow' ? 0.7 : 0.55) && (P.surf === 'dirt' || P.surf === 'ice' || P.surf === 'glow') && this.rand() < skill) || (k.item && (ITEMS[k.item].as || k.item) === 'peperoncino');
           if (want) A.cut = c; else { A.cutSkip = { ...(A.cutSkip || {}), [c]: true }; A.cutClear = this.t + 6; }
         }
       }
@@ -585,7 +627,9 @@ export class Sim {
     if (A.cutClear && this.t > A.cutClear) { A.cutSkip = null; A.cutClear = 0; }
     if (A.cut != null) {
       const P = W.paths[A.cut], q = P.nearest(k.x, k.z, -1, {});
-      if (q.s > P.len - 6 || Math.abs(q.lat) > P.w[0] / 2 + 2.5) { A.cut = null; A.cutSkip = { ...(A.cutSkip || {}), [W.paths.indexOf(P)]: true }; A.cutClear = this.t + 8; }
+      // before the branch point the offset is measured off the cut's first segment (large when the cut
+      // leaves the road at an angle): only once on it does running wide abort the cut. Lava stays strict.
+      if (q.s > P.len - 6 || ((q.s > 1 || W.off === 'lava') && Math.abs(q.lat) > P.w[0] / 2 + 2.5)) { A.cut = null; A.cutSkip = { ...(A.cutSkip || {}), [W.paths.indexOf(P)]: true }; A.cutClear = this.t + 8; }
       else { const a = q.s + look > P.len ? main.pointAt(P.sTo + (q.s + look - P.len)) : P.pointAt(q.s + look); tx = a.x; tz = a.z; if (k.item && (ITEMS[k.item].as || k.item) === 'peperoncino' && k.roul <= 0 && P.surf !== 'road' && k.boostT <= 0) this.aiUse(k); }
     }
     if (tx == null) {

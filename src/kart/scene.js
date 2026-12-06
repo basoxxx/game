@@ -179,7 +179,10 @@ function buildTrack(W, out, R, tier) {
   // each (fewer draw calls, which matters most with four split-screen views)
   const sideGeos = [];
   for (const p of W.paths) {
-    const surfMat = p.isMain ? roadMat : new THREE.MeshLambertMaterial({ map: groundTexture(T, p.surf === 'choco' ? '#6a3a1a' : p.surf === 'snow' ? '#e8f0ff' : '#b8885a', p.surf === 'choco' ? '#7a4a2a' : p.surf === 'snow' ? '#ffffff' : '#c89a6a'), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    // shortcut surfaces: dirt / snow / chocolate trails, a frozen lake (ice) and a bridge of light (glow)
+    const SC = { choco: ['#6a3a1a', '#7a4a2a'], snow: ['#e8f0ff', '#ffffff'], ice: ['#a8d8f4', '#cdeafc'] }[p.surf] || ['#b8885a', '#c89a6a'];
+    const surfMat = p.isMain ? roadMat : p.surf === 'glow' ? new THREE.MeshBasicMaterial({ map: groundTexture(T, '#3ad8ff', '#8af4ff'), transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+      : new THREE.MeshLambertMaterial({ map: groundTexture(T, SC[0], SC[1]), emissive: p.surf === 'ice' ? '#1a3a50' : '#000000', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const road = new THREE.Mesh(ribbon(p, (w2) => -w2, (w2) => w2, (i) => p.y[i] + 0.03, (i) => p.y[i] + 0.03, p.isMain ? 14 : 'world'), surfMat);
     road.receiveShadow = true; scene.add(road);
     if (W.void) {
@@ -212,7 +215,7 @@ function buildTrack(W, out, R, tier) {
     }
     if (W.def.sea) {
       const sea = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: T.sea, transparent: true, opacity: 0.92, emissive: new THREE.Color(T.sea).multiplyScalar(0.25) }));
-      const s = W.def.sea; if (s.side === 'south') sea.position.set(0, -0.02, s.z - 800); else sea.position.set(s.x + 800, -0.02, 0);
+      const s = W.def.sea; if (s.side === 'south') sea.position.set(0, -0.02, s.z - 800); else sea.position.set(s.side === 'west' ? s.x - 800 : s.x + 800, -0.02, 0);
       scene.add(sea); out.anim.push((t) => { sea.position.y = -0.02 + Math.sin(t * 0.8) * 0.05; });
     }
   }
@@ -347,11 +350,11 @@ function buildArena(A, out, R) {
   const { scene } = out, T = A.theme, S = A.size;
   const floor = A.round ? new THREE.CircleGeometry(S + 2, 48) : new THREE.PlaneGeometry(S * 2 + 4, S * 2 + 4);
   floor.rotateX(-Math.PI / 2);
-  const ft = A.round ? groundTexture(T, '#3a3560', '#4a4578') : roadTexture(T, 'prato'); ft.repeat.set(A.round ? 8 : 10, A.round ? 8 : 10);
+  const fl = A.def.floor, ft = A.round ? groundTexture(T, fl?.[0] || '#3a3560', fl?.[1] || '#4a4578') : roadTexture(T, 'prato'); ft.repeat.set(A.round ? 8 : 10, A.round ? 8 : 10);
   if (!A.round) { ft.repeat.set(1, 1); }
-  const fm = new THREE.Mesh(floor, new THREE.MeshLambertMaterial({ map: A.round ? ft : tileTexture(), emissive: A.round ? '#120c30' : '#000000' }));
+  const fm = new THREE.Mesh(floor, new THREE.MeshLambertMaterial({ map: A.round ? ft : tileTexture(), emissive: A.round && !fl ? '#120c30' : '#000000' }));
   fm.receiveShadow = true; scene.add(fm);
-  const gt = groundTexture(A.round ? { ground: '#1a1440', ground2: '#2a2060' } : T); gt.repeat.set(160, 160);
+  const gt = groundTexture(A.round && !fl ? { ground: '#1a1440', ground2: '#2a2060' } : T); gt.repeat.set(160, 160);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: gt })); ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
   // walls
   const wm = [toon(T.wall[0]), toon(T.wall[1])];
@@ -369,7 +372,7 @@ function buildArena(A, out, R) {
       g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 4, 10), toon('#d8dde6')).translateY(2));
       g.add(new THREE.Mesh(new THREE.SphereGeometry(1.4, 12, 8), new THREE.MeshBasicMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.6 })).translateY(4.4));
     } else {
-      const m = new THREE.Mesh(A.round ? new THREE.DodecahedronGeometry(p.r, 0) : new THREE.CylinderGeometry(p.r, p.r, 3, 12), toon(A.round ? '#6a5a8a' : T.wall[0]));
+      const m = new THREE.Mesh(A.round ? new THREE.DodecahedronGeometry(p.r, 0) : new THREE.CylinderGeometry(p.r, p.r, 3, 12), toon(A.def.rock || (A.round ? '#6a5a8a' : T.wall[0])));
       m.position.y = A.round ? p.r * 0.5 : 1.5; m.castShadow = true; g.add(m);
     }
     scene.add(g);

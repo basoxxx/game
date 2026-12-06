@@ -14,14 +14,16 @@ import { osfx, sfx } from '../ui/audio.js';
 import { figureGeometry, figureMaterial, Crowd } from '../orda/game.js';
 import { Sim, TARGET_MODES } from './sim.js';
 import { Autopilot } from './autopilot.js';
-import { TOWERS, towerById, ENEMIES, HEROES, SPELLS, WORLDS, SELL_BACK } from './data.js';
-import { endlessWave, MAP_W, MAP_H } from './levels.js';
+import { TOWERS, towerById, ENEMIES, HEROES, SPELLS, WORLDS, SELL_BACK, FOG_CUT } from './data.js';
+import { MAP_W, MAP_H } from './levels.js';
 import { towerModel, keepModel, gateModel, padModel, ACC, mat, disposeMats } from './models.js';
-import { TOWER_ICON, ENEMY_ICON, HERO_ICON, SPELL_ICON, ABILITY_ICON, ICON_COIN, ICON_HEART, ICON_WAVE } from './icons.js';
+import { TOWER_ICON, ENEMY_ICON, HERO_ICON, SPELL_ICON, ABILITY_ICON, ICON_COIN, ICON_HEART, ICON_WAVE, ICON_FOG } from './icons.js';
 
 const STEP = 1 / 60;
+const _v2 = new THREE.Vector2(), _v3 = new THREE.Vector3(), _v3b = new THREE.Vector3(); // scratch vectors (ground3 / toScreen run per frame)
 const FIG = 1.25;
 const TC = new THREE.Color();
+const FOGC = new THREE.Color('#d5ddd0');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmt = (n) => Math.round(n).toLocaleString('it-IT');
 const lerpAng = (a, b, k) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
@@ -110,6 +112,7 @@ export class BastioneGame {
     const tier = this.tier = o.tier || 'high';
     this.sim = new Sim(L, { diff: o.diff, tree: o.tree, hero: o.hero, heroLvl: o.heroLvl, spells: o.spells, seed: o.seed, aid: o.aid, aidBoss: o.aidBoss });
     root.innerHTML = this.hudHtml();
+    root.classList.add('dz-root'); // the pad bridge (src/ui/gamepad.js) stands aside: pollPad() drives the cursor and menus itself, paused or not
     this.cv = root.querySelector('.bs-cv');
     this.$ = (id) => root.querySelector('#' + id);
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.cv, antialias: tier !== 'low', powerPreference: 'high-performance' });
@@ -163,6 +166,7 @@ export class BastioneGame {
         ${H.ab.map((a, i) => `<button class="bs-ab" id="bs-ab${i}" data-ab="${i}" title="${esc(a.name)}: ${esc(a.desc)} (${i ? 'X' : 'Z'})">${ABILITY_ICON[a.id]}<i class="bs-cd"></i><small>${i ? 'X' : 'Z'}</small></button>`).join('')}
       </div>` : ''}
       <div class="bs-spells" id="bs-spells">${S.spells.map((s) => `<button class="bs-sp" id="bs-sp-${s.def.id}" data-sp="${s.def.id}" title="${esc(s.def.name)}: ${esc(s.def.desc)} (${s.def.key})">${SPELL_ICON[s.def.id]}<i class="bs-cd"></i><small>${s.def.key}</small></button>`).join('')}</div>
+      <div class="bs-entries" id="bs-entries"></div>
       <div class="bs-banner" id="bs-banner"></div>
       <div class="bs-pops" id="bs-pops"></div>
       <div class="bs-flash" id="bs-flash"></div>
@@ -200,6 +204,9 @@ export class BastioneGame {
       const n = p.pts[1], gx = Math.max(-19, Math.min(19, s[0])), gz = Math.max(-13, Math.min(13, s[1]));
       const g = gateModel(); g.position.set(gx, 0, gz); g.rotation.y = Math.atan2(n[0] - s[0], n[1] - s[1]); scene.add(g);
     }
+    // where each road enters the playfield (the early-call rings sit there)
+    this.entryPts = S.paths.map((p) => { const q = p.samples.find((o) => Math.abs(o.x) < MAP_W / 2 - 2.2 && Math.abs(o.z) < MAP_H / 2 - 2.2) || p.samples[0]; return { x: q.x, z: q.z }; });
+    this.buildFog();
     this.buildDeco();
     // figures
     const geo = this.figGeo = figureGeometry(), fm = this.figMat = figureMaterial(this.uTime);
@@ -211,7 +218,7 @@ export class BastioneGame {
     this.lay = {
       helmet: new Layer(scene, ACC.helmet(), metal, 300, true), shield: new Layer(scene, ACC.shield(), metal, 200, true), wings: new Layer(scene, ACC.wings(), wingM, 120, true),
       crown: new Layer(scene, ACC.crown(), gold, 20), hood: new Layer(scene, ACC.hood(), metal, 120, true), band: new Layer(scene, ACC.band(), metal, 120, true),
-      sword: new Layer(scene, ACC.sword(), metal, 100, true), dot: new Layer(scene, ACC.dot(), metal, 120, true),
+      sword: new Layer(scene, ACC.sword(), metal, 100, true), dot: new Layer(scene, ACC.dot(), metal, 120, true), eyes: new Layer(scene, ACC.eyes(), metal, 120, true),
     };
     // hp bars (billboards)
     const barG = new THREE.PlaneGeometry(1, 0.14);
@@ -253,13 +260,17 @@ export class BastioneGame {
     for (let i = 0; i < 160; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.04)'; c.beginPath(); c.ellipse(rnd() * cv.width, rnd() * cv.height, (1 + rnd() * 3) * PX, (0.7 + rnd() * 2) * PX, rnd() * 3, 0, 7); c.fill(); }
     // ponds (water / lava) away from the road
     this.ponds = [];
-    for (let k = 0; k < 40 && this.ponds.length < 3; k++) {
+    const wi = this.level.world || 0, nPonds = wi === 4 ? 6 : 3;
+    // the swamp: damp dark ground under the fog banks
+    if (wi === 4) for (const f of this.level.fog || []) { const g2 = c.createRadialGradient(X(f.x), Z(f.z), 0, X(f.x), Z(f.z), f.r * 1.3 * PX); g2.addColorStop(0, 'rgba(40,60,45,.35)'); g2.addColorStop(1, 'rgba(40,60,45,0)'); c.fillStyle = g2; c.fillRect(X(f.x - f.r * 1.4), Z(f.z - f.r * 1.4), f.r * 2.8 * PX, f.r * 2.8 * PX); }
+    for (let k = 0; k < 60 && this.ponds.length < nPonds; k++) {
       const x = (rnd() - 0.5) * 34, z = (rnd() - 0.5) * 22, r = 1.4 + rnd() * 1.6;
       if (S.paths.some((p) => p.samples.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (r + 2.2) ** 2)) || S.slots.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < (r + 1.8) ** 2)) continue;
       this.ponds.push({ x, z, r });
       c.fillStyle = wd.pathEdge; c.beginPath(); c.ellipse(X(x), Z(z), (r + 0.35) * PX, (r * 0.8 + 0.35) * PX, 0, 0, 7); c.fill();
       c.fillStyle = wd.water; c.beginPath(); c.ellipse(X(x), Z(z), r * PX, r * 0.8 * PX, 0, 0, 7); c.fill();
       c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(X(x - r * 0.3), Z(z - r * 0.25), r * 0.35 * PX, r * 0.12 * PX, -0.3, 0, 7); c.fill();
+      if (wi === 4) for (let j = 0; j < 4; j++) { const a = rnd() * 6.283, d = rnd() * r * 0.7, lx = X(x + Math.cos(a) * d), lz = Z(z + Math.sin(a) * d * 0.8), lr = (0.25 + rnd() * 0.2) * PX; c.fillStyle = '#5f9a45'; c.beginPath(); c.arc(lx, lz, lr, 0.4, 6.0); c.lineTo(lx, lz); c.fill(); if (rnd() < 0.4) { c.fillStyle = '#f9a8d4'; c.beginPath(); c.arc(lx, lz, lr * 0.3, 0, 7); c.fill(); } }
     }
     // the road: dark edge, light fill, dashed centre pebbles
     c.lineJoin = c.lineCap = 'round';
@@ -272,7 +283,7 @@ export class BastioneGame {
     for (let i = 0; i < 500; i++) {
       const x = (rnd() - 0.5) * W, z = (rnd() - 0.5) * H;
       if (S.paths.some((p) => p.samples.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < 2))) continue;
-      c.fillStyle = this.level.world === 3 ? 'rgba(255,120,40,.5)' : this.level.world === 2 ? 'rgba(255,255,255,.8)' : dots[i % 4]; c.beginPath(); c.arc(X(x), Z(z), (0.06 + rnd() * 0.08) * PX, 0, 7); c.fill();
+      c.fillStyle = this.level.world === 3 ? 'rgba(255,120,40,.5)' : this.level.world === 2 ? 'rgba(255,255,255,.8)' : this.level.world === 4 ? (i % 3 ? 'rgba(30,60,30,.35)' : 'rgba(250,230,140,.6)') : dots[i % 4]; c.beginPath(); c.arc(X(x), Z(z), (0.06 + rnd() * 0.08) * PX, 0, 7); c.fill();
     }
     // fade the edges of the painted ground into the plain outer ground (no visible seam)
     const fade = 8 * PX;
@@ -283,6 +294,62 @@ export class BastioneGame {
     c.strokeStyle = 'rgba(0,0,0,.08)'; c.lineWidth = 0.3 * PX; c.setLineDash([0.6 * PX, 0.6 * PX]); c.strokeRect(X(-MAP_W / 2), Z(-MAP_H / 2), MAP_W * PX, MAP_H * PX); c.setLineDash([]);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
+  }
+  // ───────── fog (world 5): layered soft discs + puffs per patch; fades out while a patch is revealed
+  fogTex() {
+    if (this._fogTex) return this._fogTex;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+    const g = c.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    const t = this._fogTex = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  buildFog() { this.fogObjs = new Map(); this.syncFog(); }
+  addFog(f) {
+    const tex = this.fogTex(), col = this.world.fog || '#dfe5dc', g = new THREE.Group(), mats = [];
+    let seed = Math.round((f.x + 40) * 131 + (f.z + 40) * 17); const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    // the edge of the patch on the ground: where the range cut starts
+    const em = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, depthWrite: false }); em.userData.base = 0.45; mats.push(em);
+    const edge = new THREE.Mesh(new THREE.RingGeometry(f.r - 0.12, f.r, 48), em); edge.rotation.x = -Math.PI / 2; edge.position.y = 0.05; g.add(edge);
+    for (const [y, sc, op] of [[0.2, 1.2, 0.62], [0.85, 1.1, 0.5], [1.55, 0.95, 0.38]]) {
+      const m = new THREE.MeshBasicMaterial({ map: tex, color: col, transparent: true, opacity: op, depthWrite: false }); m.userData.base = op; mats.push(m);
+      const d = new THREE.Mesh(new THREE.CircleGeometry(f.r * sc, 28), m); d.rotation.x = -Math.PI / 2; d.position.y = y; d.renderOrder = 5; g.add(d);
+    }
+    const puffs = [];
+    const n = this.tier === 'low' ? 4 : 8;
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.SpriteMaterial({ map: tex, color: col, transparent: true, opacity: 0.6, depthWrite: false }); m.userData.base = 0.6; mats.push(m);
+      const sp = new THREE.Sprite(m), a = (i / n) * Math.PI * 2 + rnd(), r = f.r * (0.35 + rnd() * 0.6), sz = 1.8 + rnd() * 1.4;
+      sp.position.set(Math.cos(a) * r, 0.7 + rnd() * 0.9, Math.sin(a) * r); sp.scale.set(sz * 1.6, sz, 1); sp.renderOrder = 5; sp.userData = { a, r, y: sp.position.y, ph: rnd() * 6 }; g.add(sp); puffs.push(sp);
+    }
+    g.position.set(f.x, 0, f.z); this.scene.add(g);
+    this.fogObjs.set(f, { g, mats, puffs, k: 1 });
+  }
+  syncFog() {
+    const S = this.sim; if (!S.fog.length && !this.fogObjs.size) return;
+    for (const f of S.fog) if (!this.fogObjs.has(f)) this.addFog(f);
+    for (const [f, o] of this.fogObjs) if (!S.fog.includes(f)) { this.scene.remove(o.g); o.g.traverse((x) => { x.geometry?.dispose?.(); x.material?.dispose?.(); }); this.fogObjs.delete(f); }
+  }
+  renderFog(dt) {
+    if (!this.fogObjs) return;
+    this.syncFog();
+    const t = this.clock;
+    for (const [f, o] of this.fogObjs) {
+      const want = f.rev > 0 ? 0.08 : 1; o.k += (want - o.k) * Math.min(1, dt * (want < o.k ? 5 : 1.2));
+      for (const m of o.mats) m.opacity = m.userData.base * o.k;
+      if (f.follow) o.g.position.set(f.x, 0, f.z);
+      for (const sp of o.puffs) { const u = sp.userData, a = u.a + t * 0.08; sp.position.set(Math.cos(a) * u.r, u.y + Math.sin(t * 0.7 + u.ph) * 0.15, Math.sin(a) * u.r); }
+      o.g.visible = o.k > 0.02;
+    }
+  }
+  // the early-call rings follow the road entries on screen
+  placeEntries() {
+    const ent = this.$('bs-entries'); if (!ent || !ent.firstChild) return;
+    const W = this.root.clientWidth, H = this.root.clientHeight;
+    for (const b of ent.children) {
+      const e = this.entryPts[+b.dataset.p]; if (!e) continue;
+      const p = this.toScreen(e.x, 1.2, e.z), x = Math.max(34, Math.min(W - 34, p.x)), y = Math.max(70, Math.min(H - 70, p.y));
+      b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    }
   }
   buildDeco() {
     const S = this.sim, wd = this.world, wi = this.level.world || 0, scene = this.scene;
@@ -299,8 +366,8 @@ export class BastioneGame {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
     const shadow = this.tier === 'high';
     const mk = (geo, material, count) => { const im = new THREE.InstancedMesh(geo, material, count); im.castShadow = shadow; im.receiveShadow = true; scene.add(im); return im; };
-    const trunk = mk(new THREE.CylinderGeometry(0.16, 0.24, 1, 6), mat(wi === 3 ? '#2a1d22' : '#8a5a3c'), n);
-    const crownGeo = wi === 2 ? new THREE.ConeGeometry(0.9, 2.2, 7) : wi === 1 ? new THREE.CylinderGeometry(0.28, 0.32, 1.8, 8) : wi === 3 ? new THREE.DodecahedronGeometry(0.5, 0) : new THREE.IcosahedronGeometry(1, 0);
+    const trunk = mk(new THREE.CylinderGeometry(0.16, 0.24, 1, 6), mat(wi === 3 ? '#2a1d22' : wi === 4 ? '#4a3a2a' : '#8a5a3c'), n);
+    const crownGeo = wi === 2 ? new THREE.ConeGeometry(0.9, 2.2, 7) : wi === 1 ? new THREE.CylinderGeometry(0.28, 0.32, 1.8, 8) : wi === 3 ? new THREE.DodecahedronGeometry(0.5, 0) : wi === 4 ? new THREE.SphereGeometry(1.1, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.62) : new THREE.IcosahedronGeometry(1, 0);
     const crown = mk(crownGeo, new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), n);
     const rocks = mk(new THREE.DodecahedronGeometry(0.6, 0), new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), n);
     let ti = 0, ri = 0;
@@ -313,7 +380,7 @@ export class BastioneGame {
           m4.compose(p.set(x, 0.9 * k, z), q, s.set(k, k, k)); crown.setMatrixAt(ti, m4); crown.setColorAt(ti, TC.set(wd.deco[ti % 3]));
         } else {
           m4.compose(p.set(x, 0.5 * k, z), q, s.set(k, k, k)); trunk.setMatrixAt(ti, m4);
-          m4.compose(p.set(x, (wi === 2 ? 1.9 : 1.7) * k, z), q, s.set(k, k * (wi === 3 ? 1.6 : 1), k)); crown.setMatrixAt(ti, m4);
+          m4.compose(p.set(x, (wi === 2 ? 1.9 : wi === 4 ? 1.15 : 1.7) * k, z), q, s.set(k, k * (wi === 3 ? 1.6 : wi === 4 ? 1.25 : 1), k)); crown.setMatrixAt(ti, m4);
           crown.setColorAt(ti, TC.set(wi === 2 && rnd() < 0.5 ? '#f2f8ff' : wd.deco[ti % 3]));
         }
         ti++;
@@ -322,6 +389,18 @@ export class BastioneGame {
       }
     }
     trunk.count = crown.count = ti; rocks.count = ri;
+    // swamp: cattails around the ponds
+    if (wi === 4) {
+      const reeds = mk(new THREE.CylinderGeometry(0.035, 0.05, 1.3, 4), mat('#5b7a3a'), 120), tops = mk(new THREE.CapsuleGeometry(0.08, 0.22, 2, 6), mat('#6b4423'), 120);
+      let ri2 = 0;
+      for (const pd of this.ponds) for (let j = 0; j < 22 && ri2 < 120; j++) {
+        const a = rnd() * 6.283, r = pd.r * (0.95 + rnd() * 0.35), x = pd.x + Math.cos(a) * r, z = pd.z + Math.sin(a) * r * 0.8, h = 0.7 + rnd() * 0.6;
+        q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.3, 0, (rnd() - 0.5) * 0.3));
+        m4.compose(p.set(x, 0.65 * h, z), q, s.set(1, h, 1)); reeds.setMatrixAt(ri2, m4);
+        m4.compose(p.set(x, 1.3 * h, z), q, s.set(1, 1, 1)); tops.setMatrixAt(ri2, m4); ri2++;
+      }
+      reeds.count = tops.count = ri2;
+    }
     // lava glows in the volcano
     if (wi === 3) for (const pd of this.ponds) { const l = new THREE.PointLight('#ff6a1f', 6, 7); l.position.set(pd.x, 1, pd.z); scene.add(l); }
   }
@@ -365,6 +444,7 @@ export class BastioneGame {
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     // keyboard (capture: the app's global shortcuts do not see the game keys)
     this.onKD = (e) => {
+      this.lastPT = null;
       if (e.target?.closest?.('input, textarea, select')) return;
       const k = e.code, menu = this.$('bs-pop').classList.contains('on'), modal = this.$('bs-modal').classList.contains('on');
       const eat = () => { e.preventDefault(); e.stopPropagation(); };
@@ -376,8 +456,8 @@ export class BastioneGame {
       const act = {
         Space: () => this.togglePause(), KeyP: () => this.togglePause(), KeyF: () => this.cycleSpeed(), KeyN: () => this.callWave(), KeyU: () => this.upgradeSel(), KeyV: () => this.sellSel(), Delete: () => this.sellSel(), Backspace: () => this.sellSel(),
         KeyT: () => this.cycleMode(), KeyH: () => this.selectHero(), KeyZ: () => this.useAbility(0), KeyX: () => this.useAbility(1),
-        KeyQ: () => this.armSpell(0), KeyW: () => this.armSpell(1), KeyE: () => this.armSpell(2), Equal: () => this.setZoom(this.view.zoom * 0.85), NumpadAdd: () => this.setZoom(this.view.zoom * 0.85), Minus: () => this.setZoom(this.view.zoom / 0.85), NumpadSubtract: () => this.setZoom(this.view.zoom / 0.85),
-        Tab: () => this.cycleSlot(e.shiftKey ? -1 : 1), KeyR: () => { this.view.zoom = 1; this.view.tx = this.view.tz = 0; this.placeCamera(); },
+        KeyQ: () => this.armKey('Q'), KeyW: () => this.armKey('W'), KeyE: () => this.armKey('E'), Equal: () => this.setZoom(this.view.zoom * 0.85), NumpadAdd: () => this.setZoom(this.view.zoom * 0.85), Minus: () => this.setZoom(this.view.zoom / 0.85), NumpadSubtract: () => this.setZoom(this.view.zoom / 0.85),
+        Tab: () => this.cycleSlot(e.shiftKey ? -1 : 1), KeyR: () => { if (!this.armKey('R')) { this.view.zoom = 1; this.view.tx = this.view.tz = 0; this.placeCamera(); } }, Home: () => { this.view.zoom = 1; this.view.tx = this.view.tz = 0; this.placeCamera(); },
       }[k];
       if (k === 'Enter' && !menu) { eat(); if (this.arm && this.kbCursor) this.tap(this.kbCursor.x, this.kbCursor.z); else if (this.sim.state === 'ready') this.callWave(); else if (this.kbSlot != null) this.openSlot(this.kbSlot); return; }
       if (act) { eat(); act(); }
@@ -388,9 +468,10 @@ export class BastioneGame {
     document.addEventListener('visibilitychange', this.onVis);
     // HUD buttons
     root.querySelector('.bs-hud').addEventListener('click', (e) => this.hudClick(e));
-    root.querySelector('.bs-hud').addEventListener('pointerover', (e) => { const b = e.target.closest?.('[data-prev]'); this.preview(b ? b.dataset.prev : null); });
-    root.querySelector('.bs-hud').addEventListener('pointerout', (e) => { if (e.target.closest?.('[data-prev]')) this.preview(null); });
-    root.querySelector('.bs-hud').addEventListener('focusin', (e) => { const b = e.target.closest?.('[data-prev]'); this.preview(b ? b.dataset.prev : null); });
+    root.querySelector('.bs-hud').addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const b = e.target.closest?.('[data-prev]'); this.preview(b ? b.dataset.prev : null); });
+    root.querySelector('.bs-hud').addEventListener('pointerout', (e) => { if (e.pointerType !== 'touch' && e.target.closest?.('[data-prev]')) this.preview(null); });
+    root.querySelector('.bs-hud').addEventListener('pointerdown', (e) => { this.lastPT = e.pointerType; }, true);
+    root.querySelector('.bs-hud').addEventListener('focusin', (e) => { if (this.lastPT === 'touch') return; const b = e.target.closest?.('[data-prev]'); this.preview(b ? b.dataset.prev : null); });
   }
   hudClick(e) {
     const b = e.target.closest('button, [data-g]'); if (!b) return;
@@ -399,7 +480,7 @@ export class BastioneGame {
     if (id === 'bs-speed') return this.cycleSpeed();
     if (id === 'bs-pause') return this.togglePause();
     if (id === 'bs-menu') return this.openModal();
-    if (id === 'bs-call') return this.callWave();
+    if (id === 'bs-call' || b.dataset.call != null) return this.callWave();
     if (id === 'bs-hero') return this.selectHero();
     if (d.ab != null) return this.useAbility(+d.ab);
     if (d.sp) return this.armSpell(this.sim.spells.findIndex((s) => s.def.id === d.sp));
@@ -410,20 +491,39 @@ export class BastioneGame {
     else if (g === 'quit') { this.closeModal(); this.o.onQuit?.(); }
     else if (g === 'close') this.closeModal();
     else if (g === 'opt-ranges') { this.o.ranges = !this.o.ranges; b.classList.toggle('on', this.o.ranges); }
-    else if (g === 'build') { if (S.build(si, d.t)) { this.deselect(); } else this.nope(b); }
+    else if (g === 'build') {
+      // touch: the first tap picks the tower (range + stats), the second tap or "Costruisci" pays; mouse/keyboard/pad build at once
+      if (e.pointerType === 'touch' && !d.go && this.tapPick !== d.t) { this.pickTower(b); return; }
+      if (S.build(si, d.t)) { this.deselect(); } else this.nope(b);
+    }
     else if (g === 'up') { if (S.upgrade(si)) this.openSlot(si); else this.nope(b); }
     else if (g === 'spec') { if (S.specialize(si, +d.k)) this.openSlot(si); else this.nope(b); }
-    else if (g === 'sell') { if (b.classList.contains('sure')) { S.sell(si); this.deselect(); } else { b.classList.add('sure'); b.querySelector('span').textContent = 'Conferma vendita'; } }
+    else if (g === 'sell') { if (b.classList.contains('sure')) { S.sell(si); this.deselect(); } else { b.classList.add('sure'); b.querySelector('span').textContent = S.sellValue(S.slots[si].tower) > Math.round(S.slots[si].tower.invest * SELL_BACK) ? 'Conferma (rimborso pieno)' : 'Conferma vendita'; } }
     else if (g === 'mode') { this.cycleMode(); }
+  }
+  pickTower(b) {
+    const d = b.dataset, S = this.sim, def = towerById(d.t), st = def.tiers[0], fx = S.fx, pop = this.$('bs-pop');
+    this.tapPick = d.t;
+    for (const x of pop.querySelectorAll('.bs-tw.pick')) { x.classList.remove('pick'); x.querySelector('span').innerHTML = x.dataset.cost; }
+    b.dataset.cost = b.querySelector('span').innerHTML;
+    b.classList.add('pick'); b.querySelector('span').innerHTML = `Costruisci ${ICON_COIN}${S.towerCost(def, 0)}`;
+    this.preview(d.prev);
+    const bits = [];
+    if (st.dmg && !def.barracks) bits.push(`Danni ${fmt(st.dmg * (fx.dmg[def.id] || 1))}`);
+    if (st.rate) bits.push(`${st.rate.toFixed(1)} colpi/s`);
+    if (st.range) bits.push(`Gittata ${(st.range * (fx.range[def.id] || 1)).toFixed(1)} m`);
+    const f = this.$('bs-pop-f');
+    if (f) f.innerHTML = `<span>${esc(def.name)}: ${esc(def.short)}${bits.length ? ' · ' + bits.join(' · ') : ''}</span><button class="bs-act up bs-go" data-g="build" data-go="1" data-t="${def.id}"><span>Costruisci</span><em>${ICON_COIN}${S.towerCost(def, 0)}</em></button>`;
+    this.snd('open', 60, () => sfx.select?.());
   }
   nope(b) { b.classList.add('nope'); setTimeout(() => b.classList.remove('nope'), 350); this.snd('bad', 120, () => sfx.bad?.()); }
   ground3(cx, cy) {
     const r = this.cv.getBoundingClientRect();
-    const v = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    const v = _v2.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(v, this.cam);
-    const p = new THREE.Vector3(); return this.ray.ray.intersectPlane(this.plane, p) ? { x: p.x, z: p.z } : null;
+    const p = _v3; return this.ray.ray.intersectPlane(this.plane, p) ? { x: p.x, z: p.z } : null;
   }
-  toScreen(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * this.cv.clientWidth, y: (-v.y * 0.5 + 0.5) * this.cv.clientHeight }; }
+  toScreen(x, y, z) { const v = _v3b.set(x, y, z).project(this.cam); return { x: (v.x * 0.5 + 0.5) * this.cv.clientWidth, y: (-v.y * 0.5 + 0.5) * this.cv.clientHeight }; }
   hover(cx, cy) {
     const w = this.ground3(cx, cy); if (!w) return;
     this.lastHover = w;
@@ -450,7 +550,7 @@ export class BastioneGame {
   markAt(x, z) { this.marker.position.set(x, 0.07, z); this.marker.visible = true; this.markT = 1.2; }
   selectHero() { const h = this.sim.hero; if (!h || h.dead) return; this.closePop(); this.sel = { kind: 'hero' }; this.arm = 'hero'; this.syncHud(true); this.banner('Tocca la mappa dove mandare l’eroe', 'hint', 2.2); }
   deselect() { this.sel = null; this.arm = null; this.closePop(); this.range.visible = false; this.syncHud(true); }
-  closePop() { const p = this.$('bs-pop'); p.classList.remove('on'); p.innerHTML = ''; this.menuKey = ''; this.preview(null); }
+  closePop() { const p = this.$('bs-pop'); p.classList.remove('on'); p.innerHTML = ''; this.tapPick = null; this.menuKey = ''; this.preview(null); }
   armSpell(i) {
     const s = this.sim.spells[i]; if (!s || this.over) return;
     if (s.cd > 0 || this.sim.state === 'ready') { this.nope(this.$('bs-sp-' + s.def.id)); if (this.sim.state === 'ready') this.banner('Gli incantesimi si usano durante le ondate', 'hint', 2); return; }
@@ -459,6 +559,8 @@ export class BastioneGame {
     this.banner(`${s.def.name}: tocca il punto della mappa`, 'hint', 2.2);
     if (this.pad.on) this.pad.x = this.cursor.position.x, this.pad.z = this.cursor.position.z;
   }
+  // the spell bound to a key letter (Q W E R); false when there is none
+  armKey(k) { const i = this.sim.spells.findIndex((s) => s.def.key === k); if (i < 0) return false; this.armSpell(i); return true; }
   useAbility(i) { const S = this.sim; if (!S.hero) return; if (!S.ability(i)) this.nope(this.$('bs-ab' + i)); this.syncHud(true); }
   callWave() { if (this.over) return; const S = this.sim; if (S.callWave()) { this.$('bs-help')?.classList.add('off'); this.syncHud(true); } }
   cycleSpeed() { this.speed = this.speed >= 3 ? 1 : this.speed + 1; this.syncHud(true); this.o.onSpeed?.(this.speed); }
@@ -486,10 +588,10 @@ export class BastioneGame {
     const S = this.sim, sl = S.slots[i], t = sl.tower;
     this.sel = { kind: 'slot', i }; this.arm = null;
     this.kbSlot = i; this.kbCursor = { x: sl.x, z: sl.z };
-    const pop = this.$('bs-pop');
+    const pop = this.$('bs-pop'); this.tapPick = null;
     let html;
     if (!t) {
-      html = `<div class="bs-pop-h">Costruisci <small>${ICON_COIN} ${fmt(S.gold)}</small></div><div class="bs-grid">${TOWERS.map((d, k) => {
+      html = `<div class="bs-pop-h">Costruisci <small>${ICON_COIN} ${fmt(S.gold)}</small></div>${S.fogAt(sl.x, sl.z) ? `<div class="bs-pop-fog">${ICON_FOG}<span>Piazzola nella nebbia: gittata al ${Math.round(FOG_CUT * 100)}% finché non la disperdi</span></div>` : ''}<div class="bs-grid">${TOWERS.map((d, k) => {
         const c = S.towerCost(d, 0), ok = S.canBuild(d.id);
         return `<button class="bs-tw ${S.gold < c ? 'poor' : ''}" data-g="build" data-t="${d.id}" data-prev="${d.id}:0" ${ok ? '' : 'disabled'} title="${esc(d.name)} — ${esc(d.short)}">${TOWER_ICON[d.id]}<b>${esc(d.name)}</b><span>${ok ? `${ICON_COIN}${c}` : 'Vietata'}</span><kbd>${k + 1}</kbd></button>`;
       }).join('')}</div><div class="bs-pop-f" id="bs-pop-f">${esc(TOWERS[0].short)}</div>`;
@@ -498,9 +600,9 @@ export class BastioneGame {
       const rows = [];
       if (d.barracks) rows.push(['Difensori', st.men], ['Vita', fmt(st.hp)], ['Danni', fmt(st.dmg)], ['Armatura', `${Math.round(st.armor * 100)}%`]);
       else if (d.mine) rows.push(['Oro', `+${st.gold} ogni ${st.every}s`], ...(st.interest ? [['Interesse', `${st.interest * 100}% a ondata`]] : []), ...(st.buff ? [['Bonus vicine', '+20% danni']] : []));
-      else rows.push(['Danni', st.poison ? `${fmt(st.dmg)} + ${fmt(st.poison.dps)}/s` : fmt(st.dmg)], ['Cadenza', `${st.rate.toFixed(2)}/s`], ['Gittata', `${st.range.toFixed(1)} m`], ...(st.splash ? [['Area', `${st.splash.toFixed(1)} m`]] : []), ['Abbattuti', fmt(t.kills)]);
+      else rows.push(['Danni', st.poison ? `${fmt(st.dmg)} + ${fmt(st.poison.dps)}/s` : fmt(st.dmg)], ['Cadenza', `${st.rate.toFixed(2)}/s`], ['Gittata', t.fog ? `${(st.range * FOG_CUT).toFixed(1)} m · nebbia` : `${st.range.toFixed(1)} m`], ...(st.splash ? [['Area', `${st.splash.toFixed(1)} m`]] : []), ['Abbattuti', fmt(t.kills)]);
       const next = t.tier < 2 ? { cost: S.towerCost(d, t.tier + 1), st: d.tiers[t.tier + 1] } : null;
-      const sell = Math.round(t.invest * SELL_BACK);
+      const sell = S.sellValue(t);
       html = `<div class="bs-pop-h">${TOWER_ICON[d.id]}<div><b>${esc(t.spec >= 0 ? d.spec[t.spec].name : d.name)}</b><small>Livello ${lv}${t.spec >= 0 ? ' · specializzata' : ''}</small></div></div>
         <ul class="bs-st">${rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('')}</ul>
         ${next ? `<button class="bs-act up ${S.gold < next.cost ? 'poor' : ''}" data-g="up" data-prev="${d.id}:${t.tier + 1}"><span>Potenzia al livello ${t.tier + 2}</span><em>${ICON_COIN}${next.cost}</em><kbd>U</kbd></button>` : ''}
@@ -548,11 +650,11 @@ export class BastioneGame {
     const st = lv[0] === 's' ? d.spec[+lv[1]] : d.tiers[+lv];
     const f = this.$('bs-pop-f'); if (f) f.textContent = `${d.name}: ${d.short}`;
     const r = st.range ? st.range * (this.sim.fx.range[id] || 1) : d.mine ? 0 : 0;
-    if (r) { this.range.visible = true; this.range.position.set(sl.x, 0.06, sl.z); this.range.scale.setScalar(r); this.rangeMats[1].color.set(d.color); }
+    if (r) { this.range.visible = true; this.range.position.set(sl.x, 0.06, sl.z); this.range.scale.setScalar(r * (this.sim.fogAt(sl.x, sl.z) ? FOG_CUT : 1)); this.rangeMats[1].color.set(d.color); }
     else this.range.visible = false;
   }
   showRange(t, sl) {
-    if (t && !t.def.mine) { const st = this.sim.stat(t); this.range.visible = true; this.range.position.set(t.x, 0.06, t.z); this.range.scale.setScalar(st.range); this.rangeMats[1].color.set(t.def.color); }
+    if (t && !t.def.mine) { const st = this.sim.stat(t); this.range.visible = true; this.range.position.set(t.x, 0.06, t.z); this.range.scale.setScalar(st.range * (t.fog ? FOG_CUT : 1)); this.rangeMats[1].color.set(t.def.color); }
     else this.range.visible = false;
   }
   openModal() {
@@ -565,7 +667,7 @@ export class BastioneGame {
       <button class="bs-btn big" data-g="restart">↻ Ricomincia</button>
       <button class="bs-btn big toggle ${this.o.ranges ? 'on' : ''}" data-g="opt-ranges">◎ Mostra le gittate al passaggio</button>
       <button class="bs-btn big ghost" data-g="quit">✕ Esci dalla partita</button>
-      <div class="bs-keyhelp"><span class="kbd">1</span>–<span class="kbd">9</span> costruisci · <span class="kbd">U</span> potenzia · <span class="kbd">V</span> vendi · <span class="kbd">T</span> bersaglio · <span class="kbd">Tab</span> piazzole · <span class="kbd">N</span> ondata · <span class="kbd">H</span> eroe · <span class="kbd">Z</span>/<span class="kbd">X</span> abilità · <span class="kbd">Q</span>/<span class="kbd">W</span>/<span class="kbd">E</span> incantesimi · <span class="kbd">F</span> velocità · frecce e <span class="kbd">+</span>/<span class="kbd">-</span> vista<br>Controller: levetta sinistra cursore · A azione · B annulla · X ondata · Y eroe · LB/RB incantesimi · grilletti zoom</div></div>`;
+      <div class="bs-keyhelp"><span class="kbd">1</span>–<span class="kbd">9</span> costruisci · <span class="kbd">U</span> potenzia · <span class="kbd">V</span> vendi · <span class="kbd">T</span> bersaglio · <span class="kbd">Tab</span> piazzole · <span class="kbd">N</span> ondata · <span class="kbd">H</span> eroe · <span class="kbd">Z</span>/<span class="kbd">X</span> abilità · <span class="kbd">Q</span>/<span class="kbd">W</span>/<span class="kbd">E</span>/<span class="kbd">R</span> incantesimi · <span class="kbd">F</span> velocità · frecce e <span class="kbd">+</span>/<span class="kbd">-</span> vista<br>Controller: levetta sinistra cursore · A azione · B annulla · X ondata · Y eroe · LB/RB incantesimi · grilletti zoom</div></div>`;
     m.classList.add('on');
     requestAnimationFrame(() => m.querySelector('.btn, .bs-btn')?.focus({ preventScroll: true }));
   }
@@ -636,12 +738,13 @@ export class BastioneGame {
     if (this.paused && live) return;
     this.clock += dt; this.uTime.value = this.clock;
     this.acc += dt;
-    let n = 0;
-    while (this.acc >= STEP && n < (live ? 12 : 1e9)) {
+    let n = 0; const t0 = live ? performance.now() : 0;
+    // live: x3 at the 0.1 s frame clamp needs 18 steps; stop early only if the frame budget (~10 ms) is spent
+    while (this.acc >= STEP && n < (live ? 18 : 1e9) && (!live || n < 6 || performance.now() - t0 < 10)) {
       this.acc -= STEP; n++;
       if (!this.sim.over()) { this.auto?.tick(STEP); this.sim.step(STEP); this.drain(); }
     }
-    if (live && this.acc > STEP * 12) this.acc = 0;
+    if (live && this.acc > STEP * 18) this.acc = 0;
     this.fx.update(dt);
     this.syncHud(false);
   }
@@ -705,9 +808,10 @@ export class BastioneGame {
         break;
       }
       case 'wave': this.banner(e.boss ? `Ondata ${e.i} · arriva il capo!` : `Ondata ${e.i}`, e.boss ? 'boss' : 'wave', 1.8); this.snd('wave', 200, () => (e.boss ? osfx.alarm() : osfx.wave())); break;
-      case 'early': this.popup(`+${e.gold} anticipo`, this.view.tx, 2, this.view.tz, 'gold'); this.snd('coin', 80, () => sfx.coin?.()); break;
+      case 'early': { const ep = this.entryPts?.[0] || { x: this.view.tx, z: this.view.tz }; this.popup(`+${e.gold} anticipo`, ep.x, 2, ep.z, 'gold'); } this.snd('coin', 80, () => sfx.coin?.()); break;
       case 'gold': if (this.o.numbers) this.popup(`+${e.n}`, e.x, 2.2, e.z, 'gold'); fx.burst(e.x, 1.6, e.z, 6, '#ffd23f', { sp: 1.5, up: 3, size: 0.3, life: 0.6 }); this.snd('mine', 300, () => sfx.coin?.()); break;
       case 'boss': this.banner(`${ENEMIES[e.e.type].name}!`, 'boss', 2.5); break;
+      case 'hop': fx.burst(e.x, 0.15, e.z, 6, '#8fb5a0', { sp: 1.6, up: 1.8, size: 0.3, life: 0.45 }); break;
       case 'heal': fx.burst(e.x, 1.2, e.z, 5, '#86efac', { sp: 1.5, up: 2, size: 0.3, life: 0.6, grav: -1 }); break;
       case 'stomp': this.ring(e.x, e.z, e.r, '#ffd6a0'); fx.burst(e.x, 0.3, e.z, 16, '#a8a29e', { sp: e.r * 2, up: 1.5, size: 0.6, life: 0.7 }); this.shake(0.5); this.snd('stomp', 200, () => osfx.slam()); break;
       case 'summon': fx.burst(e.x, 0.8, e.z, 14, '#ff4256', { sp: 2.5, up: 2.5, size: 0.4 }); break;
@@ -717,7 +821,7 @@ export class BastioneGame {
       case 'herodown': fx.burst(e.x, 0.8, e.z, 20, '#2f7cf6', { sp: 3, up: 4, size: 0.4 }); this.banner('Eroe a terra: torna tra 14 s', 'bad', 2.2); this.snd('hd', 300, () => osfx.hurt()); break;
       case 'warp': fx.burst(e.x, 0.8, e.z, 10, '#c084fc', { sp: 2, up: 2, size: 0.35, life: 0.5, grav: 0 }); break;
       case 'ability': this.ring(e.x, e.z, e.r, '#93c5fd'); fx.burst(e.x, 0.5, e.z, 22, e.id === 'portale' ? '#c084fc' : e.id === 'stendardo' ? '#ffd23f' : '#93c5fd', { sp: e.r * 2, up: 3, size: 0.4 }); this.snd('ab', 150, () => osfx.champ()); break;
-      case 'spell': if (e.id === 'glaciazione') { this.ring(e.x, e.z, e.r, '#bff4ff'); fx.burst(e.x, 0.6, e.z, 40, '#e0f7ff', { sp: e.r * 2, up: 2, size: 0.45, life: 1 }); this.snd('ice', 150, () => osfx.burst()); } else if (e.id === 'rinforzi') { fx.burst(e.x, 0.6, e.z, 20, '#93c5fd', { sp: 2, up: 3, size: 0.4 }); this.snd('rf', 150, () => osfx.ready()); } else this.snd('met', 150, () => osfx.champ()); break;
+      case 'spell': if (e.id === 'glaciazione') { this.ring(e.x, e.z, e.r, '#bff4ff'); fx.burst(e.x, 0.6, e.z, 40, '#e0f7ff', { sp: e.r * 2, up: 2, size: 0.45, life: 1 }); this.snd('ice', 150, () => osfx.burst()); } else if (e.id === 'vento') { this.ring(e.x, e.z, e.r, '#f1f5f9'); TC.set('#e2e8f0'); for (let j = 0; j < 36; j++) { const a = Math.random() * 6.283, r = Math.random() * e.r; this.fx.emit(e.x + Math.cos(a) * r, 0.5 + Math.random(), e.z + Math.sin(a) * r, Math.cos(a) * 6, 0.6, Math.sin(a) * 6, TC, 0.7, 0.8, -0.5); } this.snd('wind', 150, () => osfx.burst()); } else if (e.id === 'rinforzi') { fx.burst(e.x, 0.6, e.z, 20, '#93c5fd', { sp: 2, up: 3, size: 0.4 }); this.snd('rf', 150, () => osfx.ready()); } else this.snd('met', 150, () => osfx.champ()); break;
       case 'win': this.finish(true); break;
       case 'lose': this.finish(false); break;
     }
@@ -775,7 +879,8 @@ export class BastioneGame {
       TC.set(E.color);
       if (e.freeze > 0) TC.lerp(new THREE.Color('#bff4ff'), 0.7); else if (e.slowT > 0) TC.lerp(new THREE.Color('#7fd7ff'), 0.35);
       if (e.poison) TC.lerp(new THREE.Color('#9be15d'), 0.25);
-      const y = e.fly ? e.y + Math.sin(t * 4 + e.id) * 0.18 : 0;
+      if (e.fogged) TC.lerp(FOGC, 0.4);
+      const y = e.fly ? e.y + Math.sin(t * 4 + e.id) * 0.18 : e.hop > 0 ? Math.sin((e.hop / 0.45) * Math.PI) * 1.1 : 0;
       R.set(k++, e.x, y, e.z, e.face, s, TC.r, TC.g, TC.b, e.id * 0.37, moving ? 1 : 0);
       const hat = E.hat;
       if (hat === 'helmet') L.helmet.put(e.x, y, e.z, e.face, s, TC.set('#9aa3b2'));
@@ -783,6 +888,9 @@ export class BastioneGame {
       if (hat === 'hood') L.hood.put(e.x, y, e.z, e.face, s, TC.set('#7c2d6b'));
       if (hat === 'dot') L.dot.put(e.x, y, e.z, e.face, s, WHITE);
       if (hat === 'crown') L.crown.put(e.x, y, e.z, e.face, s);
+      if (hat === 'eyes') L.eyes.put(e.x, y, e.z, e.face, s, TC.set(E.color));
+      if (hat === 'moss') L.helmet.put(e.x, y, e.z, e.face, s, TC.set('#4d7c0f'));
+      if (E.hood) L.hood.put(e.x, y - 0.12 * s, e.z, e.face, s * 1.1, TC.set('#3f1d38'));
       if (E.shield) L.shield.put(e.x, y, e.z, e.face, s, TC.set('#b8c0cc'));
       if (e.fly) { const fl = 1 + Math.sin(t * 22 + e.id) * 0.25; L.wings.put(e.x, y, e.z, e.face, s * fl, TC.set(E.boss ? '#fbcfe8' : '#ffe0f0'), s); }
       if (e.hp < e.max || E.boss) { const f = Math.max(0, e.hp / e.max); bar(e.x, y + s * 1.2 + 0.25, e.z, E.boss ? 2.4 : 0.9, f, f > 0.5 ? '#4ade80' : f > 0.25 ? '#facc15' : '#ef4444'); }
@@ -869,6 +977,8 @@ export class BastioneGame {
     // pads pulse when you can afford something
     const cheap = Math.min(...TOWERS.filter((d) => S.canBuild(d.id)).map((d) => S.towerCost(d, 0)));
     for (const [i, p] of this.pads.entries()) { if (!p.visible) continue; const on = this.sel?.kind === 'slot' && this.sel.i === i, hv = this.hoverSlot === i || this.kbSlot === i; p.userData.ring.material.opacity = on ? 1 : S.gold >= cheap ? 0.45 + Math.sin(t * 3) * 0.25 : 0.25; p.scale.setScalar(on || hv ? 1.08 : 1); }
+    this.placeEntries();
+    this.renderFog(dt);
     if (this.arm && this.arm !== 'hero') { const sp = SPELLS.find((s) => s.id === this.arm); const c = this.pad.on ? this.cursor.position : this.lastHover; if (c && sp) { this.range.visible = true; this.range.position.set(c.x, 0.06, c.z); this.range.scale.setScalar(sp.r); this.rangeMats[1].color.set('#fca5a5'); } }
     this.renderer.render(this.scene, this.cam);
   }
@@ -884,17 +994,26 @@ export class BastioneGame {
     $('bs-pause').classList.toggle('on', this.paused);
     $('bs-pause').textContent = this.paused ? '▶' : 'II';
     // next wave button
-    const call = $('bs-call'), canCall = S.state === 'ready' || (S.wave < S.waveTotal && S.waveT <= 16.01 && !S.over());
-    call.classList.toggle('off', !canCall || this.over); call.classList.toggle('first', S.state === 'ready');
+    const call = $('bs-call'), canCall = S.canCallWave() && !this.over;
+    call.classList.toggle('off', !canCall); call.classList.toggle('first', S.state === 'ready');
     if (canCall) {
-      const w = S.wave, groups = S.endless ? endlessWave(S.L, w).groups : S.L.waveList[w] || [];
-      const cnt = {}; for (const g of groups) cnt[g.type] = (cnt[g.type] || 0) + g.n;
-      const prev = Object.entries(cnt).map(([ty, n]) => `<i>${ENEMY_ICON[ty] || ''}<b>${n}</b></i>`).join('');
-      set('bs-call-p', prev, true);
-      const bonus = S.state === 'play' ? Math.round(Math.max(0, S.waveT) * 1.5) : 0;
+      const w = S.wave, groups = S.nextGroups();
+      const icons = (gs) => { const cnt = {}; for (const g of gs) cnt[g.type] = (cnt[g.type] || 0) + g.n; return Object.entries(cnt).map(([ty, n]) => `<i>${ENEMY_ICON[ty] || ''}<b>${n}</b></i>`).join(''); };
+      set('bs-call-p', icons(groups), true);
+      const bonus = S.earlyBonus(), p = S.state === 'ready' ? 1 : Math.max(0, Math.min(1, S.waveT / 16));
       set('bs-call-l', S.state === 'ready' ? `▶ Inizia la battaglia` : `▶ Ondata ${w + 1}${bonus ? ` · +${bonus}` : ''}`, true);
-      const ring = $('bs-call-ring'); if (ring) ring.style.setProperty('--p', S.state === 'ready' ? 1 : Math.max(0, Math.min(1, S.waveT / 16)));
-    }
+      const ring = $('bs-call-ring'); if (ring) ring.style.setProperty('--p', p);
+      // countdown rings at the road entries the next wave comes from: its enemies, the early-call gold
+      const ent = $('bs-entries');
+      if (ent) {
+        const byPath = new Map(); for (const g of groups) { const pi = Math.min(g.path || 0, S.paths.length - 1); if (!byPath.has(pi)) byPath.set(pi, []); byPath.get(pi).push(g); }
+        set('bs-entries', [...byPath.entries()].map(([pi, gs]) => `<button class="bs-entry ${S.state === 'ready' ? 'first' : ''}" data-call="1" data-p="${pi}" aria-label="Chiama l’ondata ${w + 1} (N)" title="Chiama subito l’ondata ${w + 1} (N): più oro quanto prima la chiami"><span class="bs-entry-r"><b>${S.state === 'ready' ? '▶' : w + 1}</b></span><span class="bs-entry-p">${icons(gs)}</span><em class="bs-entry-g"></em></button>`).join(''), true);
+        ent.style.setProperty('--p', p);
+        const gl = bonus ? `+${bonus} ${ICON_COIN}` : S.state === 'ready' ? 'Via!' : '';
+        if (K.entryG !== gl) { K.entryG = gl; for (const e of ent.querySelectorAll('.bs-entry-g')) e.innerHTML = gl; }
+        ent.classList.remove('off');
+      }
+    } else if (K['bs-entries'] !== '') { set('bs-entries', '', true); K.entryG = null; }
     // hero
     const h = S.hero;
     if (h) {
@@ -918,7 +1037,7 @@ export class BastioneGame {
     const edge = (i) => now[i] && !prev[i];
     const ax = p.axes[0] || 0, ay = p.axes[1] || 0, rx = p.axes[2] || 0, ry = p.axes[3] || 0;
     const any = Object.values(now).some(Boolean) || Math.hypot(ax, ay) > 0.3 || Math.hypot(rx, ry) > 0.3 || (p.buttons[6]?.value || 0) > 0.3 || (p.buttons[7]?.value || 0) > 0.3;
-    if (any && !P.on) { P.on = true; P.x = this.view.tx; P.z = this.view.tz; this.cursor.visible = true; }
+    if (any && !P.on) { P.on = true; this.lastPT = null; P.x = this.view.tx; P.z = this.view.tz; this.cursor.visible = true; }
     P.prev = now;
     if (!P.on) return;
     const modal = this.$('bs-modal').classList.contains('on'), menu = this.$('bs-pop').classList.contains('on');
@@ -956,7 +1075,7 @@ export class BastioneGame {
     if (edge(2)) this.callWave();
     if (edge(3)) { if (this.arm === 'hero') this.tap(cx, cz); else this.selectHero(); }
     if (edge(4)) this.armSpell(0);
-    if (edge(5)) this.armSpell(this.sim.spells.length > 2 && this.arm === this.sim.spells[1].def.id ? 2 : 1);
+    if (edge(5)) { const sp = this.sim.spells, cur = sp.findIndex((q) => q.def.id === this.arm); this.armSpell(cur >= 1 && cur < sp.length - 1 ? cur + 1 : 1); }
   }
 
   finish(win) {
@@ -978,6 +1097,7 @@ export class BastioneGame {
     this.scene?.traverse((x) => { x.geometry?.dispose?.(); const m = x.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((y) => { y.map?.dispose?.(); y.dispose?.(); }); });
     disposeMats();
     this.renderer?.dispose(); this.renderer?.forceContextLoss?.();
+    this.root.classList.remove('dz-root');
     this.root.innerHTML = '';
     this.fx = null;
   }

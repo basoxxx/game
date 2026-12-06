@@ -15,6 +15,22 @@
 //   ownGL: ['kart'],                         // screens with their own WebGL context (hub 3D is released)
 //   moods: { kart: 'derby' },                // music mood per screen (src/ui/audio.js themes)
 //   deepLink: 'kart',                        // ?game=<id> opens this screen
+//
+//   Platform fields (all optional; the Home view of the launcher and src/platform/ read them):
+//   tags: ['arcade', 'puzzle', ...],         // search and filter chips (lowercase italian words)
+//   players: { local: [1, 4], online: [2, 4] },  // [min, max]; omit `online` when there is no online mode.
+//                                            // local max > 1 or an online range puts the game in "Gioca insieme"
+//   online: true,                            // shorthand: online play exists (needed to appear in "Entra con codice")
+//                                            // an online game opens with App.go(screen, { from:'launcher', join: CODE })
+//                                            // when the player enters a code (?join=CODE&g=<id> does the same at boot)
+//   daily: () => ({ name: 'Arena del giorno', done: bool, go: (App) => App.go(...) }),
+//                                            // today's challenge: listed under "Sfide di oggi"; when done is true the
+//                                            // launcher credits XP and the streak once (no game hook needed). Keep it cheap.
+//   achievements: [{ id, name, desc, plays?, wins?, scores? }],
+//                                            // unlocked when the per-game counters (progress.report) reach the numbers,
+//                                            // or explicitly with report(id, { type: 'ach', id })
+//   Report events from a game with: import { report } from '../platform/progress.js'; report('<id>', { type: 'win' })
+//   (types play | win | score | daily | ach). Entering a game screen already reports 'play' by itself.
 // }
 const mods = import.meta.glob('./games/*.js', { eager: true });
 export const HUB_GAMES = Object.values(mods).map((m) => m.default).filter((g) => g && g.id).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));

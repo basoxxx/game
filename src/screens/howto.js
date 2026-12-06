@@ -1,4 +1,5 @@
 // "Come si gioca": an illustrated, chaptered guide (menu, top bar, F1)
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { carSVG, trackSVG, categoryArt } from '../ui/art.js';

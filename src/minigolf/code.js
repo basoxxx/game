@@ -1,12 +1,14 @@
 // Minigolf Baso — share codes for custom holes: "MG1-" + base64url of a compact text form
 // (theme|par|gravity|name|rows|heights) with runs of 4+ equal tiles packed as  c~n;
 export const MAX_W = 12, MAX_H = 18;
-const TILES = /^[._SHsiwlg^>v<8624BMZOTtUuX]+$/;
+const TILES = /^[._SHsiwlgb^>v<8624BMZOTtUuX]+$/;
 const pack = (s) => s.replace(/(.)\1{3,}/g, (m, c) => `${c}~${m.length};`);
 const unpack = (s) => s.replace(/(.)~(\d+);/g, (m, c, n) => c.repeat(Math.min(+n, 64)));
 const b64 = (str) => { const b = new TextEncoder().encode(str); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64 = (s) => { const t = atob(s.replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(t, (c) => c.charCodeAt(0))); };
 
+// shareable link: opening it launches the hole straight away (?game=minigolf&hole=CODE)
+export const holeLink = (code, base = (typeof location !== 'undefined' ? location.origin + location.pathname : '')) => `${base}?game=minigolf&hole=${encodeURIComponent(code)}`;
 export function normalize(spec) {
   const W = Math.max(...spec.rows.map((r) => r.length));
   return { ...spec, rows: spec.rows.map((r) => r.replace(/ /g, '.').padEnd(W, '.')), h: spec.h ? spec.h.map((r) => r.padEnd(W, '0')) : null };

@@ -1,12 +1,12 @@
 // Arcade Baso — persistent progress: coins, high-score tables per game, unlocked sectors/levels,
 // cosmetics, the daily challenge and the runner missions. Tiny: the hub entry reads it.
 const KEY = 'baso_arcade_v1';
-const GAMES = ['astro', 'rimbalzo', 'corri', 'labirinto'];
+const GAMES = ['astro', 'rimbalzo', 'corri', 'labirinto', 'disco', 'vola', 'torre'];
 const DEF = () => ({
   coins: 0, games: 0, skin: 'neon', skin2: 'brace', trail: 'scintille',
   owned: { skin: ['neon', 'brace'], trail: ['scintille'] },
-  scores: { astro: [], rimbalzo: [], corri: [], labirinto: [] }, // top 10 [{ s, n, d }]
-  plays: { astro: 0, rimbalzo: 0, corri: 0, labirinto: 0 },
+  scores: { astro: [], rimbalzo: [], corri: [], labirinto: [], disco: [], vola: [], torre: [] }, // top 10 [{ s, n, d }]
+  plays: { astro: 0, rimbalzo: 0, corri: 0, labirinto: 0, disco: 0, vola: 0, torre: 0 },
   unlock: { astro: 0, rimbalzo: 1, labirinto: 1 }, // astro: best sector reached (0-2), rimbalzo: highest level, labirinto: highest level
   touch: { labirinto: 'swipe' },
   daily: {}, // { key, done, best }

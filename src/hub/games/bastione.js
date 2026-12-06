@@ -1,7 +1,7 @@
 // Baso Hub entry — Bastione (tower defense). Light: only the progress store; the game is lazy.
 import { bsLoad, bsStars, bsNext } from '../../bastione/store.js';
 
-const N = 24;
+const N = 30;
 const dayNum = () => { const d = new Date(); return Math.max(1, Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 10, 1)) / 864e5) + 1); };
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const art = () => `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="#79c95a"/><path d="M-10 120 H90 V50 H200 V130 H330" fill="none" stroke="#c9a76a" stroke-width="30" stroke-linejoin="round"/><path d="M-10 120 H90 V50 H200 V130 H330" fill="none" stroke="#ecd59a" stroke-width="22" stroke-linejoin="round"/>
@@ -14,9 +14,12 @@ const art = () => `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="32
 export default {
   id: 'bastione', order: 40, category: 'Strategia', section: 'Bastione', title: 'Bastione', genre: 'Strategia · tower defense', accent: '#22a35a',
   desc: 'Costruisci e potenzia torri, guida l’eroe e ferma le ondate di fagiolini rossi prima che raggiungano il tuo castello.',
-  stat: () => { const p = bsLoad(), n = bsNext(p, N); return p.games ? `Livello ${Math.min(n, N)} · ★ ${bsStars(p)}/${N * 3} · ${p.wins} vittorie` : '24 livelli in 4 mondi, 9 torri, 4 eroi'; },
+  stat: () => { const p = bsLoad(), n = bsNext(p, N); return p.games ? `Livello ${Math.min(n, N)} · ★ ${bsStars(p)}/${N * 3} · ${p.wins} vittorie` : '30 livelli in 5 mondi, 9 torri, 4 eroi'; },
   cover: 'covers/bastione.webp',
   art,
+  tags: ['strategia','tower defense','difesa'], players: { local: [1, 1] },
+  daily: () => ({ name: 'Sfida del giorno', done: !!bsLoad().daily[dayKey()]?.won, go: (App) => App.go('bastione', { from: 'launcher', daily: 1 }) }),
+  achievements: [{ id: 'w3', name: 'Capitano', desc: 'Vinci 3 livelli', wins: 3 }, { id: 'w15', name: 'Generale', desc: 'Vinci 15 livelli', wins: 15 }],
   play: (App) => App.go('bastione', { from: 'launcher' }),
   modes: [
     { id: 'campagna', icon: 'play', name: 'Campagna', tag: 'Via!', desc: () => { const n = bsNext(bsLoad(), N); return n > N ? 'Campagna completata: punta alle tre stelle.' : `Livello ${n}: continua la difesa.`; }, go: (App) => App.go('bastione', { from: 'launcher', quick: 1 }) },

@@ -7,7 +7,7 @@ import { TRACKS, CHARACTERS, ARENAS } from '../src/kart/data.js';
 const only = process.argv[2];
 let fail = 0;
 const karts = (n, human = -1) => CHARACTERS.slice(0, n).map((c, i) => ({ char: c.id, human: i === 0 ? human : -1 }));
-for (const t of TRACKS) for (const key of [t.id, t.id + ':r']) {
+for (const t of TRACKS) for (const key of [t.id, t.id + ':r', t.id + ':m']) {
   if (only && !key.startsWith(only)) continue;
   const sim = new Sim({ mode: 'race', track: key, laps: 3, cls: 'normale', karts: karts(8), seed: 7 });
   const ev = {}; let steps = 0; const t0 = Date.now();
@@ -39,6 +39,20 @@ for (const a of ARENAS) {
   const ok = still && moving && k.uses === 2 && k.boostT > 0;
   if (!ok) fail++;
   console.log(`${ok ? 'ok' : '!!'} human: still ${still} moving ${moving} (${k.fwd.toFixed(1)} m/s) turbo used ${k.uses === 2}`);
+}
+// rocket start: gas down inside the window → boost (longer in the perfect heart), too early → stall
+{
+  const res = {};
+  for (const [name, at] of [['perfect', 0.5], ['good', 1.0], ['late', 0.02], ['early', 1.6], ['stall', 3.0], ['none', -1]]) {
+    const sim = new Sim({ mode: 'tt', track: 'prato', laps: 3, cls: 'normale', karts: [{ char: 'baso', human: 0 }], seed: 1 });
+    const k = sim.karts[0]; const ev = [];
+    while (sim.state === 'count') { k.input.thr = at >= 0 && sim.countT <= at ? 1 : 0; sim.step(1 / 60); ev.push(...sim.popEvents()); }
+    const b = ev.find((e) => e.t === 'boost' && e.start);
+    res[name] = b ? (b.perfect ? `perfect ${k.boostT.toFixed(2)}` : `boost ${k.boostT.toFixed(2)}`) : ev.some((e) => e.t === 'stall') ? 'stall' : '-';
+  }
+  const ok = res.perfect.startsWith('perfect') && res.good.startsWith('boost') && res.late === '-' && res.early === '-' && res.stall === 'stall' && res.none === '-' && parseFloat(res.perfect.split(' ')[1]) > parseFloat(res.good.split(' ')[1]);
+  if (!ok) fail++;
+  console.log(`${ok ? 'ok' : '!!'} rocket start: ${JSON.stringify(res)}`);
 }
 // drift: hold drift + steer at speed, release → mini-turbo; falling off the sky road / into lava respawns
 {
@@ -74,6 +88,23 @@ for (const [track, lat] of [['cometa', 14], ['vulcano', 13]]) {
   const ok = k.maxLap === 0 && k.dist < 0 && wrong > 1;
   if (!ok) fail++;
   console.log(`${ok ? 'ok' : '!!'} wrong way: no lap counted (dist ${k.dist.toFixed(0)}, wrongT ${k.wrongT.toFixed(1)})`);
+}
+// slipstream: 1.2 s right behind another kart → "slip" event and +6% top speed; deterministic; far away → nothing
+{
+  const run = (gap) => {
+    const sim = new Sim({ mode: 'tt', track: 'prato', laps: 3, cls: 'normale', karts: [{ char: 'baso', human: 0 }, { char: 'lella', human: 1 }], seed: 5 });
+    while (sim.state === 'count') sim.step(1 / 60);
+    const [a, b] = sim.karts, p = sim.world.main.pointAt(40);
+    a.x = p.x; a.z = p.z; a.h = Math.atan2(p.tx, p.tz); a.lastP = a.dist = 40;
+    const q = sim.world.main.pointAt(40 - gap); b.x = q.x; b.z = q.z; b.h = a.h; b.lastP = b.dist = 40 - gap;
+    for (const k of [a, b]) { k.vx = Math.sin(k.h) * 24; k.vz = Math.cos(k.h) * 24; k.fwd = 24; k.input.thr = 1; }
+    let slip = 0, tSlip = -1; for (let i = 0; i < 150; i++) { sim.step(1 / 60); for (const e of sim.popEvents()) if (e.t === 'slip' && e.k === 1) { slip++; if (tSlip < 0) tSlip = i / 60; } }
+    return { slip, tSlip, on: b.slip };
+  };
+  const near = run(8), far = run(40);
+  const ok = near.slip >= 1 && near.tSlip >= 1.1 && far.slip === 0 && JSON.stringify(run(8)) === JSON.stringify(near);
+  if (!ok) fail++;
+  console.log(`${ok ? 'ok' : '!!'} slipstream: near ${JSON.stringify(near)} far ${JSON.stringify(far)}`);
 }
 // difficulty: a "decent driver" (the AI driving the human kart at skill 0.85, so no rubber band and
 // no rival pace factor) over the 16 Grand Prix races with the real GP field. 100 cc must be winnable,

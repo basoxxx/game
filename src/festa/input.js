@@ -1,6 +1,7 @@
 // Festa Baso — fair input for 2-4 players on one screen: four keyboard zones, up to four controllers and
 // touch split into one zone per player (portrait, landscape, or "tablet laid flat" with the far seats
-// turned round). Every device ends up as the same { x, y, a, ap } the minigame sims read.
+// turned round), and phones as controllers (net0-3, src/festa/net.js writes their state into virt[i]).
+// Every device ends up as the same { x, y, a, ap } the minigame sims read.
 export const DEVICES = [
   { id: 'kb1', name: 'Tastiera WASD', keys: 'W A S D', act: 'Spazio' },
   { id: 'kb2', name: 'Tastiera frecce', keys: '← ↑ → ↓', act: 'Invio' },
@@ -11,6 +12,11 @@ export const DEVICES = [
   { id: 'pad2', name: 'Controller 3', keys: 'Stick', act: 'A' },
   { id: 'pad3', name: 'Controller 4', keys: 'Stick', act: 'A' },
   { id: 'touch', name: 'Touch', keys: 'Levetta', act: 'Tasto' },
+  // phones as controllers (src/festa/net.js): slot k of the festa room
+  { id: 'net0', name: 'Telefono 1', keys: 'Levetta', act: 'A', net: 0 },
+  { id: 'net1', name: 'Telefono 2', keys: 'Levetta', act: 'A', net: 1 },
+  { id: 'net2', name: 'Telefono 3', keys: 'Levetta', act: 'A', net: 2 },
+  { id: 'net3', name: 'Telefono 4', keys: 'Levetta', act: 'A', net: 3 },
   { id: 'cpu', name: 'CPU', keys: '', act: '' },
 ];
 export const devById = (id) => DEVICES.find((d) => d.id === id) || DEVICES[DEVICES.length - 1];
@@ -32,13 +38,17 @@ export function defaultDevices(n, touch = isTouchDevice()) {
 
 export class PartyInput {
   // devs: device id per seat ('cpu' seats are ignored here)
-  constructor(devs, { onPause, onAny } = {}) {
-    this.devs = devs.slice(); this.keys = new Set(); this.onPause = onPause; this.onAny = onAny;
-    this.prevA = devs.map(() => false); this.prevStart = devs.map(() => false);
-    this.virt = devs.map(() => ({ x: 0, y: 0, a: false })); // touch zones and tests write here
+  // isPaused: while true the game keys are left alone so the pause card's buttons (Riprendi / Esci) work from the keyboard
+  constructor(devs, { onPause, onAny, isPaused = () => false } = {}) {
+    this.devs = devs.slice(); this.keys = new Set(); this.onPause = onPause; this.onAny = onAny; this.isPaused = isPaused;
+    this.prevA = devs.map(() => false); this.prevStart = devs.map(() => false); this.prevN = devs.map(() => null);
+    // touch zones, phones and tests write here; n (optional) counts presses, so a press and release that both
+    // happened between two frames (a phone mashing over the network) still gives one edge
+    this.virt = devs.map(() => ({ x: 0, y: 0, a: false }));
     this.kd = (e) => {
       if (!e.isTrusted || e.target?.closest?.('input, textarea, select')) return; // the menu pad bridge sends synthetic keys
       if ((e.code === 'Escape' || e.code === 'KeyP') && e.isTrusted) { if (!e.repeat) this.onPause?.(); e.preventDefault(); e.stopPropagation(); return; }
+      if (this.isPaused()) return;
       if (GAME_KEYS.has(e.code)) { this.keys.add(e.code); e.preventDefault(); e.stopPropagation(); }
     };
     this.ku = (e) => this.keys.delete(e.code);
@@ -63,7 +73,9 @@ export class PartyInput {
     }
     const v = this.virt[i]; if (v) { x += v.x; y += v.y; a = a || v.a; }
     const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
-    out.x = x; out.y = y; out.a = a; out.ap = a && !this.prevA[i]; this.prevA[i] = a;
+    let ap = a && !this.prevA[i];
+    if (v && v.n != null && v.n !== this.prevN[i]) { if (this.prevN[i] != null && v.n > this.prevN[i] && !ap) { ap = true; a = true; } this.prevN[i] = v.n; }
+    out.x = x; out.y = y; out.a = a; out.ap = ap; this.prevA[i] = a;
     if (out.ap) this.onAny?.(i);
     return out;
   }

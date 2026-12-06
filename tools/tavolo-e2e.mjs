@@ -1,8 +1,8 @@
 // Tavolo Baso browser test (Playwright): plays real moves through the UI (clicks/taps on the board cells, a
-// drag, the keyboard cursor) in all four games at 1440x900, 1024x768, 390x844 and 844x390, plus 2-player
+// drag, the keyboard cursor) in all six games at 1440x900, 1024x768, 390x844 and 844x390, plus 2-player
 // hot-seat (tablet flat), the hidden-screen hand-over of Battaglia navale, the 2D fallback and the puzzles.
 //   npx vite build && npx vite preview --port 4683 --strictPort
-//   node tools/tavolo-e2e.mjs [baseUrl] [outDir]   (ONLY=desktop,desktop-alta,tablet,phone,phone-land FNS=chess,dama,four,navale,puzzles,...)
+//   node tools/tavolo-e2e.mjs [baseUrl] [outDir]   (ONLY=desktop,desktop-alta,tablet,phone,phone-land FNS=chess,dama,four,reversi,mulino,navale,puzzles,...)
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -18,7 +18,7 @@ const fail = (m) => { issues.push(m); console.log('  FAIL', m); };
 const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
 
 const CASES = [
-  { name: 'desktop', vp: [1440, 900], tier: 'med', keyboard: true, drag: true, puzzles: true },
+  { name: 'desktop', vp: [1440, 900], tier: 'med', keyboard: true, drag: true, puzzles: true, deep: true },
   // Alta in headless WebGL is very slow (software rendering): only load each game and take a picture
   { name: 'desktop-alta', vp: [1440, 900], tier: 'high', showcase: true },
   { name: 'tablet', vp: [1024, 768], tier: 'med', touch: true, twoP: true },
@@ -142,6 +142,86 @@ async function navale2p(page, C) {
   s = await T(page); if (!s.hidden && s.turn === 1) fail(`${C.name} navale a due: manca il passaggio di mano`);
   await backToMenu(page);
 }
+async function reversi(page, C) {
+  await open(page, 'reversi', { mode: 'cpu', level: 0, first: 1, dots: true });
+  await page.screenshot({ path: `${OUT}/${C.name}-reversi-start.png` });
+  let s = await T(page);
+  if (s.legal.length !== 4 || s.count.join() !== '2,2') fail(`${C.name} reversi: posizione iniziale ${JSON.stringify(s.legal)}`);
+  const id = (sq) => `${sq & 7},${sq >> 3}`;
+  // an illegal tap changes nothing, then three real moves by tapping
+  await tapCell(page, C, '0,0'); await page.waitForTimeout(200);
+  if ((await T(page)).moves.length) fail(`${C.name} reversi: mossa illegale accettata`);
+  for (let k = 0; k < 3; k++) {
+    s = await T(page); if (s.over) break;
+    await tapCell(page, C, id(s.legal[k % s.legal.length])); await idle(page);
+  }
+  s = await T(page); if (s.moves.length < 5) fail(`${C.name} reversi: solo ${s.moves.length} mosse`);
+  if (s.count[0] + s.count[1] !== 4 + s.moves.length) fail(`${C.name} reversi: dischi ${s.count} dopo ${s.moves.length} mosse`);
+  await page.click('[data-tv=hint]').catch(() => {}); await idle(page); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/${C.name}-reversi.png` });
+  const n0 = (await T(page)).moves.length;
+  await page.click('[data-tv=undo]'); await idle(page);
+  const n1 = (await T(page)).moves.length; if (n1 !== n0 - 2) fail(`${C.name} reversi: annulla ${n0}→${n1}`);
+  await page.keyboard.press('Escape'); await page.waitForSelector('.tv-dcard [data-tv=resume]', { timeout: 5000 }); await page.click('[data-tv=resume]');
+  await backToMenu(page);
+}
+async function reversi2p(page, C) {
+  await open(page, 'reversi', { mode: '2p', flat: true });
+  const id = (sq) => `${sq & 7},${sq >> 3}`;
+  for (let k = 0; k < 2; k++) { const s = await T(page); await tapCell(page, C, id(s.legal[0])); await page.waitForTimeout(900); }
+  const s = await T(page); if (s.moves.length !== 2 || s.turn !== 1) fail(`${C.name} reversi a due: ${JSON.stringify(s.moves)} turno ${s.turn}`);
+  const rot = await page.evaluate(() => getComputedStyle(document.querySelector('.tv-top')).transform);
+  if (!rot || rot === 'none') fail(`${C.name}: barra avversaria non capovolta (reversi)`);
+  await page.screenshot({ path: `${OUT}/${C.name}-reversi-2p-flat.png` });
+  await backToMenu(page);
+}
+// plays n human moves of Mulino by tapping (legal[0] each time, taking when a mill closes); returns the last state
+async function mulinoMoves(page, C, n) {
+  for (let k = 0; k < n; k++) {
+    await idle(page); let s = await T(page); if (s.over) break;
+    const key = s.legal.find((x) => !/x/.test(x)) || s.legal[0], m = /^p(\d+)/.exec(key) || /^(\d+)-(\d+)/.exec(key);
+    if (/^p/.test(key)) await tapCell(page, C, m[1]); else { await tapCell(page, C, m[1]); await tapCell(page, C, m[2]); }
+    await page.waitForTimeout(150);
+    await page.waitForFunction(() => { const s = window.__tavolo?.state?.(); return s && (!s.busy || s.pending); }, null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(700);
+    s = await T(page);
+    if (s.pending) { const take = await page.evaluate(() => [...window.__tavolo.pend.takes][0]); await tapCell(page, C, String(take)); }
+  }
+  await idle(page); return T(page);
+}
+async function mulino(page, C) {
+  await open(page, 'mulino', { mode: 'cpu', level: 0, first: 1 });
+  await page.screenshot({ path: `${OUT}/${C.name}-mulino-start.png` });
+  let s = await T(page);
+  if (s.legal.length !== 24 || s.phase !== 'place') fail(`${C.name} mulino: posizione iniziale (${s.legal.length} mosse, fase ${s.phase})`);
+  // tapping an occupied point or a far-away empty one does nothing wrong
+  s = await mulinoMoves(page, C, C.deep ? 12 : 3);
+  if (s.moves.length < (C.deep ? 12 : 4)) fail(`${C.name} mulino: solo ${s.moves.length} mosse`);
+  const men = s.pts.filter(Boolean).length, hand = s.hand[1] + s.hand[2];
+  if (men + hand > 18 || men + hand < 8) fail(`${C.name} mulino: uomini ${men} + ${hand}`);
+  await page.screenshot({ path: `${OUT}/${C.name}-mulino.png` });
+  if (C.deep) {
+    // the movement phase: place everything, then slide a few men
+    for (let g = 0; g < 14 && (await T(page)).phase === 'place'; g++) await mulinoMoves(page, C, 1);
+    s = await T(page);
+    if (s.phase !== 'move' && !s.over) fail(`${C.name} mulino: la fase di posa non finisce (${s.phase}, mano ${s.hand})`);
+    const before = s.moves.length; s = await mulinoMoves(page, C, 3);
+    if (!s.over && s.moves.length <= before) fail(`${C.name} mulino: nessuna mossa in fase di movimento`);
+    await page.screenshot({ path: `${OUT}/${C.name}-mulino-move.png` });
+  }
+  if ((await T(page)).over) { await page.screenshot({ path: `${OUT}/${C.name}-mulino-end.png` }); await backToMenu(page); return; }
+  await page.click('[data-tv=hint]').catch(() => {}); await idle(page);
+  const n0 = (await T(page)).moves.length;
+  if (n0) { await page.click('[data-tv=undo]'); await idle(page); const n1 = (await T(page)).moves.length; if (n1 >= n0) fail(`${C.name} mulino: annulla ${n0}→${n1}`); }
+  await backToMenu(page);
+}
+async function mulino2p(page, C) {
+  await open(page, 'mulino', { mode: '2p', flat: true });
+  for (let k = 0; k < 2; k++) { const s = await T(page); await tapCell(page, C, s.legal[k].slice(1)); await page.waitForTimeout(900); }
+  const s = await T(page); if (s.moves.length !== 2 || s.turn !== 1) fail(`${C.name} mulino a due: ${JSON.stringify(s.moves)}`);
+  await page.screenshot({ path: `${OUT}/${C.name}-mulino-2p-flat.png` });
+  await backToMenu(page);
+}
 async function puzzles(page, C) {
   // chess mate in 2 of the day: the key, then mate
   await page.evaluate(() => window.__apex.App.go('tavolo', { page: 'daily' }));
@@ -192,12 +272,12 @@ for (const C of CASES) {
   const ov = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
   if (ov) fail(`${C.name}: scorrimento orizzontale nel menu`);
   if (C.showcase) {
-    for (const g of ['chess', 'dama', 'four', 'navale']) {
+    for (const g of ['chess', 'dama', 'four', 'reversi', 'mulino', 'navale']) {
       try { await open(page, g, { mode: 'cpu', level: 1, clock: 0 }); await page.waitForTimeout(2500); await page.screenshot({ path: `${OUT}/${C.name}-${g}.png`, timeout: 120000 }); await backToMenu(page); }
       catch (e) { fail(`${C.name} ${g}: ${e.message.split('\n')[0]}`); }
     }
   }
-  else for (const [fn, on] of [[chess, true], [chess2p, C.twoP], [dama, true], [four, true], [navale, true], [navale2p, C.navale2p], [puzzles, C.puzzles]]) {
+  else for (const [fn, on] of [[chess, true], [chess2p, C.twoP], [dama, true], [four, true], [reversi, true], [reversi2p, C.twoP], [mulino, true], [mulino2p, C.twoP], [navale, true], [navale2p, C.navale2p], [puzzles, C.puzzles]]) {
     if (!on || (process.env.FNS && !process.env.FNS.split(',').includes(fn.name))) continue;
     const t0 = Date.now();
     try { await fn(page, C); } catch (e) { fail(`${C.name} ${fn.name}: ${e.message.split('\n')[0]}`); await page.screenshot({ path: `${OUT}/${C.name}-${fn.name}-error.png`, timeout: 120000 }).catch(() => {}); await backToMenu(page).catch(() => {}); }

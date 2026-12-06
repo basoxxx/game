@@ -21,7 +21,7 @@ export const PRESETS = {
   simulazione: { name: 'Simulazione', desc: 'Aiuti ridotti: trasferimenti di carico, sovrasterzo di potenza e fondo contano davvero.', assistKb: 0.25, assistPad: 0.08, latGrip: 0.45, yawMax: 3.4, antiRoll: 0.62, airCtl: 0.45, land: 0.3, hbYaw: 0.75, stab: 0.55, brake: 7.8, drift: 0.2 },
 };
 export { PACE } from './pace.js';
-export const DEF_OPTS = { preset: 'normale', sens: 1, dead: 0.08, kbSmooth: true, drift: null, rumble: true, rubber: true, pit: true };
+export const DEF_OPTS = { preset: 'normale', sens: 1, dead: 0.08, kbSmooth: true, drift: null, rumble: true, autoGas: false, rubber: true, pit: true };
 
 export function driveOpts(p = prog()) { return { ...DEF_OPTS, ...(p.opts || {}) }; }
 export function setDriveOpts(patch) { const p = prog(); p.opts = { ...driveOpts(p), ...patch }; saveProg(p); return p.opts; }

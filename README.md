@@ -1,6 +1,6 @@
 # 🎮 Baso Hub
 
-**Baso Hub** è una raccolta di quattro giochi originali, con un unico launcher:
+**Baso Hub** è una piattaforma di giochi originali (oltre 20 tra corse, azione, sport, carte, giochi da tavolo, rompicapo e party), con un unico launcher e il gioco online gratis tra amici. I principali:
 
 - **Apex Dynasty** (Manager): gestionale motorsport multi-categoria. Guida la tua scuderia in **Formula Apex**, **Formula Apex 2**, **Endurance** e **Rally**, progetta la vettura, gestisci piloti, sponsor e strategie, e guarda le gare in 3D.
 - **Scontro Totale** (Flatout): corse a contatto e demolition derby con fisica vera, lamiere che si accartocciano e piloti sbalzati fuori.
@@ -11,6 +11,30 @@
 ⬇️ **Download:** [Release](https://github.com/basoxxx/game/releases/latest) — macOS Apple Silicon, macOS Intel, Windows (installer e portable), Linux.
 
 ![Scontro Totale](site-src/shots/cover-derby.webp)
+
+## Novità della versione 7.1
+Una notte di lavoro su tutto il Baso Hub: due giochi nuovi, decine di livelli in più, più gioco online e un avvio molto più leggero.
+- **Botti** (nuovo): arena di bombe per 1-4 giocatori, anche **online** da 2 a 4: 4 personaggi, 6 potenziamenti (calcio, detonatore, scudo…), morte improvvisa a spirale, Avventura di 24 livelli in 4 mondi con 4 boss, 5 arene di battaglia e sfida del giorno.
+- **Biliardo Baso** (nuovo): Palla 8, Palla 9 e 5 birilli all'italiana con fisica vera (effetti, sponde), CPU a 3 livelli, 2 giocatori o **online 1 contro 1**, 30 colpi a effetto e il colpo del giorno.
+- **Kart Baso**: 4 nuove piste (12 in 4 coppe) e l'arena Laghetto Gelato; **gare online** da 2 a 4 con le CPU a completare la griglia (gara singola, Gran Premio, battaglia); "Ultimo giro!", partenza a razzo con indicatore, scintille di derapata per livello, posizioni guadagnate in evidenza.
+- **Nuovi livelli e contenuti**: Bastione mondo 5 «Palude Nebbiosa» con nebbia, 2 nuovi nemici, la Strega delle Nebbie e l'**Almanacco**; Cometa atto III (18 missioni); Raffica 6 missioni «Straordinari» (24); Cingoli Poligono II (40 stanze, 8 arene); Calcetto 12 squadre e **Campionato**; Voragine città Lungomare e Zona Industriale (7) e 26 missioni; Serpentone arene Vulcano e Ghiaccio; Territorio mappe Isole e Labirinto con combo; Minigolf percorso «Ghiacciaio» (63 buche) con replay della buca in uno; Ingorgo mondo bonus (72 livelli) e «Guarda la soluzione»; Scontro Totale sesta coppa «Controcorrente» con circuiti a specchio, 24 sfide e **Scuola guida**; Apex Dynasty 6 nuovi scenari (24); Officina 16 missioni e serie di cambi perfetti.
+- **Festa Baso**: 3 nuovi minigiochi (18), negozio e oggetti sul tabellone, secondo tabellone «Vulcano Baso», scheda «Come si gioca» con «Pronto!».
+- **Quiz e Parole**: i **telefoni come pulsanti** fino a 8 giocatori, modalità Festa del quiz, 438 nuove domande (1758).
+- **Online per altri 6 giochi**: Kart Baso (2-4, gara, Gran Premio e battaglia), Cingoli (battaglia e squadre 2 contro 2), Calcetto Baso (1 contro 1 e 2 contro 2), Minigolf (a turni sullo stesso percorso), Serpentone e Territorio (2-4 con le CPU nei posti liberi).
+- **Raccolte**: Backgammon in Tavolo Baso (anche online, con cubo del raddoppio), Torre Baso in Arcade (7 giochi), Ponti in Rompicapo (7 rompicapo), Cucù e Solitario Golf in Carte Baso.
+- **Più leggero e veloce**: il Baso Hub si apre scaricando circa un ottavo del codice di prima, le schermate di Apex si preparano solo per chi gioca ad Apex, texture in WebP (metà del peso), copertine ridotte nella Home (-85%), niente vecchi font; l'app completa passa da 58 a 42 MB.
+
+## Novità della versione 7.0
+Il Baso Hub diventa una piattaforma completa: si gioca **insieme online gratis** (codice o QR, senza server a pagamento: connessione diretta tra i dispositivi, oppure due finestre sullo stesso computer), con nuovi giochi d'azione e tanti miglioramenti.
+- **Apex Dynasty in co-op online**: due amici, una scuderia. *Gioca in co-op* dal menu, dalla barra in alto o da Gara rapida: l'host condivide codice, QR o link, il compagno entra dal suo dispositivo e ognuno comanda la sua auto (soste, ritmo, ERS, decisioni) dal muretto box, mentre tra un weekend e l'altro entrambi gestiscono la squadra (sviluppo, staff, piloti) con le modifiche sincronizzate. Velocità decisa dal più lento, pausa per tutti, "Pronto" del compagno, comandi condivisi per le categorie a un'auto, rientro con lo stesso posto dopo una disconnessione, copia della carriera se l'host se ne va. Nuova scheda **"Perché?"** a fine gara (cosa ti ha fatto guadagnare o perdere tempo) e gare riproducibili nelle sfide.
+- **Raffica** (nuovo): sparatutto twin-stick in arene 3D al neon. 18 missioni con 3 boss, sopravvivenza, sfida del giorno, 7 armi, 4 gadget, 24 potenziamenti, co-op locale fino a 4 e **co-op online** da 2 a 4.
+- **Cingoli** (nuovo): battaglie di carri armati con colpi che rimbalzano: 30 stanze, battaglia fino a 4, squadre 2 contro 2, sfida del giorno.
+- **Calcetto Baso** (nuovo): calcio arcade 3 contro 3 e air hockey "Dischetto", amichevole, coppa a 8 squadre, rigori del giorno, fino a 4 giocatori.
+- **Cometa** (nuovo): combattimenti aerei nello spazio in terza persona: 12 missioni con scorte, intercettazioni e navi capitali da smontare pezzo per pezzo, schermaglia contro i bot, sopravvivenza, sfida del giorno e 2 giocatori a schermo diviso.
+- **Online** anche per **Tavolo Baso** (Scacchi, Dama, Quattro in fila, Battaglia navale, Reversi, Mulino) e **Carte Baso** (tutti i giochi a più posti, con le carte coperte che non lasciano mai il dispositivo dell'host); **Festa Baso** con i **telefoni come controller** (QR, stick, tasti e vibrazione).
+- **Nuovi giochi nelle raccolte**: Tressette, Sette e mezzo, Rubamazzo e Briscola a tre; Reversi e Mulino; Campo minato e Nonogrammi; Vero o falso lampo e Paroliere; Disco Baso e Vola Baso in Arcade; percorso Vulcano nel Minigolf; modalità Corsa in Ingorgo; classe Specchio in Kart Baso.
+- **Piattaforma**: nuova Home con Continua, Preferiti, Sfide di oggi, Gioca insieme ("Entra con codice"), ricerca e filtri; profilo con avatar, XP, livelli e obiettivi; schermo sempre acceso durante il gioco; avvio più leggero e funzionamento **offline** come app installata.
+- **Migliorie e correzioni**: controller gestiti correttamente in tutti i giochi (niente più pause o riavvii accidentali), pausa da tastiera in Arcade e Festa; Scontro Totale (niente invulnerabilità col riposizionamento, pausa automatica, gas automatico touch, avviso danni gravi); Orda (modificatori in Infinita, conferma per ricominciare), Voragine (Tempo doppio finale, meno rallentatore), Kart (scia), Bastione (anteprima prima di costruire, rimborso pieno), Serpentone ("Sfiorata!"), Territorio ("Rinchiuso!"), Officina (meno consumo a riposo), orologio degli scacchi, quiz, solitari e altro.
 
 ## Novità della versione 6.5
 Cinque nuove raccolte nel Baso Hub (ora 17 giochi):

@@ -51,6 +51,11 @@ await quit(p);
 await start(p, 'cava', 'race');
 { const g = await p.evaluate(() => { const g = window.__derby; for (let i = 0; i < 60; i++) g.frame(1 / 60); const pt = g.player.mesh.userData.parts[0]; g.detach(g.player, pt); const d = g.debris[g.debris.length - 1]; const at0 = d.body.collider(0).collisionGroups(); for (let i = 0; i < 70; i++) g.frame(1 / 60); return { at0, after: d.body.collider(0).collisionGroups() }; });
   ok(((g.at0 >>> 0) & 0xffff & 0x0002) === 0 && (g.after >>> 0) === 0xffffffff, `pezzi staccati: ignorano le auto alla nascita, poi tornano solidi (${(g.at0 >>> 0).toString(16)} -> ${(g.after >>> 0).toString(16)})`); }
+// respawn spam: 30 KeyR presses (key repeat included) must give at most one reposition (4 s cooldown); blur drops held keys
+{ const r = await p.evaluate(() => { const g = window.__derby; for (let i = 0; i < 90 && g.state !== 'race'; i++) g.frame(1 / 60); for (let i = 0; i < 120; i++) g.frame(1 / 60);
+    const n0 = g.simStats.respawn; for (let i = 0; i < 30; i++) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', repeat: i > 0 })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyR' })); g.frame(1 / 60); }
+    const n1 = g.simStats.respawn - n0; g.keys.KeyW = true; window.dispatchEvent(new Event('blur')); return { n1, keysCleared: !g.keys.KeyW, cool: g.player.respawnCool > 3 }; });
+  ok(r.n1 <= 1 && r.cool, `riposizionamento: 30 pressioni di R -> ${r.n1} riposizionamenti (max 1, attesa 4 s)`); ok(r.keysCleared, 'blur: tasti premuti azzerati'); }
 await quit(p);
 // a re-render while the race loads (a toast, a pad, the hub) mounted a second game and left the first one running
 await p.evaluate(() => { window.__rs = 0; const add = window.addEventListener.bind(window), rem = window.removeEventListener.bind(window); window.addEventListener = (t, f, o) => { if (t === 'resize') window.__rs++; return add(t, f, o); }; window.removeEventListener = (t, f, o) => { if (t === 'resize') window.__rs--; return rem(t, f, o); }; });

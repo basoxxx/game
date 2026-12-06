@@ -1,6 +1,9 @@
 // Kart Baso — a live race / battle: simulation + 3D view + HUD + input + sound, the frame loop with a
 // fixed 60 Hz step, split-screen viewports, pause, time-trial ghost recording and playback.
 // window.__kart (set by the screen) exposes step(n) for deterministic headless tests.
+// Online (o.net = { role: 'host'|'guest', room, me, order }): one local player (human `me` of the field);
+// the host runs the sim and serves the guests (KtHost), a guest predicts its own kart on a mirror sim fed
+// by the host's snapshots (KtGuest, src/kart/online.js). Pause never stops an online race: the CPU drives.
 import { Sim } from './sim.js';
 import { KartView } from './view.js';
 import { Hud } from './hud.js';
@@ -10,6 +13,7 @@ import { CHARACTERS, BODIES, WHEELS, PAINTS, ITEMS } from './data.js';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
 import { rng, hashStr } from './track.js';
+import { KtHost, KtGuest, predicted } from './online.js';
 
 const STEP = 1 / 60;
 
@@ -37,11 +41,11 @@ export class KartGame {
     const battle = o.mode === 'battle';
     const field = o.field || buildField({ players: o.players, n: o.n ?? (o.mode === 'tt' ? 1 : battle ? Math.max(4, o.players.length + 2) : 8), seed: o.seed, battle });
     const sim = this.sim = new Sim({ mode: o.mode, track: o.track, laps: o.laps || 3, cls: o.cls, karts: field, seed: o.seed ?? hashStr(String(o.track)), timeLimit: o.timeLimit });
-    this.players = o.players.map((p, i) => ({ ...p, kart: sim.karts.findIndex((k) => k.human === i) }));
+    this.players = o.net ? [{ ...o.players[0], kart: sim.karts.findIndex((k) => k.human === o.net.me) }] : o.players.map((p, i) => ({ ...p, kart: sim.karts.findIndex((k) => k.human === i) }));
     root.innerHTML = '<canvas class="kt-cv"></canvas>';
     this.cv = root.querySelector('canvas');
     const tier = this.tier = o.tier || 'high';
-    this.view = new KartView(this.cv, sim, { tier, views: Math.max(1, this.players.length), preserve: o.preserve });
+    this.view = new KartView(this.cv, sim, { tier, views: Math.max(1, this.players.length), preserve: o.preserve, tags: o.net ? { skip: this.players[0]?.kart } : null });
     const r = this.view.renderer;
     this.basePR = pixelRatio(this.players.length > 1 ? 1.25 : 1.6);
     r.setPixelRatio(this.basePR);
@@ -75,9 +79,37 @@ export class KartGame {
     this.view.update(0, this.players.map((p) => p.kart));
     this.players.forEach((p, i) => this.view.updateCamera(i, sim.karts[p.kart], 0.016, { snap: true }));
     if (!this.players.length) this.view.updateCamera(0, sim.karts[0], 0.016, { snap: true });
+    if (o.net) this.startNet();
     this.loop = this.loop.bind(this);
     if (!o.manual) this.raf = requestAnimationFrame(this.loop);
     document.activeElement?.blur?.();
+  }
+  startNet() {
+    const N = this.o.net, S = this.sim;
+    const karts = N.order.map((_, h) => S.karts.findIndex((k) => k.human === h));
+    if (N.role === 'host') {
+      this.net = new KtHost(N.room, S, { order: N.order, karts, id: this.o.seed });
+      this.remote = karts.map((ki, h) => ({ h, ki })).filter((r) => r.h > 0 && r.ki >= 0);
+      this.net.onAway = (h, away) => { const k = S.karts[karts[h]]; if (k) this.hud.msg(0, `${k.name} ${away ? 'si è disconnesso: guida la CPU' : 'è tornato'}`, away ? 'bad' : 'good', 2.4); };
+    } else {
+      this.guest = true;
+      this.net = new KtGuest(N.room, S, { me: N.me, kart: karts[N.me], id: this.o.seed });
+      this.net.onEnd = (r) => this.netEnd(r);
+    }
+    this.scratch = { steer: 0, thr: 0, brk: 0, drift: 0, item: 0, back: 0 };
+    this.rec = { steer: 0, thr: 0, brk: 0, drift: 0, item: 0, back: 0 };
+  }
+  // after the fixed steps of a frame: host sends, guest takes the newest snapshot and the host's events
+  netFrame(dt) {
+    if (!this.guest) { this.net.update(dt); return; }
+    this.net.update();
+    for (const e of this.net.takeEvents()) this.onEvent(e);
+  }
+  netEnd(r) {
+    if (this.netRes) return;
+    const ki = this.players[0]?.kart;
+    this.netRes = { ...r, players: [r.order.find((x) => x.i === ki) || r.order[0]] };
+    this.end();
   }
   layout(W, H) {
     const n = Math.max(1, this.players.length);
@@ -95,7 +127,9 @@ export class KartGame {
     const r = this.view.renderer, pr = r.getPixelRatio();
     r.setSize(W, H, false);
     const vps = this.layout(W, H);
-    this.view.setViewports(vps.map((v) => ({ x: Math.round(v.x * pr), y: Math.round(v.y * pr), w: Math.round(v.w * pr), h: Math.round(v.h * pr) })), Math.round(W * pr), Math.round(H * pr), pr);
+    // CSS pixels: three.js scales viewports and scissors by the pixel ratio itself (device pixels here made the
+    // picture shrink into a corner once the frame guard lowered the ratio below 1, or overflow above 1)
+    this.view.setViewports(vps.map((v) => ({ x: Math.round(v.x), y: Math.round(v.y), w: Math.round(v.w), h: Math.round(v.h) })), W, H, pr);
     // field of view per viewport: keep ~96° horizontally on wide views, more vertical room on tall ones
     vps.forEach((v, i) => { const a = v.w / v.h; const vf = (2 * Math.atan(Math.tan((48 * Math.PI) / 180) / a) * 180) / Math.PI; this.view.cams[i].fovBase = Math.max(46, Math.min(92, vf)); this.view.cams[i].portrait = a < 0.9; });
     this.hud.layout(vps, W, H);
@@ -109,21 +143,33 @@ export class KartGame {
   }
   // one rendered frame: fixed steps, then view / HUD / sound
   frame(dt) {
-    if (this.paused) { this.render(0); return; }
-    this.acc += dt;
+    if (this.paused && !this.net) { this.render(0); return; }
+    this.acc += dt; this.inputs.beginFrame();
     let n = 0;
     while (this.acc >= STEP && n < 6) { this.tick(); this.acc -= STEP; n++; }
     if (n === 6) this.acc = 0;
+    if (this.net) this.netFrame(dt);
     this.render(dt);
   }
   tick() {
     const S = this.sim;
-    this.players.forEach((p, i) => { const k = S.karts[p.kart]; if (!k.auto || S.state === 'count') this.inputs.read(i, k.input); });
+    this.touch?.gasFor(S.state === 'count');
+    if (this.guest) return this.guestTick();
+    this.players.forEach((p, i) => { const k = S.karts[p.kart]; if (this.paused) { if (!k.auto) Object.assign(k.input, this.scratch); } else if (!k.auto || S.state === 'count') this.inputs.read(i, k.input); });
+    // online host: the guests' inputs, one per step in the order they were made (drained while the CPU drives)
+    if (this.remote) for (const r of this.remote) { const k = S.karts[r.ki]; this.net.input(r.h, !k.auto || S.state === 'count' ? k.input : this.scratch); }
     S.step(STEP);
     this.frames++;
     // time trial: record a ghost at 10 Hz
     if (S.mode === 'tt' && S.state === 'race' && this.frames % 6 === 0) { const k = S.karts[0]; this.trace.push(+S.t.toFixed(2), +k.x.toFixed(2), +k.y.toFixed(2), +k.z.toFixed(2), +k.h.toFixed(3)); }
-    for (const e of S.popEvents()) this.onEvent(e);
+    for (const e of S.popEvents()) { this.net?.event(e); this.onEvent(e); }
+  }
+  guestTick() {
+    const S = this.sim, rec = this.rec;
+    if (this.paused) Object.assign(rec, this.scratch); else this.inputs.read(0, rec);
+    this.net.tick(rec, STEP);
+    this.frames++;
+    for (const e of S.popEvents()) if (predicted(e)) this.onEvent(e);
   }
   onEvent(e) {
     const S = this.sim;
@@ -143,13 +189,17 @@ export class KartGame {
     }
     switch (e.t) {
       case 'go': break;
-      case 'boost': if (e.start) H.msg(pi, 'Partenza a razzo!', 'good', 1.2); else if (e.tier) H.msg(pi, ['', 'Mini-turbo!', 'Super turbo!', 'Ultra turbo!'][e.tier], 't' + e.tier, 0.8); else if (e.trick) H.msg(pi, 'Acrobazia!', 'good', 0.8); this.view.kick(pi, 0.15); break;
+      case 'boost': if (e.start) { H.msg(pi, e.perfect ? 'Partenza perfetta!' : 'Partenza a razzo!', e.perfect ? 'good big' : 'good', 1.3); if (e.perfect) H.flash(pi, 'rgba(255,210,63,.35)'); } else if (e.tier) H.msg(pi, ['', 'Mini-turbo!', 'Super turbo!', 'Ultra turbo!'][e.tier], 't' + e.tier, 0.8); else if (e.trick) H.msg(pi, 'Acrobazia!', 'good', 0.8); this.view.kick(pi, 0.15); break;
+      case 'slip': H.msg(pi, 'Scia!', 'good', 0.8); break;
       case 'stall': H.msg(pi, 'Motore ingolfato!', 'bad', 1.2); break;
       case 'hit': H.flash(pi, 'rgba(255,60,60,.45)'); this.view.kick(pi, e.kind === 'blast' ? 0.9 : 0.5); if (e.kind !== 'bump') H.msg(pi, e.kind === 'blast' ? 'Kaboom!' : 'Che botta!', 'bad', 0.9); try { navigator.vibrate?.(60); } catch {} break;
       case 'shield': H.msg(pi, 'Scudo!', 'good', 0.8); H.flash(pi, 'rgba(74,214,255,.4)'); break;
       case 'wall': this.view.kick(pi, e.pow * 0.5); break;
       case 'land': this.view.kick(pi, e.pow * 0.3); break;
-      case 'lap': H.msg(pi, e.final ? 'Ultimo giro!' : `Giro ${e.lap}`, e.final ? 'final' : '', 1.6); break;
+      case 'lap':
+        if (e.final) { H.finalLap(pi); this.sound.finalLap(); this.view.kick(pi, 0.12); }
+        else H.msg(pi, `Giro ${e.lap}`, '', 1.6);
+        break;
       case 'finish': H.msg(pi, `Arrivo! ${k.place}°`, k.place <= 3 ? 'good big' : 'big', 3); break;
       case 'respawn': H.msg(pi, 'Ti riporto in pista', '', 1); break;
       case 'steal': H.msg(pi, e.balloon ? 'Palloncino rubato!' : e.none ? 'Calamita!' : 'Oggetto rubato!', 'good', 1); break;
@@ -185,14 +235,21 @@ export class KartGame {
   togglePause(force) {
     if (this.over || this.sim.state === 'done') return;
     this.paused = force ?? !this.paused;
+    if (this.net) { if (this.guest) this.net.setPaused(this.paused); else this.net.setAuto(0, this.paused); }
     if (this.paused) { this.sound.stopEngine(); this.inputs.keys.clear(); }
     this.root.classList.toggle('dz-root', !this.paused); // hands the controller back to the menus while paused
     this.o.onPause?.(this.paused);
     this.last = performance.now();
   }
   // test hook: n fixed steps without rendering
-  step(n = 1) { for (let i = 0; i < n && !this.over; i++) { this.tick(); if (this.sim.state === 'done') { this.end(); break; } } return this.sim.summary(); }
+  step(n = 1) { this.inputs.beginFrame(); let i = 0; for (; i < n && !this.over; i++) { this.tick(); if (this.sim.state === 'done' && !this.guest) { this.end(); break; } } if (this.net) this.netFrame(STEP * Math.max(1, i)); return this.sim.summary(); }
   end() {
+    if (this.guest) {
+      // online guest: the results are the host's, once they arrive
+      if (!this.over) { this.over = true; this.sound.stopEngine(); this.root.classList.remove('dz-root'); }
+      if (this.netRes && !this.resSent) { this.resSent = true; const r = this.netRes; setTimeout(() => this.o.onEnd?.(r), this.o.endDelay ?? 1800); }
+      return;
+    }
     if (this.over) return;
     this.over = true;
     this.sound.stopEngine();
@@ -200,11 +257,13 @@ export class KartGame {
     const S = this.sim;
     const order = (S.order || S.karts).map((k) => ({ i: k.i, name: k.name, char: k.char, human: k.human, place: k.place, time: k.finishT, est: !!k.estimated, best: k.lapTimes.length ? Math.min(...k.lapTimes) : 0, laps: k.lapTimes.slice(), coins: k.coinsGot, balloons: k.balloons, hits: k.hits, out: k.out, stats: k.stats }));
     const res = { mode: S.mode, track: this.o.track, cls: this.o.cls, laps: S.laps, order, players: this.players.map((p) => order.find((x) => x.i === p.kart)), trace: S.mode === 'tt' ? this.trace : null, t: S.t };
+    if (this.net) this.net.end({ ...res, players: undefined, trace: null });
     setTimeout(() => this.o.onEnd?.(res), this.o.endDelay ?? 1800);
   }
   destroy() {
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect(); document.removeEventListener('visibilitychange', this.onVis);
+    this.net?.dispose(); this.net = null;
     this.inputs?.destroy(); this.hud?.destroy(); this.sound?.destroy();
     this.view?.dispose();
     this.root.innerHTML = ''; this.root.classList.remove('dz-root');

@@ -93,12 +93,13 @@ function groundTexture(city, renderer) {
     g.fillStyle = col.walk; g.fillRect(P(b.x0), P(b.z0), BLOCK * k, BLOCK * k);
     // kerb line
     g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 0.18 * k; g.strokeRect(P(b.x0) + 1, P(b.z0) + 1, BLOCK * k - 2, BLOCK * k - 2);
-    const inner = b.type === 'park' || b.type === 'res' ? col.grass : b.type === 'plaza' || b.type === 'landmark' || b.type === 'rink' ? col.tile : b.type === 'parking' || b.type === 'yard' ? col.asph : b.type === 'dock' ? col.water : col.conc;
+    const sea = b.type === 'dock' || b.type === 'pier';
+    const inner = b.type === 'park' || b.type === 'res' ? col.grass : b.type === 'beach' ? col.sand : b.type === 'plaza' || b.type === 'landmark' || b.type === 'rink' ? col.tile : b.type === 'parking' || b.type === 'yard' ? col.asph : sea ? col.water : col.conc;
     g.fillStyle = inner; g.fillRect(P(b.x0 + 2.4), P(b.z0 + 2.4), (BLOCK - 4.8) * k, (BLOCK - 4.8) * k);
     // soft occlusion where the pavement meets the inner lot
     const grd = (x0, y0, x1, y1) => { const gg = g.createLinearGradient(P(x0), P(y0), P(x1), P(y1)); gg.addColorStop(0, 'rgba(0,0,0,.16)'); gg.addColorStop(1, 'rgba(0,0,0,0)'); return gg; };
     const i0 = b.x0 + 2.4, i1 = b.x0 + BLOCK - 2.4, j0 = b.z0 + 2.4, j1 = b.z0 + BLOCK - 2.4;
-    if (b.type !== 'dock') {
+    if (!sea) {
       g.fillStyle = grd(i0, j0, i0, j0 + 1.2); g.fillRect(P(i0), P(j0), (i1 - i0) * k, 1.2 * k);
       g.fillStyle = grd(i0, j0, i0 + 1.2, j0); g.fillRect(P(i0), P(j0), 1.2 * k, (j1 - j0) * k);
     }
@@ -108,7 +109,10 @@ function groundTexture(city, renderer) {
     if (b.type === 'yard') { g.strokeStyle = 'rgba(255,214,0,.55)'; g.lineWidth = 0.2 * k; for (const z of [-5.8, 0, 5.8]) { g.beginPath(); g.moveTo(P(b.x0 + 3), P(b.z0 + BLOCK / 2 + z)); g.lineTo(P(b.x0 + BLOCK - 3), P(b.z0 + BLOCK / 2 + z)); g.stroke(); } }
     if (b.type === 'res') { g.fillStyle = 'rgba(0,0,0,.07)'; for (let i = -1; i <= 1; i++) g.fillRect(P(b.x0 + BLOCK / 2 + i * 9 - 0.7), P(b.z0 + 2.4), 1.4 * k, (BLOCK - 4.8) * k); }
     if (b.type === 'rink') { g.fillStyle = '#cfe9f7'; const x = b.x0 + 4.5, z = b.z0 + 6, w = BLOCK - 9, h = BLOCK - 12; g.fillRect(P(x), P(z), w * k, h * k); g.strokeStyle = '#ffffff'; g.lineWidth = 0.5 * k; g.strokeRect(P(x), P(z), w * k, h * k); g.strokeStyle = 'rgba(80,140,200,.35)'; g.lineWidth = 0.12 * k; for (let i = 0; i < 18; i++) { g.beginPath(); g.ellipse(P(b.x0 + BLOCK / 2), P(b.z0 + BLOCK / 2), (3 + i * 0.5) * k, (2 + i * 0.32) * k, 0, 0, Math.PI * 2); g.stroke(); } }
-    if (b.type === 'dock') { g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 0.12 * k; for (let i = 0; i < 26; i++) { const x = b.x0 + 3 + ((i * 7.3) % (BLOCK - 7)), z = b.z0 + 3 + ((i * 4.1) % (BLOCK - 7)); g.beginPath(); g.moveTo(P(x), P(z)); g.quadraticCurveTo(P(x + 1), P(z - 0.4), P(x + 2), P(z)); g.stroke(); } g.strokeStyle = '#6b6258'; g.lineWidth = 0.5 * k; g.strokeRect(P(b.x0 + 2.4), P(b.z0 + 2.4), (BLOCK - 4.8) * k, (BLOCK - 4.8) * k); }
+    if (b.type === 'beach') { g.fillStyle = 'rgba(160,125,60,.16)'; for (let i = 0; i < 40; i++) g.fillRect(P(b.x0 + 3 + ((i * 5.7 + (i * i) % 9) % (BLOCK - 7))), P(b.z0 + 3 + ((i * 3.3) % (BLOCK - 7))), 0.5 * k, 0.25 * k); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(P(b.x0 + 2.4), P(b.z0 + BLOCK - 3.6), (BLOCK - 4.8) * k, 1.2 * k); }
+    if (b.type === 'tanks' || b.type === 'factory') { g.strokeStyle = 'rgba(242,210,74,.5)'; g.lineWidth = 0.22 * k; g.strokeRect(P(b.x0 + 3.2), P(b.z0 + 3.2), (BLOCK - 6.4) * k, (BLOCK - 6.4) * k); g.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 14; i++) g.fillRect(P(b.x0 + 4 + ((i * 6.1) % (BLOCK - 9))), P(b.z0 + 4 + ((i * 4.7) % (BLOCK - 9))), 2.5 * k, 1.4 * k); }
+    if (b.type === 'pier') { g.fillStyle = '#8a6a48'; g.fillRect(P(b.x0 + BLOCK / 2 - 2), P(b.z0), 4 * k, BLOCK * k); g.fillRect(P(b.x0 + BLOCK / 2 - 6), P(b.z0 + BLOCK - 6), 12 * k, 4 * k); g.strokeStyle = 'rgba(40,25,10,.4)'; g.lineWidth = 0.08 * k; for (let t = 0; t < BLOCK; t += 1) { g.beginPath(); g.moveTo(P(b.x0 + BLOCK / 2 - 2), P(b.z0 + t)); g.lineTo(P(b.x0 + BLOCK / 2 + 2), P(b.z0 + t)); g.stroke(); } }
+    if (sea) { g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 0.12 * k; for (let i = 0; i < 26; i++) { const x = b.x0 + 3 + ((i * 7.3) % (BLOCK - 7)), z = b.z0 + 3 + ((i * 4.1) % (BLOCK - 7)); g.beginPath(); g.moveTo(P(x), P(z)); g.quadraticCurveTo(P(x + 1), P(z - 0.4), P(x + 2), P(z)); g.stroke(); } g.strokeStyle = '#6b6258'; g.lineWidth = 0.5 * k; g.strokeRect(P(b.x0 + 2.4), P(b.z0 + 2.4), (BLOCK - 4.8) * k, (BLOCK - 4.8) * k); }
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.generateMipmaps = true;
@@ -221,21 +225,22 @@ export class VoragineGame {
     this.h = []; this.objs = []; this.movers = []; this.grid = new Map(); this.popAcc = 0; this.popT = 0;
     this.stats = { eaten: 0, holes: 0, biggest: '', start: 0, powers: 0, kinds: {} };
     this.uTime = { value: 0 }; this.uCut = { value: new THREE.Vector4(0, 0, 0, 0) }; this.uCamP = { value: new THREE.Vector3() }; this.clock = 0; this.timers = []; this.waves = []; this.wobbling = new Set(); this.powers = []; this.powerT = 14;
-    this.shake = 0; this.slow = null;
+    this.shake = 0; this.slow = null; this.lastBig = -99;
+    this.falling = []; this._qPool = []; this._wPool = []; // objects mid-fall (updateFalling only walks these) and recycled tumble state
   }
 
   async start() {
     const o = this.o, root = this.root;
     root.innerHTML = `<canvas class="vg-cv"></canvas><div class="vg-hud">
       <div class="vg-slow" id="vg-slow"><b id="vg-slow-t"></b></div><div class="vg-flash" id="vg-flash"></div>
-      <div class="vg-top" id="vg-topbox"><div class="vg-timer" id="vg-timer">2:00</div><div class="vg-mode">${o.daily ? 'Sfida del giorno · ' : ''}${this.mode.name} · ${CITIES[o.city]?.name || ''}</div></div><div class="vg-pw" id="vg-pw"></div>
+      <div class="vg-top" id="vg-topbox"><div class="vg-timer" id="vg-timer">2:00</div><div class="vg-mode">${o.daily ? 'Sfida del giorno · ' : ''}${this.mode.name} · ${CITIES[o.city]?.name || ''}</div><div class="vg-x2" id="vg-x2">⚡ Tempo doppio · punti ×2</div></div><div class="vg-pw" id="vg-pw"></div>
       <div class="vg-left" id="vg-left"><ol class="vg-board" id="vg-board"></ol><ul class="vg-miss" id="vg-miss"></ul></div>
       <div class="vg-score" id="vg-sc"><div class="vg-score-k">Punti</div><div class="vg-score-v" id="vg-score">0</div><div class="vg-eat" id="vg-eat"></div></div>
       <div class="vg-level" id="vg-levelbox"><div class="vg-level-row"><span id="vg-lvl">Livello 1</span><span id="vg-next"></span></div><div class="vg-bar"><i id="vg-bar"></i></div></div>
       <canvas class="vg-mini" id="vg-mini" width="160" height="160"></canvas>
       <button class="vg-pausebtn" id="vg-pausebtn" aria-label="Pausa">II</button>
       <div class="vg-labels" id="vg-labels"></div><div class="vg-pops" id="vg-pops"></div>
-            <div class="vg-toast" id="vg-toast"></div><div class="vg-combo" id="vg-combo"></div><div class="vg-count" id="vg-count"></div>
+            <ul class="vg-feed" id="vg-feed" aria-live="polite"></ul><div class="vg-toast" id="vg-toast"></div><div class="vg-combo" id="vg-combo"></div><div class="vg-count" id="vg-count"></div>
       <div class="vg-joy" id="vg-joy"><i></i></div>
     </div>`;
     this.cv = root.querySelector('.vg-cv');
@@ -284,7 +289,7 @@ export class VoragineGame {
     const stencilOut = { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.KeepStencilOp, stencilFail: THREE.KeepStencilOp };
     const gmat = new THREE.MeshLambertMaterial({ map: gt.tex, ...stencilOut });
     if (tier !== 'low') {
-      const det = this.tex('../tex/asphalt_02_diff_1k.jpg', false);
+      const det = this.tex('../tex/asphalt_02_diff_1k.webp', false);
       gmat.onBeforeCompile = (sh) => {
         sh.uniforms.uDet = { value: det };
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position.xz;');
@@ -397,7 +402,7 @@ export class VoragineGame {
   setMatrix(ob) {
     const M = this.meshes[ob.k.id];
     if (ob.st === 2) { for (const e of M.list) e.m.setMatrixAt(ob.i, ZERO); M.dirty = true; return; }
-    if (ob.q) { // falling: the orientation turns around the centre of mass
+    if (ob.q && ob.st === 1) { // falling: the orientation turns around the centre of mass
       tmpQ.copy(ob.q);
       tmpV.set(0, ob.h * 0.45, 0).applyQuaternion(tmpQ);
       tmpP.set(ob.x - tmpV.x, ob.cy - tmpV.y, ob.z - tmpV.z);
@@ -545,7 +550,7 @@ export class VoragineGame {
     shade.position.y = 0.045;
     g.add(mask, well, bottom, shade, rim, glow, band);
     this.scene.add(g);
-    const lab = document.createElement('div'); lab.className = 'vg-lab' + (player ? ' me' : ''); lab.style.setProperty('--c', color); lab.innerHTML = `<b>${name}</b>`;
+    const lab = document.createElement('div'); lab.className = 'vg-lab' + (player ? ' me' : ''); lab.style.setProperty('--c', color); lab.innerHTML = player ? `<b>${name}</b>` : `<i class="vg-arr">➤</i><b>${name}</b>`;
     this.$('vg-labels').appendChild(lab);
     const h = { name, color, rainbow, hue, player: !!player, x, z, vx: 0, vz: 0, pts: 0, r: R0, alive: true, out: false, respawn: 0, g, well, bottom, rim, glow, band, shade, lab, kills: 0, eaten: 0, ai: { t: 0, tx: x, tz: z, wob: this.rand() * 10 }, lvl: 0, depth: 0, pw: null, pulse: 0 };
     this.applyHoleSize(h);
@@ -636,7 +641,8 @@ export class VoragineGame {
     this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.$('vg-pausebtn').addEventListener('click', () => this.togglePause());
-    this.padStart = false;
+    this.root.classList.add('dz-root');
+    this.padStart = {};
   }
   drawJoy() {
     const el = this.$('vg-joy'); if (!el) return;
@@ -646,18 +652,29 @@ export class VoragineGame {
     let dx = this.joy.x - this.joy.ox, dy = this.joy.y - this.joy.oy; const d = Math.hypot(dx, dy), m = 46; if (d > m) { dx *= m / d; dy *= m / d; }
     el.firstChild.style.transform = `translate(${dx}px, ${dy}px)`;
   }
+  // controllers: polled once per frame (also while paused so Start resumes); the Start edge is tracked
+  // per pad index, every connected pad counts, the strongest stick wins
+  pollPad() {
+    const P = this.padStart, d = this.padDir || (this.padDir = [0, 0, 0]);
+    d[0] = d[1] = d[2] = 0; let best = 0, edge = false;
+    for (const p of navigator.getGamepads?.() || []) {
+      if (!p || p.connected === false) continue;
+      const st = !!p.buttons[9]?.pressed;
+      if (st && !P[p.index]) edge = true;
+      P[p.index] = st;
+      const ax = p.axes[0] || 0, az = p.axes[1] || 0, l = Math.hypot(ax, az);
+      if (l > 0.18 && l > best) { best = l; d[0] = ax / Math.max(1, l); d[1] = az / Math.max(1, l); d[2] = Math.min(1, (l - 0.18) / 0.7); }
+    }
+    if (edge) this.togglePause(); // one toggle even if two pads press Start together
+    if (this.paused) d[2] = 0;
+  }
   inputDir() {
     let x = 0, z = 0;
     const K = this.keys;
     if (K.has('KeyW') || K.has('ArrowUp')) z -= 1; if (K.has('KeyS') || K.has('ArrowDown')) z += 1;
     if (K.has('KeyA') || K.has('ArrowLeft')) x -= 1; if (K.has('KeyD') || K.has('ArrowRight')) x += 1;
     if (x || z) { const l = Math.hypot(x, z); return [x / l, z / l, 1]; }
-    for (const p of navigator.getGamepads?.() || []) {
-      if (!p) continue;
-      const st = !!p.buttons[9]?.pressed; if (st && !this.padStart) this.togglePause(); this.padStart = st;
-      const ax = p.axes[0] || 0, az = p.axes[1] || 0, l = Math.hypot(ax, az);
-      if (l > 0.18) return [ax / Math.max(1, l), az / Math.max(1, l), Math.min(1, (l - 0.18) / 0.7)];
-    }
+    const pd = this.padDir; if (pd && pd[2] > 0) return pd;
     if (this.joy) { const dx = this.joy.x - this.joy.ox, dy = this.joy.y - this.joy.oy, l = Math.hypot(dx, dy); if (l > 6) return [dx / l, dy / l, Math.min(1, l / 46)]; return [0, 0, 0]; }
     if (this.pointer) {
       const rect = this.cv.getBoundingClientRect();
@@ -675,6 +692,7 @@ export class VoragineGame {
     if (this.over) return;
     this.paused = force ?? !this.paused;
     this.keys.clear();
+    this.root.classList.toggle('dz-root', !this.paused); // the controller goes back to the menus while paused
     this.o.onPause?.(this.paused);
   }
 
@@ -701,8 +719,8 @@ export class VoragineGame {
   loop(now) {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
+    if (!this.over) this.pollPad();
     if (!this.paused && !this.over) this.step(dt);
-    else if (this.paused) { this.inputDir(); }
     else if (this.over) this.updateFx(dt);
     this.updateCamera(dt);
     this.flush();
@@ -896,7 +914,8 @@ export class VoragineGame {
     if (d + ob.r * 0.4 > h.r) return;
     ob.st = 1; ob.hole = h; ob.ft = 0; ob.hits = 0;
     // start the tumble from the current pose: it keeps leaning in and spins as it drops
-    tmpE.set(0, ob.rot, 0); ob.q = new THREE.Quaternion().setFromEuler(tmpE);
+    tmpE.set(0, ob.rot, 0); ob.q = (this._qPool.pop() || new THREE.Quaternion()).setFromEuler(tmpE);
+    this.falling.push(ob);
     if (ob.lean) ob.q.premultiply(tmpQ2.setFromAxisAngle(tmpA.set(ob.lax, 0, ob.laz), ob.lean));
     ob.cy = ob.y + ob.h * 0.45;
     const m = ob.mover, mv = m ? m.dir * m.speed : 0;
@@ -904,14 +923,15 @@ export class VoragineGame {
     ob.vy = ob.h < 3 ? 1.5 + this.rand() * 2 : 0; // small things pop up as they get sucked in
     const dl = d || 1, toX = -dx / dl, toZ = -dz / dl;
     const spin = (1.6 + 4 / (ob.h + 1)) * (0.8 + this.rand() * 0.5);
-    ob.w = new THREE.Vector3(toZ * spin + (this.rand() - 0.5) * 0.8, (this.rand() - 0.5) * 2.5, -toX * spin + (this.rand() - 0.5) * 0.8);
+    ob.w = (this._wPool.pop() || new THREE.Vector3()).set(toZ * spin + (this.rand() - 0.5) * 0.8, (this.rand() - 0.5) * 2.5, -toX * spin + (this.rand() - 0.5) * 0.8);
     this.wobbling.delete(ob); ob.lean = 0;
     // combo: a quick string of gulps is worth a little more
     const now = this.mode.time - this.time;
     // combo: a quick string of real bites (pedestrians and props keep it alive but don't count)
     if (h.player) { const alive = now - (this.lastEat ?? -9) < 1.1; if (ob.pts >= 1) this.combo = alive ? (this.combo || 0) + 1 : 1; else if (!alive) this.combo = 0; this.lastEat = now; }
     const bonus = h.player ? 1 + Math.min(25, (this.combo || 1) - 1) * 0.01 : 1;
-    h.pts += ob.pts * bonus; h.eaten++;
+    const dbl = this.time <= 15 ? 2 : 1; // the last 15 seconds: everything is worth double (the city % is not)
+    h.pts += ob.pts * bonus * dbl; h.eaten++;
     this.eatenPts += ob.pts;
     h.pulse = Math.min(1, (h.pulse || 0) + Math.min(1, ob.r / (h.r * 0.6)));
     if (ob.r >= 1.2 && Math.hypot(ob.x - this.me.x, ob.z - this.me.z) < 90) this.puff(ob.x, ob.z, Math.min(ob.r, 14), ob.k.r > 4 ? '#b8ad9c' : '#8f8678');
@@ -921,21 +941,26 @@ export class VoragineGame {
       this.stats.eaten++;
       this.stats.kinds[ob.k.id] = (this.stats.kinds[ob.k.id] || 0) + 1;
       if (!this.stats.big || ob.pts > this.stats.big.pts) this.stats.big = ob;
-      this.popAcc += ob.pts * 10;
+      this.popAcc += ob.pts * 10 * dbl;
       this.sfx.gulp(Math.min(1, ob.r / 12), ob.k);
       // screen shake scaled by how big the bite is for this hole
       const rel = ob.r / Math.max(1, h.r);
       if (rel > 0.3) this.shake = Math.min(1.2, this.shake + rel * 0.55 * Math.min(1.6, ob.r / 4));
-      if ((BIG.has(ob.k.id) || ob.r >= 9) && !this.slow) this.bigMoment(ob);
+      // slow motion only for a bite that is huge for THIS hole; a repeat inside the cooldown gets a short beat
+      if ((BIG.has(ob.k.id) || ob.r >= 9) && !this.slow && ob.r / h.r > 0.45) {
+        const repeat = this.clock - this.lastBig < 7;
+        this.lastBig = this.clock; this.bigMoment(ob, repeat);
+      }
       this.progress('eat', 1, ob.k.id);
       this.progress('combo', this.combo);
       this.progress('pct', (this.myPts / this.totalPts) * 100);
     }
   }
-  bigMoment(ob) {
+  bigMoment(ob, short = false) {
+    if (short) { this.slow = { t: 0.5, ob }; this.shake = Math.min(1.4, this.shake + 0.5); this.puff(ob.x, ob.z, Math.min(ob.r * 1.1, 16), '#c9bca6'); return; }
     this.slow = { t: 1.7, ob };
     const el = this.$('vg-slow'), tt = this.$('vg-slow-t');
-    if (tt) tt.textContent = ob.k.id === 'landmark' || ob.k.id === 'ship' || ob.k.id === 'bell' ? 'Colossale!' : ob.k.id === 'tower' ? 'Grattacielo giù!' : ob.k.id === 'crane' ? 'Gru inghiottita!' : 'Boccone enorme!';
+    if (tt) tt.textContent = ob.k.id === 'landmark' || ob.k.id === 'ship' || ob.k.id === 'bell' || ob.k.id === 'lighthouse' || ob.k.id === 'chimney' ? 'Colossale!' : ob.k.id === 'tower' ? 'Grattacielo giù!' : ob.k.id === 'crane' ? 'Gru inghiottita!' : 'Boccone enorme!';
     el?.classList.remove('on'); void el?.offsetWidth; el?.classList.add('on');
     this.shake = Math.min(1.4, this.shake + 0.9);
     this.puff(ob.x, ob.z, Math.min(ob.r * 1.3, 18), '#c9bca6');
@@ -953,14 +978,22 @@ export class VoragineGame {
       this.later(0.25, () => this.firework(b.x + 4, 14 + a.r, b.z - 3, '#ffffff', 60, 12));
       this.progress('rival', 1);
     } else if (b.player) { this.stats.deaths = (this.stats.deaths || 0) + 1; this.sfx.lost(); this.flash('#ff2040'); this.shake = 1; this.toast(this.mode.respawn ? `${a.name} ti ha inghiottito! Riparti tra 3 secondi…` : `${a.name} ti ha inghiottito!`, true); }
-    else this.sfx.rivalGone();
+    else { this.sfx.rivalGone(); if (!near) this.feed(`${a.name} ha divorato ${b.name}`, a.color); }
     // game time (paused with the game, dropped by destroy): a quit or a restart in this beat must not end the old match
     if (b.player && !this.mode.respawn) this.later(1.4, () => this.finish('eaten'));
   }
+  // a small log line (rival vs rival far away, out of sight): fades after a few seconds, never more than three
+  feed(text, color) {
+    const ul = this.$('vg-feed'); if (!ul) return;
+    const li = document.createElement('li'); li.textContent = text; if (color) li.style.setProperty('--c', color);
+    ul.appendChild(li); while (ul.children.length > 3) ul.firstChild.remove();
+    setTimeout(() => li.remove(), 4500);
+  }
   flash(color) { const el = this.$('vg-flash'); if (!el) return; el.style.setProperty('--c', color); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
   updateFalling(dt) {
-    for (const ob of this.objs) {
-      if (ob.st !== 1) continue;
+    const F = this.falling;
+    for (let fi = F.length - 1; fi >= 0; fi--) {
+      const ob = F[fi];
       const h = ob.hole;
       ob.ft += dt;
       // pulled towards the middle and down; big things topple over the rim first, then drop
@@ -983,7 +1016,7 @@ export class VoragineGame {
       const wl = ob.w.length();
       if (wl > 1e-4) { tmpQ2.setFromAxisAngle(tmpA.copy(ob.w).divideScalar(wl), wl * dt); ob.q.premultiply(tmpQ2); }
       ob.w.multiplyScalar(Math.exp(-dt * 0.4));
-      if (ob.cy < -(Math.min(h.depth - 1, ob.h * 1.15 + 5))) { ob.st = 2; ob.q = null; }
+      if (ob.cy < -(Math.min(h.depth - 1, ob.h * 1.15 + 5))) { ob.st = 2; this._qPool.push(ob.q); this._wPool.push(ob.w); ob.q = null; ob.w = null; F[fi] = F[F.length - 1]; F.pop(); }
       this.setMatrix(ob);
     }
   }
@@ -1016,6 +1049,8 @@ export class VoragineGame {
     const me = this.me, r = me.r;
     const portrait = this.cam.aspect < 0.9 ? 1.35 : 1;
     const zoom = this.slow ? 0.93 : 1;
+    this.punch = Math.max(0, (this.punch || 0) - dt * 1.5);
+    const pk = this.punch * this.punch * (3 - 2 * this.punch); // eased: a quick pull-back that settles
     const H = (21 + r * 3.3) * portrait * zoom;
     let sx = 0, sz = 0, sy = 0;
     if (this.shake > 0) {
@@ -1027,7 +1062,8 @@ export class VoragineGame {
     this.camT = this.camT || new THREE.Vector3(me.x, 0, me.z);
     this.camT.x += (me.x - this.camT.x) * k; this.camT.z += (me.z - this.camT.z) * k;
     this.camH = snap ? H : this.camH + (H - this.camH) * (1 - Math.exp(-dt * (this.slow ? 3 : 2)));
-    this.cam.position.set(this.camT.x + sx, this.camH + sy, this.camT.z + this.camH * 0.62 + sz);
+    const CH = this.camH * (1 + pk * 0.16);
+    this.cam.position.set(this.camT.x + sx, CH + sy, this.camT.z + CH * 0.62 + sz);
     this.cam.lookAt(this.camT.x + sx * 0.5, 0, this.camT.z - r * 0.15 + sz * 0.5);
     // shadows follow the action
     const sh = this.sun.shadow.camera, ext = 40 + this.camH * 1.3;
@@ -1053,7 +1089,9 @@ export class VoragineGame {
       for (const R of this._rects) if (px > R.l && px < R.r && py > R.t && py < R.b) py = R.t > hgt / 2 ? R.t : R.b;
       const d = Math.hypot(h.x - this.me.x, h.z - this.me.z);
       if (d > 140) { h.lab.style.opacity = 0; continue; }
-      h.lab.classList.add('edge'); h.lab.classList.toggle('danger', h.r > this.me.r * 1.2); h.lab.classList.toggle('prey', this.me.r > h.r * 1.2);
+      const big = h.r > this.me.r * 1.2, small = this.me.r > h.r * 1.2;
+      h.lab.classList.add('edge'); h.lab.classList.toggle('danger', big); h.lab.classList.toggle('prey', small); h.lab.classList.toggle('even', !big && !small);
+      const arr = h.lab.firstChild; if (arr && arr.classList?.contains('vg-arr')) arr.style.transform = `rotate(${Math.atan2(-y, x)}rad)`;
       h.lab.style.opacity = 0.9; h.lab.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
     }
   }
@@ -1068,6 +1106,11 @@ export class VoragineGame {
     const t = Math.max(0, Math.ceil(this.time));
     const te = this.$('vg-timer'); te.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; te.classList.toggle('hot', t <= 10 && this.count <= 0);
     if (t <= 5 && t !== this._lastBeep && this.count <= 0) { this._lastBeep = t; this.sfx.tick(t); }
+    const x2 = this.count <= 0 && this.time <= 15 && this.time > 0;
+    if (x2 !== this._x2) {
+      this._x2 = x2; this.$('vg-x2')?.classList.toggle('on', x2);
+      if (x2) { this.toast('⚡ Tempo doppio! Punti ×2'); this.sfx.level?.(); }
+    }
     this.$('vg-score').textContent = Math.round(me.pts * 10).toLocaleString('it-IT');
     if (this.o.mode === 'solitaria') this.$('vg-eat').textContent = `${((this.eatenPts / this.totalPts) * 100).toFixed(1)}% della città`;
     else this.$('vg-eat').textContent = `${this.stats.eaten} oggetti · ${this.stats.holes} voragini`;
@@ -1086,6 +1129,8 @@ export class VoragineGame {
         this.sfx.level(); this.toast(`Livello ${lvl}! Ora puoi inghiottire: ${KINDS[MILESTONES[lvl - 1]].label}`);
         // celebration: confetti from the rim and a few fireworks above the hole
         this.confetti(me.x, me.z, me.r);
+        // size-up punch: a short zoom-out and a double ring shockwave from the rim
+        this.punch = 1; this.shockwave(me.x, me.z, me.r * 1.05, '#ffffff'); this.later(0.14, () => this.shockwave(this.me.x, this.me.z, this.me.r * 1.05, this.me.color));
         const cols = ['#ffc928', '#ff3d7f', '#2ee6a6', '#1e90ff'];
         for (let i = 0; i < 3; i++) this.later(0.15 + i * 0.22, () => { const a = this.rand() * Math.PI * 2; this.firework(this.me.x + Math.cos(a) * this.me.r * 1.2, 12 + this.me.r * 1.6 + this.rand() * 6, this.me.z + Math.sin(a) * this.me.r * 1.2 - this.me.r * 0.5, cols[(i + lvl) % cols.length], 60, 9 + this.me.r * 0.3); });
       }
@@ -1114,7 +1159,10 @@ export class VoragineGame {
     const myI = rank.indexOf(me);
     const n = this.compact ? 3 : 5;
     const show = rank.slice(0, n); if (myI >= n) show.push(me);
-    this.$('vg-board').innerHTML = show.map((h) => `<li class="${h.player ? 'me' : ''} ${h.out ? 'out' : ''}" style="--c:${h.color}"><span class="n">${rank.indexOf(h) + 1}</span><i></i><b>${h.name}</b><span class="p">${h.out ? 'fuori' : Math.round(h.pts * 10).toLocaleString('it-IT')}</span></li>`).join('');
+    // the gap to the hole just above (pulses in the last 15 s, when every point counts double)
+    const above = myI > 0 && !me.out ? rank[myI - 1] : null, gap = above && !above.out ? Math.max(1, Math.round((above.pts - me.pts) * 10)) : 0;
+    const gapLi = gap ? `<li class="gap ${this.time <= 15 ? 'hot' : ''}"><b>−${gap.toLocaleString('it-IT')} da ${above.name}</b></li>` : '';
+    this.$('vg-board').innerHTML = show.map((h) => `<li class="${h.player ? 'me' : ''} ${h.out ? 'out' : ''}" style="--c:${h.color}"><span class="n">${rank.indexOf(h) + 1}</span><i></i><b>${h.name}</b><span class="p">${h.out ? 'fuori' : Math.round(h.pts * 10).toLocaleString('it-IT')}</span></li>`).join('') + gapLi;
     this.drawMini();
   }
   ranking() {
@@ -1140,7 +1188,7 @@ export class VoragineGame {
 
   finish(why) {
     if (this.over || this.dead) return;
-    this.over = true;
+    this.over = true; this.root.classList.remove('dz-root');
     const rank = this.ranking(), me = this.me;
     const pos = rank.indexOf(me) + 1;
     const score = Math.round(me.pts * 10);
@@ -1168,6 +1216,7 @@ export class VoragineGame {
     window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true);
     window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
     document.removeEventListener('visibilitychange', this.onVis);
+    this.root.classList.remove('dz-root');
     this.ro?.disconnect();
     this.sfx?.close();
     this.timers = [];

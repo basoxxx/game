@@ -171,7 +171,7 @@
 .mge-ti { width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-weight: 800; background: var(--s3); color: #fff; }
 .mge-ti-_ { background: #3fbf4a; } .mge-ti-S { background: radial-gradient(circle, #fff 0 5px, #3fbf4a 6px); } .mge-ti-H { background: radial-gradient(circle, #111 0 6px, #3fbf4a 7px); }
 .mge-ti-void { background: repeating-linear-gradient(45deg, #222 0 4px, #111 4px 8px); } .mge-ti-ramp { background: #57d062; } .mge-ti-s { background: #f1d48a; } .mge-ti-i { background: #cfefff; } .mge-ti-w { background: #3fa9f5; } .mge-ti-l { background: #ff6a1f; }
-.mge-ti-g { background: #8e6cff; } .mge-ti-belt { background: #2b2f3a; color: #ffd23f; } .mge-ti-B { background: radial-gradient(circle, #ff3fa4 0 8px, #3fbf4a 9px); } .mge-ti-M { background: #f7efe2; } .mge-ti-Z { background: #ff8a1f; } .mge-ti-O { background: conic-gradient(#ff3fa4, #ffd23f, #ff3fa4); }
+.mge-ti-g { background: #8e6cff; } .mge-ti-b { background: linear-gradient(#ff8a1f, #ff5a00); color: #fff3b0; } .mge-ti-belt { background: #2b2f3a; color: #ffd23f; } .mge-ti-B { background: radial-gradient(circle, #ff3fa4 0 8px, #3fbf4a 9px); } .mge-ti-M { background: #f7efe2; } .mge-ti-Z { background: #ff8a1f; } .mge-ti-O { background: conic-gradient(#ff3fa4, #ffd23f, #ff3fa4); }
 .mge-ti-T, .mge-ti-U { background: radial-gradient(circle, #ff8a1f 0 8px, #3fbf4a 9px); } .mge-ti-t, .mge-ti-u { background: radial-gradient(circle, #5ff2ff 0 8px, #3fbf4a 9px); } .mge-ti-X { background: #6b6878; }
 .mge-grid { display: grid; place-items: center; min-height: 420px; padding: 8px; background: var(--s1); border: 1px solid var(--line2); border-radius: 14px; overflow: auto; }
 .mge-grid canvas { touch-action: none; cursor: crosshair; border-radius: 4px; }
@@ -224,3 +224,27 @@
   .mg-card { padding: 14px 18px; } .mg-card h2 { font-size: 26px; }
   .mg-players { position: static; }
 }
+
+.mge-qr { text-align: center; margin-top: 12px; }
+.mge-qrsvg { width: 200px; max-width: 70vw; margin: 0 auto; background: #fff; border-radius: 10px; padding: 6px; }
+.mge-qrsvg svg { width: 100%; height: auto; display: block; }
+
+/* online */
+.mg-online .mg-seg { flex-wrap: wrap; border-radius: 16px; max-width: 100%; }
+.mg-online .mg-card-btns { margin-top: 6px; }
+.mg-wait { align-self: center; color: var(--text2); font-size: 14px; padding: 0 8px; }
+.mg-players span.me b { text-decoration: underline; }
+
+/* flyover skip, ace / chip-in banner, scorecard records */
+.mg-skip { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 3; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(8,10,20,.62); color: #fff; font: 700 14px var(--display, inherit); cursor: pointer; backdrop-filter: blur(6px); animation: mgIn .35s both; }
+.mg-skip kbd { font: 700 11px ui-monospace, monospace; padding: 1px 6px; margin-left: 6px; border-radius: 5px; background: rgba(255,255,255,.18); }
+.mg-skip:hover, .mg-skip:focus-visible { background: rgba(255,255,255,.22); outline: none; }
+.mg-flash.ace { padding: 20px 44px; border: 2px solid #ffd23f; background: radial-gradient(circle at 50% 0%, rgba(255,210,63,.35), rgba(8,10,20,.78)); box-shadow: 0 0 60px rgba(255,210,63,.45); animation: mgAce 1.1s cubic-bezier(.2,1.4,.4,1) both; }
+.mg-flash.ace b { font-size: clamp(40px, 9vw, 84px); background: linear-gradient(180deg, #fff6c2, #ffd23f 55%, #f5a623); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+@keyframes mgAce { 0% { transform: scale(.4) rotate(-4deg); opacity: 0; } 60% { transform: scale(1.12) rotate(1deg); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.mg-sc tr.best td { color: var(--gold); font-size: 13px; border-bottom: 0; }
+.mg-sc tr.best td:first-child { color: var(--muted); }
+.mg-sc td.rec { position: relative; box-shadow: inset 0 0 0 2px rgba(245,197,66,.75); border-radius: 6px; }
+.mg-sc td.rec::after { content: '★'; position: absolute; top: -5px; right: -3px; font-size: 11px; color: #ffd23f; text-shadow: 0 0 6px rgba(245,197,66,.9); }
+.mg-sc-leg { font-size: 12px; color: var(--muted); margin: 0 0 4px; } .mg-sc-leg b { color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .mg-flash.ace, .mg-skip { animation: none; } }

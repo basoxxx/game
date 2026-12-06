@@ -131,3 +131,11 @@
 .bh-tabs.many { width: 100%; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; padding-bottom: 4px; }
 .bh-tabs.many .bh-tab { flex: 0 0 auto; min-width: 150px; scroll-snap-align: start; }
 @media (max-width: 900px) { .bh-tabs.many .bh-tab { min-width: 118px; } }
+
+/* F4: the launcher is the first thing on screen; never hold it at opacity 0 behind the generic screen-enter delay
+   (a slow phone paints nothing until the animation starts). Content still rises in, but is visible from frame 1. */
+.lg-screen.screen-enter { animation: none; }
+.lg-screen.screen-enter .hb-home, .lg-screen.screen-enter .bh-panel { animation: lgrise .4s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes lgrise { from { opacity: .001; transform: translateY(10px); } }
+.reduce-motion .lg-screen.screen-enter .hb-home, .reduce-motion .lg-screen.screen-enter .bh-panel { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lg-screen.screen-enter .hb-home, .lg-screen.screen-enter .bh-panel { animation: none; } }

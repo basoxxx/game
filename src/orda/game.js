@@ -53,6 +53,7 @@ const RED = new THREE.Color('#ff3b4e'), RED_D = new THREE.Color('#c8102e');
 const fmtN = (n) => Math.round(n).toLocaleString('it-IT');
 const MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000];
 const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const MUT_NAME = { doppie: 'Porte doppie', rossiveloci: 'Rossi veloci', nebbia: 'Nebbia', corazzati: 'Rossi corazzati', torrifuriose: 'Torri furiose' }; // = modes.js MUTATORS (the core can't import the modes)
 const CHAMP_ICON = { colosso: '💪', grillo: '🦗', matrioska: '🪆', testuggine: '🛡️' };
 
 // ---------- the little figure: a squishy bean with eyes and two stubby legs, one geometry, animated
@@ -253,7 +254,7 @@ export class OrdaGame {
         <div class="or-boss ${L.bonus ? 'vault' : ''}"><div class="or-boss-n"><span id="or-bname">${L.bonus ? '💰 Caveau' : `${L.base?.boss ? '👑 ' : ''}${L.base?.name || 'Base rossa'}`}</span><b id="or-bhp"></b></div><div class="or-bar"><i id="or-bbar"></i><em id="or-bshield"></em></div></div>
         <div class="or-timer" id="or-timer"${L.endless ? ' hidden' : ''}>0:00</div>
       </div>
-      <div class="or-goals" id="or-goals">${L.bonus ? '<span>🎁 Livello bonus: raccogli più orda che puoi!</span>' : L.endless ? '' : `<span id="or-g1">⏱ ${L.stars?.par ?? 60}s</span><span id="or-g2">👥 ${L.stars?.crowd ?? 30}</span>`}<span class="or-lv">${o.label || (o.mode === 'level' ? `Livello ${L.id}` : ({ raid: 'Razzia', endless: 'Infinita', daily: 'Sfida del giorno', versus: '2 giocatori' })[o.mode] || o.mode)} · ${L.name || ''}</span></div>
+      <div class="or-goals" id="or-goals">${L.bonus ? '<span>🎁 Livello bonus: raccogli più orda che puoi!</span>' : L.endless ? '' : `<span id="or-g1">⏱ ${L.stars?.par ?? 60}s</span><span id="or-g2">👥 ${L.stars?.crowd ?? 30}</span>`}<span class="or-lv">${o.label || (o.mode === 'level' ? `Livello ${L.id}` : ({ raid: 'Razzia', endless: 'Infinita', daily: 'Sfida del giorno', versus: '2 giocatori' })[o.mode] || o.mode)} · ${L.name || ''}${L.mutators?.length ? ` · ${L.mutators.map((id) => MUT_NAME[id] || id).join(' + ')}` : ''}</span></div>
       <div class="or-crowd" id="or-crowd"><b id="or-cn">0</b><span>la tua orda</span></div>
       <div class="or-combo" id="or-combo"><b id="or-combo-t">Valanga</b><i><em id="or-combo-f"></em></i></div>
       <div class="or-coins" id="or-coins"><span>🪙</span><b id="or-coins-n">0</b></div>
@@ -288,6 +289,7 @@ export class OrdaGame {
     this.resize();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(root);
     this.syncHud(true);
+    this.root.classList.add('dz-root');
     this.last = performance.now();
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
@@ -307,7 +309,7 @@ export class OrdaGame {
     const sk = document.createElement('canvas'); sk.width = 4; sk.height = 256; const sg = sk.getContext('2d'); const gr = sg.createLinearGradient(0, 0, 0, 256);
     gr.addColorStop(0, wd.sky); gr.addColorStop(0.7, wd.fog); gr.addColorStop(1, wd.fog); sg.fillStyle = gr; sg.fillRect(0, 0, 4, 256);
     const skyT = new THREE.CanvasTexture(sk); skyT.colorSpace = THREE.SRGBColorSpace; scene.background = skyT;
-    scene.fog = new THREE.Fog(wd.fog, 90, 220);
+    scene.fog = this.level.fog ? new THREE.Fog(wd.fog, 14, 78) : new THREE.Fog(wd.fog, 90, 220);
     this.cam = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
     scene.add(new THREE.HemisphereLight('#ffffff', wd.ground2, 1.25));
     const sun = this.sun = new THREE.DirectionalLight('#fff6e0', 1.7);
@@ -537,7 +539,14 @@ export class OrdaGame {
     const game = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Space', 'ArrowUp', 'KeyW', 'KeyE', 'KeyQ', 'ShiftLeft', 'ShiftRight', 'Enter']);
     this.onKD = (e) => {
       if (this.over) { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.onSkip(); } return; }
-      if (e.code === 'KeyR' && this.o.onRestart) { e.preventDefault(); e.stopPropagation(); this.o.onRestart(); return; }
+      if (e.code === 'KeyR' && this.o.onRestart) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.repeat) return;
+        // early on a restart costs nothing; later it needs a second press within 1.2 s
+        const now = performance.now();
+        if (this.sim.t > 5 && now - (this.rT || -1e9) > 1200) { this.rT = now; this.hint('Premi di nuovo R per ricominciare'); return; }
+        this.o.onRestart(); return;
+      }
       if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); this.togglePause(); return; }
       if (!game.has(e.code)) return;
       e.preventDefault(); e.stopPropagation();
@@ -576,12 +585,44 @@ export class OrdaGame {
   // screen x → arena x at the cannon line
   screenToArena(px) {
     const rect = this.cv.getBoundingClientRect();
-    const a = this.projX(-this.sim.W / 2), b = this.projX(this.sim.W / 2);
+    const a = this.pxL, b = this.pxR;
     const d = b - a; // negative when the view mirrors the arena (camera looking down +z): handled both ways
     const t = (px - rect.left - a) / (Math.abs(d) < 1 ? 1 : d);
     return -this.sim.W / 2 + t * this.sim.W;
   }
-  projX(x) { const v = new THREE.Vector3(x, 0, CANNON_Z + 2).project(this.cam); return (v.x * 0.5 + 0.5) * this.cv.clientWidth; }
+  // screen x of the lane edges at the cannon line: cached per frame (camera moves / resizes), never in the sim loop
+  cacheProj() {
+    const v = this._pv || (this._pv = new THREE.Vector3()), W = this.sim.W / 2, cw = this.cvW || this.cv.clientWidth;
+    this.cam.updateMatrixWorld();
+    this.pxL = (v.set(-W, 0, CANNON_Z + 2).project(this.cam).x * 0.5 + 0.5) * cw;
+    this.pxR = (v.set(W, 0, CANNON_Z + 2).project(this.cam).x * 0.5 + 0.5) * cw;
+  }
+  projX(x) { const v = this._pv2 || (this._pv2 = new THREE.Vector3()); return (v.set(x, 0, CANNON_Z + 2).project(this.cam).x * 0.5 + 0.5) * (this.cvW || this.cv.clientWidth); } // tools / tests only
+  hint(text) {
+    let el = this.$('or-hint');
+    if (!el) { el = document.createElement('div'); el.id = 'or-hint'; el.setAttribute('role', 'status'); el.style.cssText = 'position:absolute;left:50%;bottom:24%;transform:translateX(-50%);padding:8px 16px;border-radius:12px;background:rgba(0,0,0,.65);color:#fff;font:800 16px system-ui,sans-serif;pointer-events:none;transition:opacity .25s;white-space:nowrap'; this.root.querySelector('.or-hud')?.appendChild(el); }
+    el.textContent = text; el.style.opacity = '1'; clearTimeout(this._hT); this._hT = setTimeout(() => { el.style.opacity = '0'; }, 1200);
+  }
+  // controllers: edges tracked per pad index, every connected pad merged (a phantom pad at index 0 can't hide a real one).
+  // Runs every frame, also while paused, so Start can resume.
+  pollPad() {
+    const P = this.padPrev || (this.padPrev = {}), out = this.padIn || (this.padIn = { dx: 0, fire: false });
+    out.dx = 0; out.fire = false; let ed = false, chE = false;
+    for (const p of navigator.getGamepads?.() || []) {
+      if (!p || p.connected === false) continue;
+      const pr = P[p.index] || (P[p.index] = {});
+      const ax = p.axes[0] || 0; if (Math.abs(ax) > 0.18 && Math.abs(ax) > Math.abs(out.dx)) out.dx = Math.sign(ax) * Math.min(1, (Math.abs(ax) - 0.18) / 0.7);
+      if (p.buttons[14]?.pressed) out.dx = -1; if (p.buttons[15]?.pressed) out.dx = 1;
+      if (p.buttons[0]?.pressed || p.buttons[7]?.pressed) out.fire = true;
+      const ch = !!(p.buttons[1]?.pressed || p.buttons[2]?.pressed || p.buttons[3]?.pressed), st = !!p.buttons[9]?.pressed;
+      if (ch && !pr.ch) chE = true;
+      if (st && !pr.st) ed = true;
+      pr.ch = ch; pr.st = st;
+    }
+    if (ed) this.togglePause(); // one toggle even if two pads press Start together
+    else if (chE && !this.paused) this.launchChampion();
+    if (this.paused) { out.dx = 0; out.fire = false; }
+  }
   readInput() {
     const inp = this.sim.input, K = this.keys;
     inp.x = null; inp.dx = 0;
@@ -589,27 +630,25 @@ export class OrdaGame {
     if (K.has('ArrowLeft') || K.has('KeyA')) inp.dx -= 1;
     if (K.has('ArrowRight') || K.has('KeyD')) inp.dx += 1;
     if (K.has('Space') || K.has('ArrowUp') || K.has('KeyW')) fire = true;
-    for (const p of navigator.getGamepads?.() || []) {
-      if (!p) continue;
-      const ax = p.axes[0] || 0; if (Math.abs(ax) > 0.18) inp.dx = Math.sign(ax) * Math.min(1, (Math.abs(ax) - 0.18) / 0.7);
-      if (p.buttons[14]?.pressed) inp.dx = -1; if (p.buttons[15]?.pressed) inp.dx = 1;
-      if (p.buttons[0]?.pressed || p.buttons[7]?.pressed) fire = true;
-      const ch = !!(p.buttons[1]?.pressed || p.buttons[2]?.pressed || p.buttons[3]?.pressed), st = !!p.buttons[9]?.pressed;
-      if (ch && !this.padPrev.ch) this.launchChampion();
-      if (st && !this.padPrev.st) this.togglePause();
-      this.padPrev = { ch, st };
-      break;
-    }
+    const pd = this.padIn; if (pd) { if (pd.dx) inp.dx = pd.dx; if (pd.fire) fire = true; }
     // screen-relative controls: "right" always moves the cannon to the right of the SCREEN
-    const mir = Math.sign(this.projX(this.sim.W / 2) - this.projX(-this.sim.W / 2)) || 1;
+    const mir = Math.sign(this.pxR - this.pxL) || 1;
     inp.dx *= mir;
     if (this.ptr && !inp.dx) {
       if (this.ptr.abs) inp.x = this.screenToArena(this.ptr.x);
-      else { const span = this.projX(this.sim.W / 2) - this.projX(-this.sim.W / 2); const k = this.sim.W / Math.max(80, Math.abs(span)) * mir; inp.x = this.ptr.cx0 + (this.ptr.x - this.ptr.x0) * k * 1.25; }
+      else {
+        const k = this.sim.W / Math.max(80, Math.abs(this.pxR - this.pxL)) * mir * (this.o.touchSens || 1.25), lim = this.sim.W / 2 - 0.5;
+        let x = this.ptr.cx0 + (this.ptr.x - this.ptr.x0) * k;
+        // dragging past the wall: re-anchor so the cannon follows the finger back at once
+        if (x > lim || x < -lim) { x = Math.max(-lim, Math.min(lim, x)); this.ptr.cx0 = x; this.ptr.x0 = this.ptr.x; }
+        inp.x = x;
+      }
     }
-    if (this.autoplay) { const a = autopilot(this.sim); inp.x = a.x; fire = true; if (a.champ) this.launchChampion(); }
+    this._fire = fire;
     inp.fire = fire;
   }
+  // autoplay stays per sim step (it reads the live sim); human input is read once per frame
+  autoStep() { const inp = this.sim.input, a = autopilot(this.sim); inp.x = a.x; inp.fire = true; if (a.champ) this.launchChampion(); }
   launchChampion() {
     if (this.paused || this.over || !this.sim.ready() || this.sim.state !== 'play') { if (!this.sim.ready() && this.sim.state === 'play') this.$('or-champ')?.classList.add('nope'), setTimeout(() => this.$('or-champ')?.classList.remove('nope'), 300); return false; }
     this.sim.input.champ = true;
@@ -619,6 +658,7 @@ export class OrdaGame {
     if (this.over) return;
     this.paused = force ?? !this.paused;
     this.keys.clear(); this.firing = false; if (this.ptr) this.ptr.down = false;
+    this.root.classList.toggle('dz-root', !this.paused); // hands the controller to the menus while paused
     this.o.onPause?.(this.paused);
   }
 
@@ -630,6 +670,7 @@ export class OrdaGame {
     const s = (h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     if (this.fx) this.fx.uScale.value = s;
     this.root.classList.toggle('or-wide', w > h * 1.15);
+    this.cvW = this.cv.clientWidth || w;
   }
   // frame the whole lane: cannon at the bottom, the base at the top. Portrait looks down the lane,
   // landscape looks from higher up (the lane fills the height, the scenery the sides).
@@ -650,12 +691,13 @@ export class OrdaGame {
       if (ok) hi = d; else lo = d;
     }
     this.camBase = { d: hi, pitch, tz };
+    if (this.level.fog && this.scene?.fog) { this.scene.fog.near = hi * 0.95; this.scene.fog.far = hi + L * 0.75; } // Nebbia: the far end of the lane dissolves
     this.placeCamera(0);
   }
   placeCamera(dt) {
     const B = this.camBase; if (!B) return;
     const cam = this.cam;
-    if (this.camOverride) { this.camOverride(cam); return; } // photo mode for tools (covers)
+    if (this.camOverride) { this.camOverride(cam); this.cacheProj(); return; } // photo mode for tools (covers)
     const sx = (this.sim.cannon.x || 0) * 0.08;
     let ox = 0, oy = 0;
     if (this.shakeT > 0 && this.o.shake !== false) { this.shakeT = Math.max(0, this.shakeT - dt); const k = this.shakeT * this.shakeAmp; ox = (Math.random() - 0.5) * k; oy = (Math.random() - 0.5) * k; }
@@ -671,6 +713,7 @@ export class OrdaGame {
     }
     cam.position.set(lx + ox, Math.sin(pitch) * d + oy, tz - Math.cos(pitch) * d);
     cam.lookAt(lx + ox * 0.5, 0, tz);
+    this.cacheProj();
   }
   // slow motion for `real` seconds of real time
   slowmo(scale, real) { this.timeScale = Math.min(this.timeScale, scale); this.slowT = Math.max(this.slowT, real); }
@@ -681,6 +724,7 @@ export class OrdaGame {
   loop(now) {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000)); this.last = now;
+    if (!this.over) this.pollPad();
     if (!this.paused) this.step(dt, true);
     this.render(dt);
     if (!this.paused) this.guard?.tick();
@@ -692,10 +736,11 @@ export class OrdaGame {
     if (this.slowT > 0) { this.slowT -= dt; dt *= this.timeScale; if (this.slowT <= 0) this.timeScale = 1; }
     if (this.freeze > 0) { this.freeze -= dt; dt = 0; } // hit-stop
     this.acc += dt;
+    this.readInput();
     let n = 0;
     while (this.acc >= STEP && n < (live ? 6 : 1e9)) {
       this.acc -= STEP; n++;
-      if (this.sim.state !== 'won' && this.sim.state !== 'lost') { this.readInput(); this.sim.step(STEP); this.drain(); }
+      if (this.sim.state !== 'won' && this.sim.state !== 'lost') { if (this.autoplay) this.autoStep(); this.sim.step(STEP); this.drain(); }
     }
     if (live && this.acc > STEP * 6) this.acc = 0;
     this.updateFlyers(dt); this.fx.update(dt);
@@ -1009,7 +1054,7 @@ export class OrdaGame {
   }
   finish(win) {
     if (this.over) return;
-    this.over = true; this.firing = false;
+    this.over = true; this.firing = false; this.root.classList.remove('dz-root');
     const S = this.sim, r = S.result(), L = this.level;
     const stars = L.bonus ? 3 : starsFor(L, r);
     const coins = L.bonus ? bonusCoins(r.baseDmg) : coinsFor(L, stars, this.o.prevStars || 0, win, r.comboMax);
@@ -1056,6 +1101,7 @@ export class OrdaGame {
     window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
     document.removeEventListener('visibilitychange', this.onVis);
     this.root.removeEventListener('pointerdown', this.onSkip);
+    clearTimeout(this._hT); this.root.classList.remove('dz-root');
     this.ro?.disconnect();
     this.scene?.traverse((x) => { x.geometry?.dispose?.(); const m = x.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((y) => { y.map?.dispose?.(); y.dispose?.(); }); });
     this.scene?.background?.dispose?.();

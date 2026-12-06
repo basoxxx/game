@@ -7,6 +7,8 @@ import { charById, PAINTS } from './data.js';
 
 const LOD_D = 55; // m: beyond this a rival kart is drawn as its baked stand-in (split screen only)
 const TIER_COL = [null, '#4ad6ff', '#ffb02e', '#ff4dd2'];
+// spark mixes per drift tier: each tier its own hue with a hot white core, denser and bigger as it grows
+const TIER_MIX = [null, ['#4ad6ff', '#4ad6ff', '#c8f4ff'], ['#ffb02e', '#ff8a1f', '#fff0b0'], ['#ff4dd2', '#b45cff', '#ffd6f4']];
 const PCOL = ['#ff3b6b', '#3b82f6', '#2fd77f', '#ffc928'];
 
 // ───────── particles
@@ -76,7 +78,7 @@ export class KartView {
       const blob = new THREE.Mesh(new THREE.CircleGeometry(1.5, 16).rotateX(-Math.PI / 2), blobMat()); sc.add(blob);
       const shield = makeShield(); shield.visible = false; m.add(shield); shield.position.y = 0.9;
       const mag = makeMagnet(); mag.visible = false; mag.position.set(0, 1.2, 1.9); m.add(mag);
-      const tag = k.human >= 0 && (this.o.views || 1) > 1 ? tagSprite(`G${k.human + 1}`, PCOL[k.human]) : null; if (tag) { tag.position.y = 2.9; m.add(tag); }
+      const tag = k.human >= 0 && (this.o.views || 1) > 1 ? tagSprite(`G${k.human + 1}`, PCOL[k.human]) : k.human >= 0 && this.o.tags && this.o.tags.skip !== i ? tagSprite(String(k.name || '').slice(0, 12), PCOL[k.human % PCOL.length]) : null; if (tag) { tag.position.y = 2.9; m.add(tag); }
       let balloons = null;
       if (S.battle) { balloons = []; for (let b = 0; b < 5; b++) { const bl = makeBalloon(k.human >= 0 ? PCOL[k.human] : ch.color); bl.position.set((b - 1) * 0.55, 2.6 + (b % 2) * 0.25, -1.1); m.add(bl); balloons.push(bl); } }
       // split-screen races: rival karts far from a camera are drawn as a baked stand-in
@@ -186,6 +188,15 @@ export class KartView {
     // particles
     const fx = Math.sin(k.h), fz = Math.cos(k.h), rx = -fz, rz = fx;
     const rearX = k.x - fx * 1.2, rearZ = k.z - fz * 1.2;
+    // slipstream: thin white wind streaks racing past the kart
+    if (k.slip && sp > 6) {
+      V.slipT = (V.slipT || 0) - dt;
+      if (V.slipT <= 0) {
+        V.slipT = 0.025;
+        const sd = Math.random() < 0.5 ? -1 : 1, off = 0.9 + Math.random() * 1.1, ahead = 1 + Math.random() * 3;
+        this.fx.spawn(k.x + fx * ahead + rx * sd * off, k.y + 0.4 + Math.random() * 1.1, k.z + fz * ahead + rz * sd * off, -fx * (sp + 14), 0, -fz * (sp + 14), 0.22, 0.14, '#e8f6ff', 0, 0.5);
+      }
+    }
     if (k.drift && !k.air && sp > 6) {
       V.sparkT -= dt;
       if (V.sparkT <= 0) {
@@ -193,14 +204,14 @@ export class KartView {
         const col = TIER_COL[k.dTier] || '#fff6d8';
         for (const sd of [-1, 1]) {
           const x = rearX + rx * sd * 0.8, z = rearZ + rz * sd * 0.8;
-          if (k.dTier > 0) for (let n = 0; n < 2; n++) this.fx.spawn(x, k.y + 0.15, z, -fx * 3 + (Math.random() - 0.5) * 5 + rx * sd * 2, 2 + Math.random() * 3, -fz * 3 + (Math.random() - 0.5) * 5 + rz * sd * 2, 0.28, 0.22 + k.dTier * 0.06, col, 14, 2);
+          if (k.dTier > 0) for (let n = 0; n < 1 + k.dTier; n++) this.fx.spawn(x, k.y + 0.15, z, -fx * 3 + (Math.random() - 0.5) * (4 + k.dTier) + rx * sd * 2, 2 + Math.random() * (2 + k.dTier), -fz * 3 + (Math.random() - 0.5) * (4 + k.dTier) + rz * sd * 2, 0.24 + k.dTier * 0.04, 0.2 + k.dTier * 0.07, TIER_MIX[k.dTier][n % 3] || col, 14, 2);
           if (Math.random() < 0.35) this.smoke.spawn(x, k.y + 0.2, z, (Math.random() - 0.5), 0.6, (Math.random() - 0.5), 0.5, 0.45, '#e8e8f0', -0.5, 1.5, 1.4);
         }
       }
     }
     if (boosting && Math.random() < 0.9) for (const sd of [-1, 1]) this.fx.spawn(rearX + rx * sd * 0.2 - fx * 0.4, k.y + 0.62, rearZ + rz * sd * 0.2 - fz * 0.4, -fx * 6 + k.vx * 0.6, 0.5, -fz * 6 + k.vz * 0.6, 0.18, 0.55, k.mokaT > 0 ? `hsl(${(this.t * 500) % 360},100%,60%)` : '#ff8a2a', 0, 3);
-    if (!k.air && sp > 10 && k.surf !== 'road' && k.surf !== 'void' && Math.random() < 0.5) {
-      const dc = { grass: '#8ad06a', sand: '#f3d99a', snow: '#ffffff', choco: '#7a4a2a', dirt: '#b8885a', lava: '#ff7a2a' }[k.surf] || '#cccccc';
+    if (!k.air && sp > 10 && k.surf !== 'road' && k.surf !== 'void' && k.surf !== 'glow' && Math.random() < 0.5) {
+      const dc = { grass: '#8ad06a', sand: '#f3d99a', snow: '#ffffff', choco: '#7a4a2a', dirt: '#b8885a', lava: '#ff7a2a', ice: '#eaf8ff' }[k.surf] || '#cccccc';
       this.smoke.spawn(rearX + (Math.random() - 0.5) * 1.6, k.y + 0.3, rearZ + (Math.random() - 0.5) * 1.6, -fx * 2 + (Math.random() - 0.5) * 2, 1.2 + Math.random(), -fz * 2 + (Math.random() - 0.5) * 2, 0.6, 0.9, dc, 3, 1, 1.5);
     }
     if (k.spinT > 0 && Math.random() < 0.6) this.smoke.spawn(k.x, k.y + 0.4, k.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0.8, 1.2, '#d8d8e0', -0.5, 1, 2);
@@ -250,6 +261,7 @@ export class KartView {
       case 'bump': this.burst(e.x, e.y, e.z, Math.round(5 + e.pow * 12), '#ffffff', 5, 0.3, 0.3, 10); break;
       case 'boost': if (k) this.burst(k.x - Math.sin(k.h) * 1.4, k.y + 0.6, k.z - Math.cos(k.h) * 1.4, e.tier ? 10 + e.tier * 8 : 14, e.tier ? TIER_COL[e.tier] : e.trick ? ['#ffd23f', '#ffffff'] : '#ff8a2a', 6, 0.4, 0.45); break;
       case 'land': if (k) for (let i = 0; i < 10; i++) this.smoke.spawn(k.x + (Math.random() - 0.5) * 2.4, k.y + 0.2, k.z + (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 4, 0.8, (Math.random() - 0.5) * 4, 0.6, 1.1, '#e8e4dc', 0, 2, 1.6); break;
+      case 'tier': if (k) { const c = TIER_MIX[e.tier] || ['#ffffff']; for (const sd of [-1, 1]) this.burst(k.x - Math.sin(k.h) * 1.2 - Math.cos(k.h) * sd * 0.8, k.y + 0.3, k.z - Math.cos(k.h) * 1.2 + Math.sin(k.h) * sd * 0.8, 8 + e.tier * 4, c, 5 + e.tier, 0.35, 0.3 + e.tier * 0.05, 10); } break;
       case 'trick': if (k) this.burst(k.x, k.y + 1.2, k.z, 16, ['#ffd23f', '#ffffff', '#49b6ff'], 5, 0.5, 0.4, 2); break;
       case 'balloon': if (k) this.burst(k.x, k.y + 2.8, k.z, 26, k.human >= 0 ? PCOL[k.human] : charById(k.char).color, 9, 0.6, 0.5, 6); break;
       case 'respawn': if (k) this.burst(k.x, k.y + 1, k.z, 16, '#ffffff', 4, 0.5, 0.5, -2); break;
@@ -326,11 +338,12 @@ function blobMat() {
   return blobM;
 }
 function tagSprite(text, col) {
-  const c = document.createElement('canvas'); c.width = 96; c.height = 48; const g = c.getContext('2d');
-  g.fillStyle = col; g.beginPath(); g.roundRect(4, 4, 88, 36, 12); g.fill(); g.beginPath(); g.moveTo(40, 40); g.lineTo(56, 40); g.lineTo(48, 47); g.fill();
-  g.fillStyle = '#fff'; g.font = 'italic 900 28px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 48, 23);
+  const W = text.length > 3 ? 240 : 96; // online name tags are wider than "G1"
+  const c = document.createElement('canvas'); c.width = W; c.height = 48; const g = c.getContext('2d');
+  g.fillStyle = col; g.beginPath(); g.roundRect(4, 4, W - 8, 36, 12); g.fill(); g.beginPath(); g.moveTo(W / 2 - 8, 40); g.lineTo(W / 2 + 8, 40); g.lineTo(W / 2, 47); g.fill();
+  g.fillStyle = '#fff'; g.font = `italic 900 ${W > 96 ? 24 : 28}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, 23, W - 20);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(1.6, 0.8, 1); s.renderOrder = 10; return s;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(1.6 * W / 96, 0.8, 1); s.renderOrder = 10; return s;
 }
 function makeCrane() {
   const g = new THREE.Group();

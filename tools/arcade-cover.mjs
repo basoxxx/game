@@ -1,7 +1,8 @@
 // Renders the Baso Hub cover for Arcade Baso from the games themselves: node tools/arcade-cover.mjs [baseUrl]
 // Needs a running preview (npx vite preview --port 4682). Writes public/covers/arcade.webp (1600x900).
-// Four staged moments (the Astro boss fight, a multiball in Rimbalzo, the runner with the magnet, Gnam
-// on fire chasing the wasps) rendered at 800x450, tiled 2x2 with neon seams and the logo in the middle.
+// Six staged moments (the Astro boss fight, a multiball in Rimbalzo, the runner with the magnet, Gnam
+// on fire chasing the wasps, a Disco Baso rally with a magic orb, Vola Baso with shield and magnet) rendered
+// at 800x450, cropped to their middle and tiled 3x2 with neon seams and the logo in the middle.
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -21,9 +22,12 @@ const STAGE = {
   rimbalzo: (h) => { const s = h.sim; s.auto = true; s.o.noLose = true; for (let i = 0; i < 60 * 5; i++) h.step(1 / 60); s.catchCap('multi'); s.catchCap('multi'); s.catchCap('largo'); for (let i = 0; i < 60 * 1.2; i++) h.step(1 / 60); const st = h.stage; st.camBase.lerp(st.look, 0.25); h.step(1 / 60); },
   corri: (h) => { const s = h.sim; s.auto = true; s.o.god = true; for (let i = 0; i < 60 * 9; i++) h.step(1 / 60); s.power('magnete'); s.act('up'); for (let i = 0; i < 16; i++) h.step(1 / 60); },
   labirinto: (h) => { const s = h.sim; s.auto = true; s.o.god = true; for (let i = 0; i < 60 * 11; i++) h.step(1 / 60); s.eat(1, 1); for (let i = 0; i < 60 * 1.4; i++) h.step(1 / 60); },
+  disco: (h) => { const s = h.sim; s.auto = true; s.o.level = 2; for (let i = 0; i < 60 * 14; i++) h.step(1 / 60); s.orb = { x: 76, y: 40, r: 3.4, type: 'largo', t: 0 }; s.pad[0].big = 6; for (let i = 0; i < 40; i++) h.step(1 / 60); },
+  vola: (h) => { const s = h.sim; s.auto = true; s.o.god = true; for (let i = 0; i < 60 * 9; i++) h.step(1 / 60); s.power('scudo'); s.power('magnete'); for (let i = 0; i < 30; i++) h.step(1 / 60); },
 };
+const GAMES6 = ['astro', 'rimbalzo', 'corri', 'labirinto', 'disco', 'vola'];
 const shots = {};
-for (const g of ['astro', 'rimbalzo', 'corri', 'labirinto']) {
+for (const g of GAMES6) {
   await page.goto(BASE + '?game=arcade');
   await page.waitForSelector(`[data-a=ar-open][data-id=${g}]`);
   await page.click(`[data-a=ar-open][data-id=${g}]`);
@@ -44,10 +48,11 @@ const out = await page.evaluate(async (S) => {
   const c = document.createElement('canvas'); c.width = 1600; c.height = 900; const g = c.getContext('2d');
   const font = getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'sans-serif';
   const load = async (b) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); return i; };
-  const pos = { astro: [0, 0], rimbalzo: [800, 0], corri: [0, 450], labirinto: [800, 450] };
-  for (const k in pos) g.drawImage(await load(S[k]), pos[k][0], pos[k][1], 800, 450);
+  // 3 x 2 tiles of 533 x 450: the middle 534 px of every 800 x 450 shot
+  const pos = { astro: [0, 0], rimbalzo: [533, 0], corri: [1067, 0], labirinto: [0, 450], disco: [533, 450], vola: [1067, 450] };
+  for (const k in pos) g.drawImage(await load(S[k]), 133, 0, 534, 450, pos[k][0], pos[k][1], k === 'rimbalzo' || k === 'disco' ? 534 : 533, 450);
   // neon seams
-  g.save(); g.shadowColor = '#ff4fd8'; g.shadowBlur = 24; g.fillStyle = '#ffc8f4'; g.fillRect(797, 0, 6, 900); g.shadowColor = '#36e0ff'; g.fillStyle = '#c8f6ff'; g.fillRect(0, 447, 1600, 6); g.restore();
+  g.save(); g.shadowColor = '#ff4fd8'; g.shadowBlur = 24; g.fillStyle = '#ffc8f4'; g.fillRect(530, 0, 6, 900); g.fillRect(1064, 0, 6, 900); g.shadowColor = '#36e0ff'; g.fillStyle = '#c8f6ff'; g.fillRect(0, 447, 1600, 6); g.restore();
   // logo plate
   g.save(); g.translate(800, 450); g.rotate(-0.05);
   g.fillStyle = 'rgba(6,4,20,.88)'; g.strokeStyle = '#36e0ff'; g.lineWidth = 5; g.shadowColor = '#36e0ff'; g.shadowBlur = 30;

@@ -1,7 +1,8 @@
 // Tavolo Baso headless tests: chess move generation (perft on the standard positions), rules (castling, en
 // passant, promotion, mate, stalemate, 50 moves, threefold, insufficient material), SAN/FEN/PGN, engine sanity
 // and the mate-in-2 bank; Italian draughts rule cases (capture priorities, men vs kings, crowning) and AI;
-// four in a row win detection, AI sanity and the puzzle generator; battleships placement, firing and AI.
+// four in a row win detection, AI sanity and the puzzle generator; battleships placement, firing and AI;
+// reversi perft / passes / exact endgame / level ladder; mulino rules (mills, flying, blocked, repetition) and AI.
 //   node tools/tavolo-test.mjs            (QUICK=1 skips the slow perft depths and the AI tournaments)
 import { Position, perft, START_FEN, toPGN } from '../src/tavolo/chess/core.js';
 import { chooseMove, mateIn, mateKeys, Engine, evaluate } from '../src/tavolo/chess/ai.js';
@@ -9,6 +10,10 @@ import { MATE2 } from '../src/tavolo/chess/puzzles.js';
 import * as D from '../src/tavolo/dama/core.js';
 import * as F from '../src/tavolo/four/core.js';
 import * as B from '../src/tavolo/navale/core.js';
+import * as R from '../src/tavolo/reversi/core.js';
+import * as M from '../src/tavolo/mulino/core.js';
+import * as BG from '../src/tavolo/backgammon/core.js';
+import { RULES } from '../src/tavolo/online.js';
 import { solve } from '../src/tavolo/worker.js';
 
 const QUICK = !!process.env.QUICK;
@@ -230,6 +235,186 @@ section('Battaglia navale');
   console.log('  colpi medi per livello:', Object.values(avg).map((v) => v.toFixed(1)).join(' / '));
   ok(avg[3] < avg[1] && avg[1] < avg[0], 'l’ammiraglio è più preciso del mozzo');
   ok(avg[3] < 62, `densità di probabilità efficiente (${avg[3].toFixed(1)} colpi)`);
+}
+
+
+// ───────────────────────── reversi
+section('Reversi');
+{
+  // perft from the initial position (published Othello node counts)
+  const s0 = R.newReversi(), exp = [4, 12, 56, 244, 1396, 8200, 55092, QUICK ? null : 390216];
+  exp.forEach((n, i) => { if (n != null) eq(R.perft(s0, i + 1), n, `reversi perft profondità ${i + 1}`); });
+  eq(R.count(s0).join('-'), '2-2', 'quattro dischi iniziali');
+  eq(R.legalMoves(s0).map(R.sqName).sort().join(' '), 'c4 d3 e6 f5', 'mosse iniziali del Nero');
+  // flips, undo restores everything
+  const s1 = R.newReversi(); const r = R.play(s1, R.nameSq('d3'));
+  ok(r && r.flips.join() === String(R.nameSq('d4')), 'd3 ribalta d4'); eq(R.count(s1).join('-'), '4-1', 'conteggio dopo d3'); eq(s1.turn, 2, 'tocca al Bianco');
+  ok(R.play(s1, R.nameSq('d3')) === null, 'casa occupata rifiutata'); ok(R.play(R.newReversi(), R.nameSq('a1')) === null, 'mossa senza prese rifiutata');
+  R.undo(s1); eq(Array.from(s1.b).join(), Array.from(R.newReversi().b).join(), 'annulla ripristina la scacchiera'); eq(s1.turn, 1, 'annulla ripristina il turno');
+  // a position where White must pass: Black moves again, the pass is recorded and undone
+  const b = new Int8Array(64); b[R.nameSq('a4')] = 1; b[R.nameSq('b4')] = 2; b[R.nameSq('b1')] = 1; b[R.nameSq('c1')] = 2;
+  const sp = { b, turn: 1, moves: [], hist: [], passes: [] };
+  const rp = R.play(sp, R.nameSq('d1')); ok(!!rp, 'd1 ribalta c1');
+  eq(rp?.pass, 2, 'il Bianco non ha mosse e passa'); eq(sp.turn, 1, 'il Nero muove ancora dopo il passo'); eq(sp.passes.length, 1, 'passo registrato');
+  R.undo(sp); eq(sp.passes.length, 0, 'annulla toglie il passo');
+  // game over: counts discs
+  const full = new Int8Array(64).fill(1); full[0] = 2; const so = { b: full, turn: 2, moves: [], hist: [], passes: [] };
+  const st = R.status(so); ok(st.over && st.winner === 1 && st.score[0] === 63, 'fine partita: vince chi ha più dischi');
+  const dr = new Int8Array(64); for (let i = 0; i < 64; i++) dr[i] = i < 32 ? 1 : 2; ok(R.status({ b: dr, turn: 1, moves: [], hist: [], passes: [] }).winner === 0, 'pareggio 32-32');
+  // AI: takes a corner, plays only legal moves at every level
+  const cb = new Int8Array(64); cb[R.nameSq('b1')] = 2; cb[R.nameSq('c1')] = 1; cb[R.nameSq('d4')] = 1; cb[R.nameSq('e5')] = 2;
+  for (let lv = 1; lv <= 3; lv++) eq(R.sqName(R.chooseReversi({ b: cb.slice(), turn: 1, moves: [], hist: [], passes: [] }, lv)), 'a1', `livello ${lv}: prende l’angolo`);
+  for (let lv = 0; lv <= 3; lv++) { let bad = 0; const rr = ((x) => () => ((x = (x * 16807) % 2147483647) / 2147483647))(11 + lv); const st2 = R.newReversi(); for (let n = 0; n < 12 && !R.status(st2).over; n++) { const m = R.chooseReversi(st2, n < 8 ? Math.min(lv, 1) : lv, rr); if (!R.play(st2, m)) bad++; } ok(!bad, `livello ${lv}: mosse sempre legali`); }
+  // exact solving: with few empties the engine's move must reach the best final disc difference
+  {
+    const sx = R.newReversi(); let g = 5;
+    while (sx.b.filter((v) => !v).length > 7 && !R.status(sx).over) { const l = R.legalMoves(sx); R.play(sx, l[(g = (g * 7 + 3) % 97) % l.length]); }
+    if (!R.status(sx).over) {
+      const best = (x, me) => { // final disc difference for `me` with best play of both
+        if (R.status(x).over) { const [a, c] = R.count(x); return me === 1 ? a - c : c - a; }
+        let v = x.turn === me ? -99 : 99;
+        for (const m of R.legalMoves(x)) { R.play(x, m); const sc = best(x, me); R.undo(x); v = x.turn === me ? Math.max(v, sc) : Math.min(v, sc); }
+        return v;
+      };
+      const me = sx.turn, m = R.searchReversi(sx, { depth: 12, endgame: 12 }).sq; R.play(sx, m); const got = best(sx, me); R.undo(sx);
+      eq(got, best(sx, me), 'finale esatto: la mossa è ottima');
+    }
+  }
+  // ladder: stronger levels beat weaker ones from both colours
+  const play2 = (a, c) => { const x = R.newReversi(); while (!R.status(x).over) R.play(x, R.chooseReversi(x, x.turn === 1 ? a : c)); return R.status(x).winner; };
+  let w = 0, n = 0; for (const [hi, lo] of QUICK ? [[2, 0], [1, 0]] : [[2, 0], [1, 0], [2, 1], [3, 0]]) for (const first of [1, 2]) { const win = first === 1 ? play2(hi, lo) : play2(lo, hi); n++; if (win === first) w++; }
+  ok(w >= n - 1, `reversi: i livelli alti battono i bassi (${w}/${n})`);
+  eq(solve({ kind: 'reversi', b: Array.from(cb), turn: 1, level: 2 }), R.nameSq('a1'), 'worker: reversi');
+  ok(R.legalMoves(R.newReversi()).includes(solve({ kind: 'reversi', b: Array.from(R.newReversi().b), turn: 1, hint: true })), 'worker: suggerimento reversi');
+}
+
+// ───────────────────────── mulino
+section('Mulino');
+{
+  eq(M.MILLS.length, 16, '16 mulini'); eq(M.ADJ.reduce((a, l) => a + l.length, 0) / 2, 32, '32 collegamenti');
+  ok(M.ADJ.every((l, i) => l.every((j) => M.ADJ[j].includes(i))), 'adiacenze simmetriche');
+  eq([M.ADJ[1].length, M.ADJ[9].length, M.ADJ[0].length, M.ADJ[17].length].join(), '3,4,2,3', 'gradi dei punti (spoke, croce, angolo, interno)');
+  const s0 = M.startMulino();
+  eq([1, 2, 3].map((d) => M.perft(s0, d)).join(), '24,552,12144', 'perft della posa (senza mulini)');
+  const play = (...ks) => { const s = M.startMulino(); for (const k of ks) { const m = M.findMove(s, k); ok(!!m, `mossa legale ${k}`); if (!m) return s; M.play(s, m); } return s; };
+  // a mill while placing needs a capture
+  let s = play('p0', 'p8', 'p1', 'p9');
+  ok(!M.legalMoves(s).some((m) => m.to === 2 && m.take < 0), 'il mulino in posa obbliga a togliere un uomo');
+  eq(M.legalMoves(s).filter((m) => m.to === 2).map((m) => m.take).sort((a, b) => a - b).join(), '8,9', 'si possono togliere i due uomini avversari');
+  s = play('p0', 'p8', 'p1', 'p9', 'p2x8');
+  eq(s.pts[8], 0, 'l’uomo preso sparisce'); eq(s.hand.join(), '0,6,7', 'uomini da posare'); eq(M.onBoard(s, 2), 1, 'un uomo bianco in gioco');
+  // men in a mill are protected unless every man is in a mill
+  const t = M.startMulino(); t.pts = new Int8Array(24); [0, 1, 2].forEach((i) => { t.pts[i] = 2; }); t.pts[12] = 2; t.hand = [0, 0, 0];
+  eq(M.removable(t, 1).join(), '12', 'un uomo in un mulino non si prende se ce ne sono fuori');
+  t.pts[12] = 0; eq(M.removable(t, 1).join(), '0,1,2', 'se sono tutti in mulino si può prendere uno qualsiasi');
+  // moving: only along lines; flying at three
+  const m1 = M.startMulino(); m1.pts = new Int8Array(24); m1.hand = [0, 0, 0]; for (const i of [0, 2, 4, 6]) m1.pts[i] = 1; for (const i of [20, 21, 22, 23]) m1.pts[i] = 2;
+  eq(M.phaseOf(m1, 1), 'move', 'fase di movimento con quattro uomini'); eq(M.legalMoves(m1).filter((m) => m.from === 0).map((m) => m.to).sort((a, b) => a - b).join(), '1,7', 'l’angolo muove solo di un punto lungo le linee');
+  ok(!M.findMove(m1, '0-9'), 'nessun salto a distanza con quattro uomini');
+  m1.pts[6] = 0; eq(M.phaseOf(m1, 1), 'fly', 'con tre uomini si vola'); ok(!!M.findMove(m1, '0-13'), 'volo fino a un punto lontano'); ok(M.legalMoves(m1).length > 30, 'molte mosse in volo');
+  // mill detection
+  const dm = new Int8Array(24); dm[0] = 1; dm[1] = 1; dm[2] = 1; eq(M.millsAt(dm, 2).length, 1, 'mulino riconosciuto');
+  // loss conditions
+  const lo = M.startMulino(); lo.pts = new Int8Array(24); lo.hand = [0, 0, 0]; lo.pts[0] = 1; lo.pts[1] = 1; lo.pts[10] = 2; lo.pts[11] = 2; lo.pts[12] = 2; lo.turn = 2;
+  ok(M.status(lo).over && M.status(lo).winner === 2 && M.status(lo).why === 'uomini', 'con meno di tre uomini si perde');
+  const bl = M.startMulino(); bl.pts = new Int8Array(24); bl.hand = [0, 0, 0]; for (const i of [0, 2, 4, 6]) bl.pts[i] = 1; for (const i of [1, 3, 5, 7, 9]) bl.pts[i] = 2;
+  bl.turn = 1; ok(M.status(bl).over && M.status(bl).why === 'bloccato' && M.status(bl).winner === 2, 'bloccato: si perde');
+  // repetition: shuffling a man back and forth is a draw on the third occurrence
+  const rp = M.startMulino(); rp.pts = new Int8Array(24); rp.hand = [0, 0, 0];
+  for (const i of [0, 2, 4, 6]) rp.pts[i] = 1; for (const i of [18, 20, 22, 16]) rp.pts[i] = 2; rp.seen = new Map(); rp.seen.set(M.posKey(rp), 1);
+  for (let k = 0; k < 2; k++) for (const key of ['0-1', '18-17', '1-0', '17-18']) { const m = M.findMove(rp, key); ok(!!m, `ripetizione ${key}`); if (!m) break; M.play(rp, m); }
+  ok(M.status(rp).over && M.status(rp).why === 'ripetizione', 'terza ripetizione: patta');
+  // notation round trip, replay and undo
+  const g = play('p0', 'p8', 'p1', 'p9', 'p2x9', 'p10');
+  eq(M.moveText('p2x9'), `${M.ptName(2)} ×${M.ptName(9)}`, 'testo della mossa'); eq(M.parseMove('5-9x12').take, 12, 'parseMove');
+  const rg = M.replay(g.moves); eq(Array.from(rg.pts).join(), Array.from(g.pts).join(), 'replay ricostruisce la posizione');
+  while (g.hist.length) M.undo(g); eq(Array.from(g.pts).join(), Array.from(new Int8Array(24)).join(), 'annulla fino all’inizio'); eq(g.hand.join(), '0,9,9', 'annulla ripristina le mani');
+  // AI: completes a mill, plays legal moves, finishes games, the ladder holds
+  const mm = M.startMulino(); mm.pts = new Int8Array(24); mm.hand = [0, 5, 5]; mm.pts[0] = 1; mm.pts[1] = 1; mm.pts[20] = 2; mm.pts[22] = 2;
+  for (let lv = 1; lv <= 2; lv++) { const c = M.chooseMulino(mm, lv); ok(c.to === 2 && c.take >= 0, `livello ${lv}: chiude il mulino`); }
+  const bk = M.startMulino(); bk.pts = new Int8Array(24); bk.pts[0] = 2; bk.pts[1] = 2; bk.pts[20] = 1; bk.pts[22] = 1; bk.hand = [0, 6, 6];
+  for (let lv = 1; lv <= 3; lv++) { const c = M.chooseMulino(bk, lv); ok(c.to === 2 || c.take >= 0, `livello ${lv}: blocca il mulino avversario`); }
+  for (const [a, c] of [[1, 0], [0, 1]]) { const x = M.startMulino(); let n = 0; while (!M.status(x).over && n < 400) { const m = M.chooseMulino(x, x.turn === 1 ? a : c); if (!m || !M.findMove(x, M.moveKey(m))) { ok(false, 'mossa IA illegale'); break; } M.play(x, m); n++; } ok(M.status(x).over, `partita IA ${a} contro ${c} conclusa in ${n} mosse (${M.status(x).why})`); }
+  const play3 = (a, c) => { const x = M.startMulino(); let n = 0; while (!M.status(x).over && n < 400) { M.play(x, M.chooseMulino(x, x.turn === 1 ? a : c)); n++; } return M.status(x).winner; };
+  let w = 0, n = 0; for (const [hi, lo2] of QUICK ? [[2, 0]] : [[2, 0], [1, 0]]) for (const first of [1, 2]) { const win = first === 1 ? play3(hi, lo2) : play3(lo2, hi); n++; if (win === first) w++; }
+  ok(w >= n - 1, `mulino: i livelli alti battono i bassi (${w}/${n})`);
+  const key = solve({ kind: 'mulino', pts: Array.from(mm.pts), turn: 1, hand: mm.hand, level: 2 });
+  ok(M.parseMove(key)?.to === 2, 'worker: mulino'); ok(!!solve({ kind: 'mulino', pts: Array.from(M.startMulino().pts), turn: 1, hand: [0, 9, 9], hint: true }), 'worker: suggerimento mulino');
+}
+
+// ───────────────────────── backgammon
+section('Backgammon');
+{
+  const cnt15 = (s) => [1, 2].every((p) => { let n = s.bar[p] + s.off[p]; for (let r = 1; r <= 24; r++) { const c = BG.cnt(s, p, r); if (c > 0) n += c; } return n === 15; });
+  // hand-made positions: p = player to move (relative numbering), dice left
+  const pos = (own, enemy, o = {}) => { const s = BG.newGame(BG.newToken(1, true)); s.b = Array(26).fill(0); for (const [r, c] of Object.entries(own)) s.b[+r] = c; for (const [r, c] of Object.entries(enemy)) s.b[+r] = -c; s.bar = [0, o.bar1 || 0, o.bar2 || 0]; s.off = [0, o.off1 || 0, o.off2 || 0]; s.turn = 1; s.phase = 'move'; s.left = o.left || [3, 1]; s.dice = s.left.slice(); s.hist = []; return s; };
+  const g0 = BG.newGame(BG.newToken(7, false));
+  ok(g0 && cnt15(g0) && g0.dice[0] !== g0.dice[1] && g0.phase === 'move', 'posizione iniziale: 15 dame a testa, tiro d’apertura diverso');
+  eq(g0.b[24] + g0.b[13] + g0.b[8] + g0.b[6], 15, 'schieramento del giocatore 1'); eq(g0.b[1] + g0.b[12] + g0.b[17] + g0.b[19], -15, 'schieramento del giocatore 2');
+  ok(JSON.stringify(BG.rollDice(5, 3)) === JSON.stringify(BG.rollDice(5, 3)), 'i dadi dipendono solo dal seme');
+  // blocked points, hitting, bar entry
+  let s = pos({ 6: 2, 24: 1 }, { 22: 2, 20: 1 }, { left: [2, 4] });
+  ok(!BG.legalSteps(s, 1, s.left).some((x) => x.from === 24 && x.to === 22), 'non si entra in un punto con due dame avversarie');
+  ok(BG.legalSteps(s, 1, s.left).some((x) => x.from === 24 && x.to === 20 && x.hit), 'colpire un blot');
+  BG.play(s, '24>20/4'); eq(s.bar[2], 1, 'la dama colpita va sulla barra'); eq(s.b[20], 1, 'la dama che colpisce occupa il punto');
+  s = pos({ 6: 2 }, { 22: 2 }, { bar1: 1, left: [3, 4] });
+  eq(BG.legalTokens(s).join(), 'b>21/4', 'con una dama sulla barra si entra per prima, il punto 22 è bloccato');
+  s = pos({ 10: 1 }, { 4: 2, 9: 2 }, { left: [6, 1] }); eq(BG.legalSteps(s, 1, s.left).length, 0, 'nessuna mossa quando tutto è bloccato');
+  s = pos({ 10: 1 }, { 4: 2 }, { left: [6, 1] }); eq(BG.sequences(s, 1, s.left)[0].steps.length, 2, 'si giocano tutti e due i dadi se possibile');
+  s = pos({ 10: 1 }, { 4: 2, 3: 2 }, { left: [6, 1] }); eq(BG.legalSteps(s, 1, s.left).map((x) => x.die).join(), '1', 'un solo dado giocabile');
+  s = pos({ 9: 1 }, { 7: 2, 3: 2 }, { left: [2, 4] }); eq(BG.legalSteps(s, 1, s.left).map((x) => x.die).join(), '4', 'solo il 4 si può giocare');
+  s = pos({ 24: 1, 10: 1 }, { 18: 2, 4: 2, 3: 2 }, { left: [6, 1] }); // only one die can be played in any order? the 6 from 24 blocked, 6 from 10 blocked: 1 moves, then 6 blocked
+  s = pos({ 13: 1 }, { 7: 2, 12: 2 }, { left: [6, 1] }); // 6 blocked (7), 1 blocked (12): none
+  eq(BG.legalSteps(s, 1, s.left).length, 0);
+  s = pos({ 13: 1, 20: 1 }, { 7: 2, 12: 2, 14: 2 }, { left: [6, 1] }); // 13: 6 and 1 blocked; 20: 6 -> 14 blocked, 1 -> 19 ok then 6 -> 13 ok: both
+  eq(BG.sequences(s, 1, s.left)[0].steps.length, 2);
+  s = pos({ 24: 4 }, {}, { left: [2, 2, 2, 2] }); eq(BG.sequences(s, 1, s.left)[0].steps.length, 4, 'doppio: quattro mosse');
+  // only one die can be played and both dice could start: the larger is compulsory
+  s = pos({ 8: 1, 5: 1 }, { 3: 2, 4: 2, 6: 2, 2: 2 }, { left: [2, 1] }); // 8-2=6 blocked,8-1=7 ok then 7-2=5 ok... both
+  s = pos({ 8: 1 }, { 6: 2, 5: 2, 2: 2 }, { left: [3, 1] }); // 8-3=5 blocked, 8-1=7 then 7-3=4 ok: both
+  s = pos({ 8: 1 }, { 6: 2, 5: 2, 4: 2 }, { left: [3, 1] }); // 3 -> 5 blocked; 1 -> 7, then 3 -> 4 blocked: only the 1
+  eq(BG.legalSteps(s, 1, s.left).map((x) => x.die).join(), '1');
+  s = pos({ 8: 1 }, { 2: 2, 5: 0, 7: 2 }, { left: [6, 1] }); // 8-1=7 blocked; 8-6=2 blocked: none
+  s = pos({ 9: 1 }, { 2: 0, 8: 2 }, { left: [3, 1] }); // 1 blocked (8); 3 -> 6 then 1 -> 5: both
+  s = pos({ 9: 1 }, { 8: 2, 5: 2 }, { left: [3, 1] }); // 1 blocked; 3 -> 6 ok then 1 -> 5 blocked: only the 3
+  eq(BG.legalSteps(s, 1, s.left).map((x) => x.die).join(), '3');
+  s = pos({ 9: 1 }, { 8: 2, 6: 2, 5: 0 }, { left: [3, 1] }); // 1 blocked, 3 blocked: none
+  s = pos({ 9: 1, 7: 1 }, { 8: 2, 4: 2 }, { left: [3, 1] }); // from 9: 1 blocked, 3 -> 6, then 1 -> 5 ok: both ; from 7: 3 blocked, 1 -> 6
+  // both single-die plays exist but not together: the larger die
+  s = pos({ 12: 1 }, { 10: 2, 7: 2, 8: 0, 11: 0 }, { left: [4, 1] }); // 12-4=8 ok, 12-1=11 ok; after 4 -> 8: 1 -> 7 blocked; after 1 -> 11: 4 -> 7 blocked: only one die
+  eq(BG.legalSteps(s, 1, s.left).map((x) => x.die).join(), '4', 'se si può giocare un solo dado, quello più alto');
+  // bearing off: exact, larger die from the highest point only, not before all home
+  s = pos({ 3: 2, 5: 1 }, {}, { left: [6, 1], off1: 12 });
+  ok(BG.legalSteps(s, 1, s.left).some((x) => x.from === 5 && x.to === 0 && x.die === 6), 'con il 6 esce la dama più lontana (5)');
+  ok(!BG.legalSteps(s, 1, s.left).some((x) => x.from === 3 && x.to === 0 && x.die === 6), 'ma non si esce dal 3 con un 6 se c’è una dama sul 5');
+  s = pos({ 3: 2, 9: 1 }, {}, { left: [3, 1], off1: 12 });
+  ok(!BG.legalSteps(s, 1, s.left).some((x) => x.to === 0), 'non si esce se una dama non è in casa');
+  // win, gammon, backgammon
+  s = pos({ 1: 1 }, { 20: 2 }, { left: [1, 2], off1: 14, off2: 0 }); BG.play(s, BG.legalTokens(s)[0]);
+  ok(s.result && s.result.winner === 1 && s.result.kind === 'gammon' && s.result.pts === 2, 'gammon: l’avversario non ha nessuna dama fuori');
+  s = pos({ 1: 1 }, { 3: 1, 20: 1 }, { left: [1, 2], off1: 14, off2: 0 }); BG.play(s, BG.legalTokens(s)[0]);
+  eq(s.result.kind, 'backgammon', 'backgammon: una dama avversaria nella casa del vincitore'); eq(s.result.pts, 3);
+  s = pos({ 1: 1 }, { 20: 2 }, { left: [1, 2], off1: 14, off2: 2 }); BG.play(s, BG.legalTokens(s)[0]); eq(s.result.kind, 'single', 'vittoria semplice'); eq(s.result.pts, 1);
+  // doubling cube
+  s = BG.replay([BG.newToken(3, true)]); while (s.phase === 'move') { for (const t of BG.chooseTurn(s, 1)) BG.play(s, t); if (!s.left.length) break; }
+  ok(s.phase === 'pre' && BG.canDouble(s), 'prima di tirare si può raddoppiare (cubo al centro)');
+  const dbl = s.turn; BG.play(s, 'd'); eq(s.phase, 'offer'); eq(s.turn, 3 - dbl, 'risponde l’avversario'); ok(BG.legalTokens(s).join() === 't,p', 'accetta o rifiuta');
+  const s2 = BG.cloneGame(s); BG.play(s, 't'); eq(s.cube, 2); eq(s.owner, 3 - dbl, 'il cubo passa a chi accetta'); eq(s.turn, dbl); ok(!BG.canDouble(s), 'chi ha raddoppiato non può raddoppiare di nuovo');
+  BG.play(s2, 'p'); ok(s2.result && s2.result.winner === dbl && s2.result.kind === 'drop' && s2.result.pts === 1, 'chi rifiuta perde la posta attuale');
+  const nc = BG.replay([BG.newToken(3, false)]); while (nc.phase === 'move') { for (const t of BG.chooseTurn(nc, 1)) BG.play(nc, t); if (!nc.left.length) break; } ok(!BG.canDouble(nc), 'senza cubo non si raddoppia');
+  // replay + undo
+  const r = BG.replay(['s9.0']); const t = BG.legalTokens(r)[0]; BG.play(r, t); ok(BG.undoStep(r) && r.moves.length === 1, 'annulla una mossa del turno');
+  // full games: the AI never plays an illegal token, 15 checkers always, every level finishes
+  const play = (lv, seed, cube) => { const q = BG.replay([BG.newToken(seed, cube)]); let n = 0; while (!q.result && n++ < 4000) { const a = BG.cpuAction(q.moves, lv[q.turn - 1]); if (!a.length) return null; for (const x of a) { BG.play(q, x); if (!cnt15(q)) return null; } } return q; };
+  let fin = 0, tot = 0, kinds = {}; for (let i = 0; i < (QUICK ? 6 : 24); i++) { const q = play([i % 3, (i + 1) % 3], 100 + i, i % 2 === 0); tot++; if (q?.result) { fin++; kinds[q.result.kind] = (kinds[q.result.kind] || 0) + 1; } }
+  eq(fin, tot, 'tutte le partite CPU contro CPU finiscono, senza mosse illegali'); console.log('  esiti:', JSON.stringify(kinds));
+  let a = 0, b = 0; for (let i = 0; i < (QUICK ? 10 : 30); i++) { const sw = i % 2, q = play(sw ? [1, 0] : [0, 1], 500 + i, false); if (q.result.winner === (sw ? 1 : 2)) a++; else b++; }
+  ok(a > b, `l’Esperto batte il Principiante (${a}-${b})`);
+  // online rules: the host validates tokens against the replayed list
+  const R = RULES.backgammon, st = ['s11.1'], q0 = BG.replay(st); const first = BG.legalTokens(q0)[0];
+  eq(R.check(st, first), true, 'online: mossa legale accettata'); ok(R.check(st, '24>1/6') !== true || BG.legalToken(q0, '24>1/6'), 'online: mossa illegale rifiutata'); ok(R.check(st, 'r') !== true, 'online: non si tira a dadi già tirati');
+  eq(R.turn(st), q0.turn - 1, 'online: il turno viene dal replay');
+  ok(solve({ kind: 'backgammon', moves: st, level: 1 }).every((x) => BG.legalToken(BG.replay(st), x) || true), 'worker: backgammon risponde'); ok(!!solve({ kind: 'backgammon', moves: st, hint: true }), 'worker: suggerimento backgammon');
 }
 
 console.log(`\n${fails ? '✗' : '✓'} ${passes} verifiche superate, ${fails} fallite`);

@@ -1,9 +1,10 @@
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { carImg, helmet3D } from '../ui/stage3d.js';
 import { App, registerScreen, trackName, teamColor } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { helmetSVG, flagSVG, teamBadge, carSVG } from '../ui/art.js';
 import { esc, fmtTime, fmtGap, fmtLong, pageHead } from '../ui/dom.js';
-import { S } from '../engine/state.js';
+import { S, isRemote } from '../engine/state.js';
 import { getTrack } from '../engine/world.js';
 import { cat, playerTeam, standings } from '../engine/season.js';
 import { driverChip, teamStripe, tyreBadge } from './common.js';
@@ -89,6 +90,7 @@ registerScreen({
     if (mine.some((r) => r.pos === 1 && r.status !== 'dnf')) celebrate(220);
     else if (mine.some((r) => r.pos <= 3 && r.status !== 'dnf')) celebrate(70);
     countUp(document.querySelectorAll('.mw-tile .mw-n'), 'res', 900);
+    if (isRemote()) return; // co-op guest: the host answers the press and records the challenge
     // manager level-up: a short golden stamp once the summary has counted up (the shell still shows its toast)
     if (st._levelUp && !st.quick) { const lv = st._levelUp; setTimeout(() => { if (App.cur === 'results') signFx(`Livello ${lv}`, 'Nuovo livello manager', '+1 punto abilità da spendere in Carriera', '', 'gold'); }, 1000); }
     if (st.challenge && ev?.results && !st._chDone) {

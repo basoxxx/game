@@ -66,6 +66,7 @@ function shell() {
     <div class="of-panel" id="of-panel" role="dialog" aria-modal="false"></div>
     <div class="of-race" id="of-race"></div>
     <div class="of-pops" id="of-pops" aria-hidden="true"></div>
+    <div class="of-combo" id="of-combo" aria-hidden="true"></div>
   </div>`;
 }
 
@@ -89,7 +90,7 @@ function drawBottom() {
       <button class="of-buy part ${s.coins >= pc && !full ? 'ok' : ''}" data-a="of-part" title="Cassa ricambi (P)">${icon('wrench')}<span><b>Ricambi · liv. ${D.partTier}</b><small>motore, aero, gomme o telaio</small></span><em>${coin(pc)}</em></button>
     </div>
     <div class="of-tools">
-      <button class="of-tool ${pairs ? 'ok' : ''}" data-a="of-mergeall" title="Unisci tutte le coppie (M)" ${D.mergeEvery || s.stats.merges >= 10 ? '' : 'disabled'}>${icon('swap')}<span>Unisci</span></button>
+      <button class="of-tool ${pairs ? 'ok' : ''}" data-a="of-mergeall" title="Unisci tutte le coppie (M)" ${D.mergeEvery || s.stats.merges >= 10 || (full && pairs) ? '' : 'disabled'}>${icon('swap')}<span>Unisci</span></button>
       <button class="of-tool adr ${s.charge >= 1 ? 'ok' : ''} ${adr ? 'live' : ''}" data-a="of-adr" title="Adrenalina: incasso ×2 (A)" style="--p:${Math.round((adr ? (s.adrUntil - now()) / (D.adrDur * 1000) : s.charge) * 100)}%">${icon('bolt')}<span>${adr ? C.fmtTime((s.adrUntil - now()) / 1000) : boost ? 'Turbo ' + C.fmtTime((s.boostUntil - now()) / 1000) : 'Adrenalina'}</span></button>
       <div class="of-scrap" data-a="of-scrap" title="Trascina qui per rottamare (X)" tabindex="0">${icon('trash')}<span>Rottama</span></div>
     </div>
@@ -245,10 +246,37 @@ function panelHelp() {
 // ───────── game actions
 function afterChange() { const s = S(); V.g?.setTrack(C.trackCars(s).map((i) => s.grid[i].t)); V.g?.drawLabels(); hudAll(); }
 function toast(t, x, kind = 'good') { try { App.toast(t, x, kind); } catch {} }
+// ───────── merge juice: chain counter, coin burst, haptics
+const buzz = (p) => { try { if (S()?.opt?.vibrate !== false) navigator.vibrate?.(p); } catch {} };
+function chainHit() {
+  const s = S(), t = now();
+  V.chain = t - (V.chainT || 0) < 2600 ? (V.chain || 0) + 1 : 1; V.chainT = t;
+  if (V.chain === 5) { C.progress(s, 'chain', 1); }
+  const el = document.getElementById('of-combo'); if (!el) return;
+  clearTimeout(V.chainTO);
+  if (V.chain >= 2) {
+    el.className = 'of-combo on' + (V.chain >= 5 ? ' hot' : ''); el.innerHTML = `<b>×${V.chain}</b><span>catena${V.chain >= 5 ? ' · missione!' : ''}</span>`;
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  }
+  V.chainTO = setTimeout(() => { const e = document.getElementById('of-combo'); if (e) e.className = 'of-combo'; V.chain = 0; }, 2600);
+}
+function coinBurst(to, item) {
+  const s = S(), box = document.getElementById('of-pops'); if (!s || !box || !V.g || document.hidden) return;
+  let p; try { p = V.g.project(V.g.pos(to)); } catch { return; }
+  const n = Math.min(14, 4 + (V.chain || 1) * 2 + (item?.k === 'car' ? Math.floor(item.t / 4) : 0));
+  for (let k = 0; k < n && box.childElementCount < 40; k++) {
+    const d = document.createElement('i'); d.className = 'of-bc';
+    const a = Math.random() * Math.PI * 2, r = 40 + Math.random() * 60;
+    d.style.cssText = `left:${p.x}px;top:${p.y}px;--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r - 50).toFixed(0)}px;--dl:${(Math.random() * 0.12).toFixed(2)}s`;
+    box.appendChild(d); setTimeout(() => d.remove(), 900);
+  }
+}
 function reactMove(res, to) {
   const s = S();
   if (res.type === 'merge') {
     advanceTut(0);
+    chainHit(); coinBurst(to, res.item);
+    if (res.newBest) buzz([18, 40, 28]); else if (res.newModel || res.newPart) buzz(14);
     try { res.newBest ? sfx.levelup() : sfx.ok(); } catch {}
     if (res.newModel) { const d = carDef(res.item.t); toast(`Nuovo modello: ${d.name}`, `${d.team} · ${classOf(d.t).name}. +1 gettone.`); }
     else if (res.newPart) toast(`${partName(res.item.p, res.item.t)}`, 'Nuovo livello di ricambio raggiunto!');
@@ -300,10 +328,33 @@ function scrap(i, ask = true) {
 }
 function buy() {
   const s = S(); const r = C.buyCar(s);
-  if (!r.ok) { try { sfx.bad(); } catch {} if (r.why === 'full') toast('Officina piena', 'Unisci le auto uguali o rottama quelle che non servono.', 'bad'); return; }
+  if (!r.ok) { try { sfx.bad(); } catch {} if (r.why === 'full') toast('Officina piena', 'Premi «Unisci» per unire le coppie, o rottama quelle che non servono.', 'bad'); return false; }
   try { sfx.coin(); } catch {}
   advanceTut(1);
   V.g?.sync(s.grid); afterChange();
+  return true;
+}
+// long press on "Compra": keeps buying (faster and faster) while coins and free slots last
+function bindHoldBuy(bot) {
+  let delay = 0, rep = 0, iv = 0, n = 0;
+  const stop = () => { clearTimeout(delay); clearInterval(iv); delay = iv = 0; };
+  const down = (e) => {
+    const b = e.target.closest?.('[data-a="of-buy"]'); if (!b || (e.button !== undefined && e.button > 0)) return;
+    stop(); n = 0;
+    delay = setTimeout(() => {
+      V.holdSwallow = Date.now() + 700; // the click that ends the press must not buy one more
+      const go = () => { if (!buy()) { stop(); return; } V.holdSwallow = Date.now() + 700; n++; if (n === 6 || n === 14) { clearInterval(iv); iv = setInterval(go, n === 6 ? 70 : 40); } };
+      if (!buy()) { stop(); return; }
+      iv = setInterval(go, 120);
+    }, 450);
+  };
+  const click = (e) => { if (V.holdSwallow && Date.now() < V.holdSwallow && e.target.closest?.('[data-a="of-buy"]')) { e.stopPropagation(); e.preventDefault(); V.holdSwallow = 0; } };
+  bot.addEventListener('pointerdown', down); bot.addEventListener('click', click, true);
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, stop);
+  bot.addEventListener('pointerleave', stop);
+  window.addEventListener('blur', stop);
+  return () => { stop(); bot.removeEventListener('pointerdown', down); bot.removeEventListener('click', click, true); for (const ev of ['pointerup', 'pointercancel']) window.removeEventListener(ev, stop);
+    bot.removeEventListener('pointerleave', stop); window.removeEventListener('blur', stop); };
 }
 function buyPartCrate() {
   const s = S(); const r = C.buyPart(s);
@@ -349,6 +400,7 @@ function startRace(evId, grade) {
 function endRace(ev, grade, car, res) {
   const s = S();
   const out = C.raceReward(s, ev, grade, res.win, now());
+  if (ev.type === 'drag' && res.perfects) C.progress(s, 'perfect', res.perfects);
   advanceTut(3);
   try { res.win ? sfx.win() : sfx.bad(); } catch {}
   const hud = document.getElementById('of-race');
@@ -378,7 +430,9 @@ function stopRace() {
 function step() {
   const s = S(); if (!s) return;
   const t = now(), dt = (t - V.lastT) / 1000; V.lastT = t;
-  if (dt > 60) { s.lastSeen = t - dt * 1000; const o = C.applyOffline(s, t); if (o) welcomeBack(o); }
+  // a long gap (hidden tab throttled to a few ticks, sleeping laptop) must not be paid at the full online rate
+  // with boosts: anything over 5 s is paid like time away (offline efficiency); the welcome modal only from 60 s
+  if (dt > 5) { s.lastSeen = t - dt * 1000; const o = C.applyOffline(s, t, 5); if (o && o.away >= 60) welcomeBack(o); }
   else if (dt > 0) {
     const ev = C.tick(s, dt, t);
     for (const e of ev) {
@@ -458,6 +512,7 @@ registerScreen({
       console.error(e);
       stage.innerHTML = `<div class="of-loading">Impossibile avviare la grafica 3D: ${esc(e.message || String(e))}</div>`;
     }
+    V.holdOff?.(); const botEl = document.getElementById('of-bot'); V.holdOff = botEl ? bindHoldBuy(botEl) : null;
     V.lastT = now(); V.saveT = now();
     V.timer = setInterval(step, 200);
     V.onHide = () => { if (document.hidden) save(); else V.lastT = Math.min(V.lastT, now()); };
@@ -468,7 +523,7 @@ registerScreen({
   },
   unmount() {
     save();
-    clearInterval(V.timer); V.timer = 0;
+    clearInterval(V.timer); V.timer = 0; V.holdOff?.(); V.holdOff = null;
     document.removeEventListener('visibilitychange', V.onHide); window.removeEventListener('pagehide', save);
     if (V.race) { V.race.destroy(); V.race = null; }
     V.g?.destroy(); V.g = null; V.sel = -1;

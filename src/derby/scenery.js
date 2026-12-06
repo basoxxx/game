@@ -109,8 +109,8 @@ export function buildGround(game) {
   const sTex = surfaceTex(v);
   // the ground shader samples only the colour maps of the track surface and of the rock faces:
   // their normal / roughness maps (~4 MB) are never downloaded
-  const surf = { map: sTex ? null : loadTex(`tex/${surfId}_diff_1k.jpg`) };
-  const rock = { map: loadTex('tex/rocky_trail_diff_1k.jpg') };
+  const surf = { map: sTex ? null : loadTex(`tex/${surfId}_diff_1k.webp`) };
+  const rock = { map: loadTex('tex/rocky_trail_diff_1k.webp') };
   const tint = sTex ? sTex.tint : v.surface === 'asphalt' ? '0.6,0.6,0.62' : v.surface === 'mud' ? '0.42,0.31,0.21' : v.stadium ? '0.85,0.66,0.48' : '0.95,0.82,0.62';
   const mud = v.surface === 'mud' ? 1 : 0;
   mat.onBeforeCompile = (sh) => {

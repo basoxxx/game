@@ -12,6 +12,7 @@ import { itemModel, carModel, disposeModels } from './models.js';
 
 export const CELL = 2.4;
 const sigOf = (it) => (!it ? '' : it.k === 'car' ? `c${it.t}:${PART_IDS.map((p) => it.parts[p] || 0).join('.')}` : it.k === 'part' ? `p${it.p}${it.t}` : `x${it.c}${it.t}${it.p || ''}`);
+const IDLE_MS = 20000; // no animation or input for this long → ~10 fps
 const ease = (t) => 1 - Math.pow(1 - t, 3);
 const back = (t) => { const c = 2.2; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 
@@ -48,7 +49,7 @@ export class Garage3D {
     ]);
     this.bindInput();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(root);
-    this.last = performance.now();
+    this.last = performance.now(); this.lastRender = 0; this.lastActive = this.last; this.frames = 0; this.renders = 0; this.kv = new THREE.Vector3();
     this.loop = this.loop.bind(this); this.raf = requestAnimationFrame(this.loop);
   }
 
@@ -152,6 +153,7 @@ export class Garage3D {
 
   // ───────── items
   sync(grid, instant = false) {
+    this.wake();
     for (let i = 0; i < grid.length; i++) {
       const it = grid[i], sg = sigOf(it), cur = this.objs[i];
       if (cur && cur.sig === sg) continue;
@@ -311,6 +313,7 @@ export class Garage3D {
   setSelected(i) { this.sel = i; this.paint(); this.drawLabels(); }
   setCursor(i) { this.cursor = i; this.paint(); }
   paint(dragFrom = -1) {
+    this.wake();
     for (let i = 0; i < this.pads.length; i++) {
       const m = this.pads[i].material;
       let c = 0x000000, k = 0;
@@ -333,12 +336,14 @@ export class Garage3D {
     const cv = this.cv;
     let down = null;
     const onDown = (e) => {
+      this.wake();
       if (this.paused || (e.button !== undefined && e.button > 0)) return;
       const p = this.floorAt(e.clientX, e.clientY); const i = p ? this.slotAt(p) : -1;
       down = { id: e.pointerId, x: e.clientX, y: e.clientY, i, drag: false };
       try { cv.setPointerCapture(e.pointerId); } catch {}
     };
     const onMove = (e) => {
+      this.wake();
       if (!down || e.pointerId !== down.id) {
         if (e.pointerType === 'mouse' && !this.paused) { const p = this.floorAt(e.clientX, e.clientY); const i = p ? this.slotAt(p) : -1; cv.style.cursor = i >= 0 && this.grid?.[i] ? 'grab' : ''; }
         return;
@@ -411,8 +416,15 @@ export class Garage3D {
   loop(now) {
     if (this.dead) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
-    if (this.paused || this.lost || document.hidden) return;
+    if (this.paused || this.lost || document.hidden) { this.last = now; return; }
+    this.frames++;
+    // frame cap: full rate only while something animates or the user interacts, ~30 fps otherwise, ~10 fps once idle for 20 s
+    const busy = this.tweens.length || this.fx.length || this.dragging >= 0 || this.kick > 0;
+    if (busy) this.lastActive = now;
+    const gap = busy ? 0 : now - this.lastActive > IDLE_MS ? 1000 / 10 : 1000 / 30;
+    if (now - this.lastRender < gap - 3) return;
+    this.lastRender = now; this.renders++;
+    const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now;
     this.updateTweens(dt); this.updateFx(dt);
     if (this.ring) this.updateTrack(dt);
     // idle life: crates wiggle, the selected item bobs
@@ -423,11 +435,14 @@ export class Garage3D {
       r.o.position.y = i === this.sel ? 0.18 + Math.sin(t * 4) * 0.08 : 0;
       if (r.k === 'part') r.o.rotation.y = r.o.userData.rotY + t * 0.6;
     }
-    if (this.kick > 0 && this.baseCam) { this.kick = Math.max(0, this.kick - dt * 0.6); this.cam.position.copy(this.baseCam).add(new THREE.Vector3((Math.random() - 0.5) * this.kick, (Math.random() - 0.5) * this.kick, 0)); }
+    if (this.kick > 0 && this.baseCam) { this.kick = Math.max(0, this.kick - dt * 0.6); this.cam.position.copy(this.baseCam); this.cam.position.x += (Math.random() - 0.5) * this.kick; this.cam.position.y += (Math.random() - 0.5) * this.kick; }
     else if (this.baseCam) this.cam.position.copy(this.baseCam);
     this.renderer.render(this.scene, this.cam);
     this.guard.tick();
   }
+  // wake the frame cap (state changed from outside: sync, paint, input)
+  wake() { this.lastActive = performance.now(); }
+  debugInfo() { const now = performance.now(), busy = !!(this.tweens.length || this.fx.length || this.dragging >= 0 || this.kick > 0); return { frames: this.frames, renders: this.renders, idle: !busy && now - this.lastActive > IDLE_MS, busy }; }
   destroy() {
     this.dead = true; cancelAnimationFrame(this.raf); this.ro?.disconnect(); this.unbind?.();
     for (const c of [...this.world.children]) c.traverse((m) => { if (m.isMesh) { m.geometry?.dispose?.(); m.material?.map?.dispose?.(); m.material?.dispose?.(); } });

@@ -4,13 +4,15 @@ import { esc } from './ui/dom.js';
 import { sfx, music, setAudioScene, AUDIO_BUSES, applyVolumes } from './ui/audio.js';
 import { S, saveGame, getSettings, setSettings } from './engine/state.js';
 import { initGamepad, moveFocus, rumble } from './ui/gamepad.js';
-import { maybeTour } from './ui/tour.js';
+const maybeTour = (id) => import('./ui/tour.js').then((m) => m.maybeTour(id)).catch((e) => console.warn(e)); // the guided tour is code-split
 import { fmtM, playerTeam, cat, getTrack } from './engine/basics.js';
 import { disposeStage, freezeStage } from './ui/stage3d.js';
 import { installSaveGuard, rescueSnapshot } from './ui/savesafe.js';
 import { openPalette } from './ui/palette.js';
 import { hubOwnGL, hubMoods } from './hub/registry.js';
 import { applyAccessibility } from './ui/a11y.js';
+import { onScreen } from './platform/progress.js';
+import { setWakeLock } from './platform/wakelock.js';
 
 const screens = {};
 const PHONE = window.matchMedia('(max-width: 760px)'); // same breakpoint as the phone shell in v5.css
@@ -157,12 +159,12 @@ export const App = {
     if (e.key === '?') { e.preventDefault(); this.shortcuts(); return; }
     // Management shell shortcuts
     if (S() && !s?.full) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); globalActions['quick-save'](); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (this.guard && this.guard('quick-save', null, 'key') === false) return; globalActions['quick-save'](); return; }
       if ((e.altKey && e.key === 'ArrowLeft') || e.key === 'Backspace') { e.preventDefault(); this.back(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const m = /^Digit(\d)$/.exec(e.code);
       if (m) { const n = NAV[(+m[1] + 9) % 10]; if (n && n.id !== this.cur) { sfx.click(); this.go(n.id); } return; }
-      if (e.key === 'Enter' && !tgt?.closest?.('button, [data-a]')) { sfx.click(); globalActions.continue(); }
+      if (e.key === 'Enter' && !tgt?.closest?.('button, [data-a]')) { if (this.guard && this.guard('continue', null, 'key') === false) return; sfx.click(); globalActions.continue(); }
     }
   },
   shortcuts() {
@@ -185,11 +187,18 @@ export const App = {
     if (type === 'click') sfx.click();
     if (name === 'nav') { this.go(el.dataset.to, { ...el.dataset }); return; }
     if (name === 'close-modal') { this.closeModal(); return; }
+    // co-op: a pre-hook can refuse an action (the partner's car, a host-only step) or adjust it (speed)
+    if (this.guard) { let ok = true; try { ok = this.guard(name, el, type) !== false; } catch (x) { console.warn('guard', x); } if (!ok) return; }
     const handlers = (document.querySelector('.modal-wrap') && this.modalActions) || screens[this.cur]?.actions || {};
     const fn = handlers[name] || screens[this.cur]?.actions?.[name] || globalActions[name];
     if (fn) fn.call(screens[this.cur], el, e);
+    if (fn && this.afterEvent) { try { this.afterEvent(name, el, type); } catch (x) { console.warn('afterEvent', x); } }
   },
+  // co-op hooks (src/coop): guard(name, el, type) -> false refuses an action; goGuard(id, params) -> false keeps
+  // the current screen; afterEvent(name, el, type) runs after every handled action
+  guard: null, goGuard: null, afterEvent: null,
   go(id, params = {}) {
+    if (this.goGuard) { let ok = true; try { ok = this.goGuard(id, params) !== false; } catch (x) { console.warn('goGuard', x); } if (!ok) return; }
     // code-split screen not here yet: keep the current one on screen until its chunk arrives
     if (!screens[id]) {
       this._want = id;
@@ -218,6 +227,9 @@ export const App = {
     // the live race views own a WebGL context of their own: hand ours back before they start
     if (id === 'weekend' || id === 'rally' || id === 'derby' || id === 'voragine' || id === 'orda' || id === 'orda-modes' || id === 'orda-versus' || hubOwnGL.has(id)) disposeStage();
     this.cur = id; this.params = params;
+    // platform: XP for entering a game screen (once per entry), and no screen dimming inside a game
+    const gid = onScreen(id);
+    setWakeLock(!!gid && gid !== 'apex' || id === 'weekend' || id === 'rally');
     this.closeModal();
     document.querySelector('.coach')?.remove();
     setAudioScene(id);
@@ -331,6 +343,7 @@ export const App = {
           <button class="btn icon-btn ghost" data-a="mixer" data-tip="Audio: musica, motori, effetti" aria-label="Audio">${icon(getSettings().sound === false && getSettings().music === false ? 'mute' : 'volume')}</button>
           <button class="btn icon-btn ghost" data-a="nav" data-to="howto" data-back="${this.cur}" data-tip="Come si gioca: guida e tour (F1)" aria-label="Guida">${icon('help')}</button>
           <button class="btn icon-btn ghost" data-a="shortcuts" data-tip="Comandi: tastiera e controller (?)" aria-label="Comandi">${icon('gamepad')}</button>
+          <button class="btn icon-btn ghost tb-coop" data-a="coop" data-tip="Gioca in co-op: un amico gestisce la squadra con te" aria-label="Gioca in co-op">${icon('users')}</button>
           <button class="btn icon-btn ghost" data-a="quick-save" data-tip="Salvataggio rapido (Ctrl+S)" aria-label="Salva">${icon('save')}</button>
           <button class="btn icon-btn ghost" data-a="nav" data-to="settings" data-back="${this.cur}" data-tip="Impostazioni" aria-label="Impostazioni">${icon('settings')}</button>
         </div>
@@ -480,6 +493,7 @@ const globalActions = {
   'crash-reload-now'() { location.reload(); },
   notes() { App.openNotes(); },
   mixer() { App.audioMixer(); },
+  coop() { import('./coop/panel.js').then((m) => m.openCoopPanel()).catch((e) => console.warn('coop', e)); },
   'quick-save'() { if (saveGame()) { App.toast('Partita salvata', `Slot ${S().slot}`, 'good'); sfx.ok(); } else App.toast('Salvataggio fallito', '', 'bad'); },
   'to-menu'() { App.confirm('Tornare al menu?', 'La partita verrà salvata automaticamente.', () => { saveGame(); App.go('menu'); }); },
   continue() {
@@ -586,6 +600,17 @@ function initTooltips() {
     hide(); cur = el;
     timer = setTimeout(show, wasOn ? 40 : 380);
   });
+  // touch screens have no hover: a long press (about half a second) shows the tooltip and swallows the tap that ends it
+  let lp = 0, lpEl = null, lpX = 0, lpY = 0, swallow = 0;
+  document.addEventListener('touchstart', (e) => {
+    clearTimeout(lp); const t = e.touches[0]; lpX = t.clientX; lpY = t.clientY;
+    lpEl = e.target.closest?.('[data-tip]'); if (!lpEl) return;
+    lp = setTimeout(() => { hide(); cur = lpEl; mx = lpX; my = lpY; show(); swallow = Date.now() + 1500; clearTimeout(lp); setTimeout(hide, 3500); }, 520);
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (Math.hypot(t.clientX - lpX, t.clientY - lpY) > 10) clearTimeout(lp); }, { passive: true });
+  document.addEventListener('touchend', () => clearTimeout(lp), { passive: true });
+  document.addEventListener('touchcancel', () => clearTimeout(lp), { passive: true });
+  document.addEventListener('click', (e) => { if (swallow > Date.now()) { swallow = 0; e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('mousedown', hide, true);
   document.addEventListener('wheel', hide, { passive: true, capture: true });
   document.addEventListener('keydown', hide, true);

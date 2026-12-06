@@ -43,7 +43,7 @@ export class IngorgoGame {
   constructor(root, o) {
     this.root = root; this.o = o; this.L = o.level;
     this.B = compile(this.L); this.s0 = initState(this.B, this.L); this.s = this.s0.slice();
-    this.hist = []; this.moves = 0; this.time = 0; this.started = false; this.done = false; this.paused = false;
+    this.hist = []; this.moves = 0; this.time = 0; this.started = !!o.corsa; this.done = false; this.paused = false;
     this.hinted = false; this.hints = 0; this.undos = 0; this.restarts = 0;
     this.theme = THEMES.find((t) => t.id === o.theme) || THEMES[0];
     this.tier = o.tier || 'high';
@@ -61,7 +61,7 @@ export class IngorgoGame {
         <button class="ig-b" data-k="pause" aria-label="Pausa (Esc)">${icon('pause')}</button>
         <div class="ig-title"><b>${this.o.title || 'Ingorgo'}</b><span>${this.o.sub || ''}</span></div>
         <div class="ig-stats">
-          <div class="ig-st"><b id="ig-mv">0</b><span>mosse</span></div>
+          <div class="ig-st ig-mvw gold" title="Sei sul percorso ottimale"><b id="ig-mv">0</b><span>mosse</span></div>
           <div class="ig-st ig-par" title="Stelle: ★★★ entro ${a3} mosse, ★★ entro ${b2}"><b>${L.opt}</b><span>minimo</span></div>
           <div class="ig-st ${L.time ? 'ig-timed' : ''}" id="ig-tmw"><b id="ig-tm">${L.time ? fmtT(L.time) : '0:00'}</b><span>${L.time ? 'restano' : 'tempo'}</span></div>
           <div class="ig-stars" id="ig-stars" aria-label="Stelle"><i class="on">★</i><i class="on">★</i><i class="on">★</i></div>
@@ -587,7 +587,7 @@ export class IngorgoGame {
     if (x === B.rx) return -1;
     return -2;
   }
-  canPlay() { return !this.paused && !this.done && !this.busy; }
+  canPlay() { return !this.paused && !this.done && !this.busy && !this.demo; }
   pointerDown(e) {
     if (!this.canPlay() || this.drag) return;
     this.commitPending();
@@ -767,7 +767,7 @@ export class IngorgoGame {
     this.hist.push(this.s.slice());
     const from = m[0] >= 0 ? this.s[m[0]] : this.s[B.n];
     this.s = apply(B, this.s, m);
-    this.moves++; this.started = true;
+    this.moves++; if (!this.demo) this.started = true;
     if (m[0] < 0) { snd.ferry(); }
     else {
       const v = this.vs[m[0]], c = v.c;
@@ -783,8 +783,8 @@ export class IngorgoGame {
     // hint followed?
     if (this.hintMove && this.hintMove[0] === m[0] && this.hintMove[1] === m[1]) this.clearHint(); else if (this.hintMove) this.clearHint();
     this.syncHud();
-    if (isGoal(B, this.s)) this.win();
-    else if (B.hasArrows) this.checkDead();
+    if (isGoal(B, this.s)) { if (this.demo) this.demoEnd(); else this.win(); }
+    else if (!this.demo) { this.evalPath(); if (B.hasArrows) this.checkDead(); }
     return true;
   }
   // One-way streets (Centro Storico, some rush hours) can trap the red car for good: after each move the
@@ -818,7 +818,7 @@ export class IngorgoGame {
     this.deadSeq = (this.deadSeq || 0) + 1; this.root.classList.remove('ig-dead');
     if (this.B.hasArrows && this.deadAt) this.checkDead();
     if (this.B.hasLights) this.syncLights();
-    this.clearHint(); snd.undo(); this.syncHud();
+    this.clearHint(); snd.undo(); this.syncHud(); this.evalPath();
   }
   reenter(i, p) {
     const v = this.vs[i], c = v.c, B = this.B, size = c.ax === 0 ? B.w : B.h;
@@ -833,9 +833,70 @@ export class IngorgoGame {
     if (!this.hist.length) return;
     for (let i = 0; i < this.B.n; i++) if (this.s[i] === EXITED) this.reenter(i, this.s0[i]);
     this.s = this.s0.slice(); this.hist = []; this.moves = 0; this.restarts++; this.deadSeq = (this.deadSeq || 0) + 1; this.deadAt = 0; this.root.classList.remove('ig-dead');
-    if (this.L.time) { this.time = 0; this.started = false; }
-    this.syncLights(); this.clearHint(); snd.undo(); this.syncHud();
+    if (this.L.time && !this.o.corsa) { this.time = 0; this.started = false; }
+    this.syncLights(); this.clearHint(); snd.undo(); this.syncHud(); this.evalPath();
     this.msg('Si ricomincia!', 1200);
+  }
+  // ---------------------------------------------------------------- optimal path tracking
+  // After every move the solver (worker) measures how many moves are still needed: moves + remaining ===
+  // optimal means the player is still on a shortest solution (gold counter). Once the best reachable total
+  // exceeds the 3-star (then the 2-star) limit, a warning says the star is gone.
+  async evalPath() {
+    if (this.demo || this.done) return;
+    const seq = this._pseq = (this._pseq || 0) + 1, moves = this.moves, L = this.L;
+    let n = null;
+    if (!moves) n = L.opt;
+    else { try { const res = await job('solve', { level: L, state: Array.from(this.s) }); n = res ? res.n : Infinity; } catch { return; } }
+    if (seq !== this._pseq || this.done || this.demo || !this.root.isConnected) return;
+    const total = moves + n, [a3, b2] = starLimits(L.opt);
+    this.pathTotal = total;
+    const lvl = total <= L.opt ? 'gold' : total <= a3 ? 'ok' : total <= b2 ? 'lost3' : 'lost2';
+    const box = this.$('ig-mv')?.parentElement;
+    if (box) { box.classList.toggle('gold', lvl === 'gold'); box.classList.toggle('lost3', lvl === 'lost3'); box.classList.toggle('lost2', lvl === 'lost2'); box.title = lvl === 'gold' ? 'Sei sul percorso ottimale' : lvl === 'ok' ? 'Fuori dal percorso ottimale, ma la terza stella è ancora tua' : lvl === 'lost3' ? 'Terza stella persa' : 'Seconda stella persa'; }
+    const prev = this._lvl || 'gold'; this._lvl = lvl;
+    if (this.o.mode === 'zen' || n === Infinity) return;
+    const rank = { gold: 0, ok: 1, lost3: 2, lost2: 3 };
+    if (rank[lvl] > rank[prev]) {
+      if (lvl === 'lost3') this.msg(`Terza stella persa: da qui servono almeno ${total} mosse (limite ${a3})`, 3200, 'warn');
+      else if (lvl === 'lost2') this.msg(`Anche la seconda stella è a rischio: minimo ${total} mosse (limite ${b2})`, 3200, 'warn');
+      else if (lvl === 'ok' && total === a3) this.msg('Attenzione: un\u2019altra mossa fuori strada e perdi la terza stella', 3000, 'warn');
+      if (lvl !== 'ok' || total === a3) { try { snd.undo?.(); } catch {} }
+    } else if (rank[lvl] < rank[prev] && lvl === 'gold') this.msg('Di nuovo sul percorso ottimale', 1600);
+  }
+  // ---------------------------------------------------------------- solution playback (after solving)
+  async playSolution() {
+    if (!this.done || this.demo || this.busy) return false;
+    this.busy = true;
+    let res = null;
+    try { res = await job('solve', { level: this.L, state: Array.from(this.s0) }); } catch (e) { console.warn('solution', e); }
+    this.busy = false;
+    if (!res?.moves?.length || !this.root.isConnected) return false;
+    this.demoSaved = { hist: this.hist, moves: this.moves, started: this.started, time: this.time };
+    this.demo = { moves: res.moves, k: 0, fast: false };
+    this.hist = []; this.moves = 0;
+    for (let i = 0; i < this.B.n; i++) if (this.s[i] === EXITED) this.reenter(i, this.s0[i]);
+    this.s = this.s0.slice(); this.barrierUp = 0;
+    this.syncLights(); this.clearHint(); snd.undo(); this.syncHud();
+    this.msg(`Soluzione ottimale · ${res.moves.length} mosse`, 1500);
+    this._demoT = setTimeout(() => this.demoStep(), 900);
+    return true;
+  }
+  demoStep() {
+    const D = this.demo; if (!D || this.dead) return;
+    const m = D.moves[D.k++];
+    this.msg(`Soluzione ottimale · mossa ${D.k}/${D.moves.length}`, 4000);
+    if (m[0] >= 0) this.sel = m[0];
+    if (!this.commit(m)) { this.demoEnd(); return; }
+    if (this.demo && D.k < D.moves.length) this._demoT = setTimeout(() => this.demoStep(), D.fast ? 140 : 1050);
+  }
+  skipDemo() { if (this.demo) { this.demo.fast = true; clearTimeout(this._demoT); this._demoT = setTimeout(() => this.demoStep(), 60); } }
+  demoEnd() {
+    clearTimeout(this._demoT);
+    const S = this.demoSaved; this.demo = null;
+    if (S) { this.hist = S.hist; this.moves = S.moves; this.started = S.started; this.time = S.time; }
+    this.sel = -2; this.syncHud();
+    this.msg('Fine della soluzione', 1400);
+    this._demoEndT = setTimeout(() => this.o.onDemoEnd?.(), 1100);
   }
   async hint() {
     if (!this.canPlay()) return;
@@ -933,7 +994,7 @@ export class IngorgoGame {
     // ferry
     if (this.ferry) {
       const drag = this.drag?.ferry;
-      if (!drag) { const target = this.s[B.n], k = 160; this.fvel += ((target - this.fvp) * k - this.fvel * 2 * Math.sqrt(k)) * dt; this.fvp += this.fvel * dt; if (Math.abs(target - this.fvp) < 0.001 && Math.abs(this.fvel) < 0.01) { this.fvp = target; this.fvel = 0; } }
+      if (!drag) { const target = this.s[B.n], k = 160, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; for (let q = 0; q < n; q++) { this.fvel += ((target - this.fvp) * k - this.fvel * 2 * Math.sqrt(k)) * h; this.fvp += this.fvel * h; } if (Math.abs(target - this.fvp) < 0.001 && Math.abs(this.fvel) < 0.01) { this.fvp = target; this.fvel = 0; } }
       this.placeFerry();
       if (this.ferryShake > 0) { this.ferryShake -= dt; this.ferry.position.x += Math.sin(this.clock * 60) * 0.03 * this.ferryShake; }
       this.ferry.position.y = Math.sin(this.clock * 1.7) * 0.012;
@@ -983,7 +1044,9 @@ export class IngorgoGame {
     else if (!v.dragging) {
       const target = v.kbTarget ?? this.s[v.i];
       if (target !== EXITED) {
-        const k = 190; v.vel += ((target - v.vp) * k - v.vel * 2 * Math.sqrt(k) * 0.9) * dt; v.vp += v.vel * dt;
+        // sub-stepped: one big frame (dt up to 0.1 on a slow device) would make this stiff spring diverge
+        const k = 190, n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n;
+        for (let q = 0; q < n; q++) { v.vel += ((target - v.vp) * k - v.vel * 2 * Math.sqrt(k) * 0.9) * h; v.vp += v.vel * h; }
         if (Math.abs(target - v.vp) < 0.0008 && Math.abs(v.vel) < 0.01) { v.vp = target; v.vel = 0; }
       }
     }
@@ -1044,7 +1107,7 @@ export class IngorgoGame {
   solveNow() { const r = solve(this.B, this.s, 300000); return r ? r.moves : null; }
 
   destroy() {
-    cancelAnimationFrame(this.raf); clearTimeout(this._endT); clearTimeout(this._msgT); clearTimeout(this._pendT); clearTimeout(this._deadT); this.deadSeq = (this.deadSeq || 0) + 1;
+    cancelAnimationFrame(this.raf); clearTimeout(this._endT); clearTimeout(this._msgT); clearTimeout(this._pendT); clearTimeout(this._deadT); clearTimeout(this._demoT); clearTimeout(this._demoEndT); this.dead = true; this.deadSeq = (this.deadSeq || 0) + 1;
     window.removeEventListener('keydown', this.onKD, true);
     window.removeEventListener('pointermove', this.onPM); window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
     document.removeEventListener('visibilitychange', this.onVis);

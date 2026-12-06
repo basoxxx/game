@@ -3,7 +3,11 @@ export const SAVE_PREFIX = 'apexdynasty_save_';
 export const SETTINGS_KEY = 'apexdynasty_settings';
 export const SLOTS = [1, 2, 3, 4, 5];
 
-export const G = { state: null };
+export const G = { state: null, remote: false };
+// co-op guest: the career lives on the host's computer; this copy is a mirror and never writes a save slot
+// (two windows of the same browser share localStorage)
+export function setRemote(b) { G.remote = !!b; }
+export function isRemote() { return G.remote; }
 
 export function setState(s) { G.state = s; }
 export function S() { return G.state; }
@@ -11,6 +15,7 @@ export function S() { return G.state; }
 function storage() { try { return window.localStorage; } catch { return null; } }
 
 export function saveGame(slot = G.state?.slot) {
+  if (G.remote) return true; // co-op guest: only the host saves
   if (!G.state || !slot) return false;
   if (G.state.ironman && G.state.slot && slot !== G.state.slot) slot = G.state.slot; // Ironman: one save per career, no copies
   const st = storage(); if (!st) return false;

@@ -8,10 +8,13 @@ import { listSaves } from '../engine/state.js';
 import { introSeen } from './intro-flag.js';
 import { vgLoad, vgBestOverall } from '../voragine/store.js';
 import { ordaLoad, ordaStars } from '../orda/store.js';
-import { launcherModes } from '../orda/modes-entries.js';
+import { launcherModes, dailyStatus as ordaDaily } from '../orda/modes-entries.js';
 import { baseDesc, baseSummary } from '../orda/base/badge.js';
 import { HUB_GAMES } from '../hub/registry.js';
+import { getProfile, setIdentity, isFav, toggleFav, avatarSvg, levelInfo, dailyStreak } from '../platform/profile.js';
+import { initProgress, registerScreens, syncDailies, checkAchievements } from '../platform/progress.js';
 import '../styles/launcher.css';
+import '../styles/platform.css';
 
 const LAST = 'sala_last_game';
 const lastGame = () => { try { return localStorage.getItem(LAST) || ''; } catch { return ''; } };
@@ -28,7 +31,13 @@ function continueCareer() {
 
 // Key art rendered from the games themselves (tools/covers.mjs → public/covers). SVG art is the fallback.
 export const COVERS = { apex: 'covers/apex.webp', voragine: 'covers/voragine.webp', derby: 'covers/derby.webp', orda: 'covers/orda.webp' };
-const coverOf = (id) => (COVERS[id] ? `<img class="bh-cover-img" src="./${COVERS[id]}" alt="" decoding="async" onerror="this.remove()">` : '');
+// thumb = Home-grid card: the 480-px copy (tools/cover-thumbs.py), falling back to the full art when a game has none yet
+const coverOf = (id, lazy = false, thumb = false) => {
+  const full = COVERS[id]; if (!full) return '';
+  const src = thumb ? full.replace(/\.webp$/, '-480.webp') : full;
+  const onerr = thumb ? `if(!this.dataset.f){this.dataset.f=1;this.src='./${full}'}else this.remove()` : 'this.remove()';
+  return `<img class="bh-cover-img" src="./${src}" alt="" decoding="async" ${lazy ? 'loading="lazy" ' : ''}onerror="${onerr}">`;
+};
 const ART = {
   apex: () => `<svg viewBox="0 0 320 180" aria-hidden="true"><defs><linearGradient id="lg-a" x1="0" x2="1"><stop offset="0" stop-color="#e5141b"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient><filter id="lg-g"><feGaussianBlur stdDeviation="4"/></filter></defs>
     <path d="M30 130 C 60 40, 120 40, 150 90 S 230 150, 260 70 S 300 30, 300 30" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="22" stroke-linecap="round"/>
@@ -58,6 +67,8 @@ export const GAMES = [
     id: 'apex', category: 'Gestionali', section: 'Manager', title: 'Apex Dynasty', genre: 'Gestionale motorsport', accent: '#e5141b',
     desc: 'Guida la tua scuderia in Formula, Formula Apex 2, Rally ed Endurance: vettura, piloti, sponsor e strategia di gara.',
     stat: () => { const s = lastSave(); return s ? `${esc(s.team || 'Carriera')} · Stagione ${s.season}` : 'Nessuna carriera ancora: inizia la tua dinastia'; },
+    tags: ['gestionale', 'motorsport', 'formula', 'rally', 'endurance', 'cooperativa'], players: { local: [1, 1], online: [2, 2] }, online: true, // online = co-op (codice → coop screen)
+    achievements: [{ id: 'p10', name: 'Team principal', desc: 'Apri Apex Dynasty 10 volte', plays: 10 }, { id: 'w10', name: 'Campione', desc: 'Vinci 10 gare', wins: 10 }],
     play: () => App.go(introSeen() ? 'menu' : 'intro'),
     modes: [
       { id: 'continue', icon: 'play', name: 'Continua carriera', desc: () => { const s = lastSave(); return s ? `${esc(s.team || '')} · Stagione ${s.season} · Round ${Math.min(s.round + 1, s.total)}/${s.total}` : ''; }, when: () => !!lastSave(), go: continueCareer, tag: 'Riprendi' },
@@ -67,6 +78,8 @@ export const GAMES = [
       { id: 'champ', icon: 'trophy', name: 'Campionato personalizzato', desc: 'Piste, punteggi, sprint, meteo e griglia a tua scelta.', go: () => App.go('mode-champ') },
       { id: 'daily', icon: 'calendar', name: 'Sfida del giorno', desc: 'Una sfida nuova ogni giorno, uguale per tutti.', go: () => App.go('mode-daily') },
       { id: 'tp', icon: 'hourglass', name: 'Team Principal a tempo', desc: 'Mini-stagione di 3 gare con gettoni sviluppo.', go: () => App.go('mode-tp') },
+      { id: 'coop', icon: 'users', name: 'Gioca in co-op', desc: 'Due team principal, una squadra: ospita un amico o entra con il suo codice.', tag: 'Nuovo', go: () => App.go('menu', { coop: 1 }) },
+      { id: 'coop-join', icon: 'right', name: 'Entra in una co-op', desc: 'Hai un codice da un amico? Entra nella sua partita e guida un’auto della sua squadra.', go: () => App.go('coop', { manual: 1 }) },
       { id: 'pitwall', icon: 'display', name: 'Collega muretto box', desc: 'Usa questo dispositivo come secondo schermo della gara: tempi, strategia, diretta.', go: () => App.go('pitwall', { code: null }) },
     ],
   },
@@ -74,6 +87,8 @@ export const GAMES = [
     id: 'derby', category: 'Corse', section: 'Flatout', title: 'Scontro Totale', genre: 'Guida · corse a contatto', accent: '#ffb000',
     desc: 'Prendi il volante: corse a contatto, salti, lamiere che volano e il derby della distruzione.',
     stat: () => { const p = derbyProg(); return p?.races ? `${p.wins || 0} vittorie su ${p.races} eventi` : 'Fisica vera, auto che si ammaccano'; },
+    tags: ['corse', 'derby', 'distruzione', 'guida'], players: { local: [1, 1] },
+    achievements: [{ id: 'p10', name: 'Pilota da demolizione', desc: 'Apri Scontro Totale 10 volte', plays: 10 }, { id: 'w10', name: 'Re del derby', desc: 'Vinci 10 eventi', wins: 10 }],
     play: () => App.go('derby', { from: 'launcher' }),
     modes: [
       { id: 'carriera', icon: 'star', name: 'Carriera', desc: 'Coppe in sequenza: medaglie, crediti e nuove auto.', go: () => App.go('derby', { from: 'launcher', tab: 'carriera' }) },
@@ -85,7 +100,9 @@ export const GAMES = [
   {
     id: 'voragine', category: 'Arcade', section: 'Voragine', title: 'Voragine', genre: 'Arcade · città', accent: '#8b5cff',
     desc: 'Sei una voragine che si apre in città: inghiotti tutto ciò che è più piccolo di te, cresci e divora le voragini rivali.',
-    stat: () => { const p = vgLoad(); const b = vgBestOverall(p); return b ? `Record ${b.toLocaleString('it-IT')} punti · ${p.games} partite` : '2 minuti, una città intera da divorare'; },
+    stat: () => { const p = vgLoad(); const b = vgBestOverall(p); return b ? `Record ${b.toLocaleString('it-IT')} punti · ${p.games} partite` : '2 minuti, 7 città e 26 missioni da divorare'; },
+    tags: ['arcade', 'città', 'voragine', 'battaglia'], players: { local: [1, 1] },
+    achievements: [{ id: 'p10', name: 'Fame nera', desc: 'Apri Voragine 10 volte', plays: 10 }, { id: 'w10', name: 'Divoratrice', desc: 'Vinci 10 partite', wins: 10 }],
     play: () => App.go('voragine', { from: 'launcher' }),
     modes: [
       { id: 'quick', icon: 'play', name: 'Gioca subito', desc: () => { const p = vgLoad(); return `Ultima scelta: ${({ classica: 'Classica', battaglia: 'Battaglia', solitaria: 'Solitaria' })[p.mode] || 'Classica'}`; }, go: () => App.go('voragine', { from: 'launcher', quick: 1 }), tag: 'Via!' },
@@ -98,6 +115,9 @@ export const GAMES = [
     id: 'orda', category: 'Arcade', section: 'Orda', title: 'Orda', genre: 'Arcade · assalto', accent: '#2f80ff',
     desc: 'Spara un’orda di fagiolini blu, moltiplicala nelle porte, schiva le trappole e travolgi la fortezza rossa.',
     stat: () => { const p = ordaLoad(); return p.games ? `Livello ${Math.min(p.next, 30)} · ★ ${ordaStars(p)} · ${p.wins} vittorie` : '30 livelli, 6 fortezze, 4 campioni'; },
+    tags: ['arcade', 'orda', 'assalto', 'cooperativa'], players: { local: [1, 2] },
+    daily: () => ({ name: 'Sfida del giorno', done: !!ordaDaily().rec?.won, go: () => launcherModes(App).find((m) => m.id === 'sfida')?.go() }),
+    achievements: [{ id: 'p10', name: 'Capobranco', desc: 'Apri Orda 10 volte', plays: 10 }, { id: 'w10', name: 'Travolgente', desc: 'Vinci 10 livelli', wins: 10 }],
     play: () => App.go('orda', { from: 'launcher' }),
     modes: [
       { id: 'gioca', icon: 'play', name: 'Gioca', desc: () => { const p = ordaLoad(); return p.next > 30 ? 'Campagna completata: rigioca per le stelle.' : `Livello ${p.next}: continua la campagna.`; }, go: () => App.go('orda', { from: 'launcher', quick: 1 }), tag: 'Via!' },
@@ -119,20 +139,122 @@ for (const h of HUB_GAMES) {
   GAMES.push({ ...h, plug: true, stat: h.stat || (() => ''), play: () => h.play(App), modes: (h.modes || []).map((m) => Object.defineProperties({ ...m, go: () => m.go(App) }, Object.getOwnPropertyDescriptor(m, 'tag')?.get ? { tag: Object.getOwnPropertyDescriptor(m, 'tag') } : {})) });
 }
 
-let keyH = null, sel = null;
-const cur = () => GAMES.find((g) => g.id === sel) || GAMES.find((g) => g.id === lastGame()) || GAMES[0];
+// ---- platform: profile, progress, wake lock (src/platform) ------------------------------------------------
+initProgress(App, GAMES);
+registerScreens(HUB_GAMES);
 
+// ---- view state (module level: survives App.refresh) --------------------------------------------------------
+let keyH = null, sel = 'home', Q = '', CAT = '', TOG = '', JC = '', JG = '';
+const ORDER = () => ['home', ...GAMES.map((g) => g.id)];
+const game = (id) => GAMES.find((g) => g.id === id);
+const cur = () => (sel !== 'home' && game(sel)) || null; // null = Home view
+const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const catOf = (g) => g.category || g.section;
+const online = (g) => !!(g.online || g.players?.online);
+const together = (g) => (g.players?.local?.[1] || 1) > 1 || online(g);
+const players = (g) => { const l = g.players?.local, o = g.players?.online, r = (a) => (a[0] === a[1] ? `${a[0]}` : `${a[0]}-${a[1]}`); return [l && l[1] > 1 ? `${r(l)} locale` : '', o ? `${r(o)} online` : online(g) ? 'online' : ''].filter(Boolean).join(' · '); };
+const dailyOf = (g) => { if (!g.daily) return null; try { return g.daily(); } catch { return null; } };
+const targetOf = (g) => g.deepLink || Object.keys(g.screens || {})[0] || null;
+const matches = (g, q) => { if (!q) return true; const hay = norm([g.title, g.section, g.genre, catOf(g), g.desc, ...(g.tags || [])].join(' ')); return norm(q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w)); };
+
+// ---- Home ---------------------------------------------------------------------------------------------------
+function card(g, extra = '') {
+  const fav = isFav(g.id);
+  return `<div class="hb-card" role="button" data-a="bh-game" data-id="${g.id}" style="--acc:${g.accent}" tabindex="0" aria-label="${esc(g.title)}">
+    <div class="lg-art hb-art">${ART[g.id]()}${coverOf(g.id, true, true)}<div class="bh-cover-shade"></div></div>
+    <button class="hb-star ${fav ? 'on' : ''}" data-a="hb-fav" data-id="${g.id}" aria-pressed="${fav}" aria-label="${fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}: ${esc(g.title)}">${icon('star')}</button>
+    <div class="hb-body"><b>${esc(g.title)}</b>${extra || `<small>${esc(g.genre)}</small>`}</div>
+  </div>`;
+}
+const grid = (list, extra) => `<div class="hb-grid">${list.map((g) => card(g, extra ? extra(g) : '')).join('')}</div>`;
+
+function sectionDaily() {
+  const rows = GAMES.map((g) => ({ g, d: dailyOf(g) })).filter((x) => x.d);
+  if (!rows.length) return '';
+  const done = rows.filter((x) => x.d.done).length, streak = dailyStreak();
+  return `<section class="hb-sec" aria-label="Sfide di oggi"><h3 class="hb-h">${icon('calendar')} Sfide di oggi <em data-hb="daily-count">${done}/${rows.length}</em>${streak > 0 ? `<span class="hb-streak" title="Giorni consecutivi con almeno una sfida">${icon('burst')} serie ${streak}</span>` : ''}</h3>
+    <div class="hb-dailies">${rows.map(({ g, d }) => `<button class="hb-daily ${d.done ? 'done' : ''}" style="--acc:${g.accent}" data-a="hb-daily" data-id="${g.id}"><i>${icon(d.done ? 'check' : 'play')}</i><span><b>${esc(g.title)}</b><small>${esc(d.name || 'Sfida del giorno')}</small></span><em>${d.done ? 'Fatta' : 'Da fare'}</em></button>`).join('')}</div></section>`;
+}
+function sectionTogether() {
+  const list = GAMES.filter(together).filter((g) => TOG === 'local' ? (g.players?.local?.[1] || 1) > 1 : TOG === 'online' ? online(g) : true);
+  const onl = GAMES.filter(online);
+  const jg = onl.some((g) => g.id === JG) ? JG : onl[0]?.id || '';
+  return `<section class="hb-sec" aria-label="Gioca insieme"><h3 class="hb-h">${icon('users')} Gioca insieme</h3>
+    <div class="hb-chips" role="group" aria-label="Tipo di partita">${[['', 'Tutti'], ['local', 'Locale'], ['online', 'Online']].map(([v, l]) => `<button class="hb-chip ${TOG === v ? 'on' : ''}" aria-pressed="${TOG === v}" data-a="hb-tog" data-v="${v}">${l}</button>`).join('')}</div>
+    ${list.length ? grid(list, (g) => { const t = players(g); return t ? `<span class="hb-pl">${esc(t)}</span>` : ''; }) : '<p class="hb-empty">Nessun gioco con questa modalità.</p>'}
+    ${onl.length ? `<div class="hb-join"><label for="hb-code">${icon('link')} Entra con codice</label>
+      <input id="hb-code" class="hb-code" data-input="hb-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODICE" value="${esc(JC)}" aria-label="Codice della stanza">
+      <select id="hb-jg" data-change="hb-jg" aria-label="Gioco">${onl.map((g) => `<option value="${g.id}" ${g.id === jg ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}</select>
+      <button type="button" class="btn primary" data-a="hb-join">Entra</button></div>` : ''}
+  </section>`;
+}
+const CATS = () => { const m = new Map(); for (const g of GAMES) m.set(catOf(g), (m.get(catOf(g)) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]).map((x) => x[0]); };
+const chips = () => `<button class="hb-chip ${CAT ? '' : 'on'}" aria-pressed="${!CAT}" data-a="hb-cat" data-v="">Tutti</button>${CATS().map((c) => `<button class="hb-chip ${CAT === c ? 'on' : ''}" aria-pressed="${CAT === c}" data-a="hb-cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}`;
+
+// first visit: ask for a name once (it is the default player name in every online lobby); dismissible, never a modal
+const NAMEQ = 'baso_name_asked';
+const nameAsked = () => { try { return localStorage.getItem(NAMEQ) === '1'; } catch { return true; } };
+const setNameAsked = () => { try { localStorage.setItem(NAMEQ, '1'); } catch { /* */ } };
+function nameBanner() {
+  if (getProfile().named || nameAsked()) return '';
+  return `<div class="hb-name" role="group" aria-label="Il tuo nome"><label for="hb-nm">Come ti chiami?</label>
+    <input id="hb-nm" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Il tuo nome" aria-label="Il tuo nome">
+    <button type="button" class="btn primary sm" data-a="hb-name">Salva</button>
+    <button type="button" class="hb-x" data-a="hb-name-skip" aria-label="Più tardi">${icon('x')}</button></div>`;
+}
+
+function submitName() {
+  const v = (document.getElementById('hb-nm')?.value || '').trim();
+  if (!v) { document.getElementById('hb-nm')?.focus(); return; }
+  setIdentity({ name: v }); setNameAsked(); sfx.ok?.();
+  try { checkAchievements(); } catch { /* */ }
+  App.toast?.('Piacere!', `Ti chiamerai ${getProfile().name} nei giochi online.`, 'good');
+  App.refresh();
+}
+
+function homeBody() {
+  const filtering = !!(Q.trim() || CAT);
+  const all = GAMES.filter((g) => (!CAT || catOf(g) === CAT) && matches(g, Q));
+  const p = getProfile();
+  let h = '';
+  if (!filtering) {
+    h += nameBanner();
+    const rec = p.recent.map(game).filter(Boolean).slice(0, 4);
+    if (rec.length) h += `<section class="hb-sec" aria-label="Continua"><h3 class="hb-h">${icon('play')} Continua</h3>${grid(rec, (g) => { const t = g.stat(); return t ? `<span class="hb-pl">${t}</span>` : ''; })}</section>`;
+    const fav = p.favs.map(game).filter(Boolean);
+    if (fav.length) h += `<section class="hb-sec" aria-label="Preferiti"><h3 class="hb-h">${icon('star')} Preferiti</h3>${grid(fav)}</section>`;
+    h += sectionDaily() + sectionTogether();
+  }
+  h += `<section class="hb-sec" aria-label="Tutti i giochi"><h3 class="hb-h">${icon('board')} ${filtering ? 'Risultati' : 'Tutti i giochi'} <em>${all.length}</em></h3>${all.length ? grid(all) : `<p class="hb-empty" role="status">Nessun gioco trovato per «${esc(Q.trim())}»${CAT ? ` in ${esc(CAT)}` : ''}.</p>`}</section>`;
+  return h;
+}
+function home() {
+  return `<div class="hb-home">
+    <div class="hb-tools"><label class="hb-search">${icon('search')}<input id="hb-q" data-input="hb-q" type="search" placeholder="Cerca un gioco, un genere…" value="${esc(Q)}" autocomplete="off" aria-label="Cerca un gioco"></label>
+      <div class="hb-chips scroll" id="hb-chips" role="group" aria-label="Categorie">${chips()}</div></div>
+    <div id="hb-body">${homeBody()}</div></div>`;
+}
+// partial update: typing in the search box must not rebuild the input (it would lose focus)
+function refreshHome() {
+  const b = document.getElementById('hb-body'); if (!b) { App.refresh(); return; }
+  b.innerHTML = homeBody();
+  const c = document.getElementById('hb-chips'); if (c) c.innerHTML = chips();
+}
+
+// ---- game detail panel (unchanged shape) ----------------------------------------------------------------------
 function panel(g) {
   const modes = g.modes.filter((m) => !m.when || m.when());
+  const fav = isFav(g.id), pl = players(g);
   return `<section class="bh-panel" style="--acc:${g.accent}" aria-label="${esc(g.title)}">
     <div class="bh-hero">
       <div class="lg-art bh-cover">${ART[g.id]()}${coverOf(g.id)}<div class="bh-cover-shade"></div></div>
       <div class="bh-hero-body">
-        <div class="lg-tags"><span class="lg-genre">${esc(g.genre)}</span>${g.id === lastGame() ? '<span class="lg-lastp">Ultimo giocato</span>' : ''}</div>
+        <div class="lg-tags"><span class="lg-genre">${esc(g.genre)}</span>${g.id === lastGame() ? '<span class="lg-lastp">Ultimo giocato</span>' : ''}${pl ? `<span>${esc(pl)}</span>` : ''}</div>
         <h2>${esc(g.title)}</h2>
         <p>${esc(g.desc)}</p>
         <div class="lg-stat">${icon('star')}<span>${g.stat()}</span></div>
-        <button class="btn primary bh-play" data-a="lg-play" data-id="${g.id}">${icon('play')} Apri ${esc(g.title)}</button>
+        <div class="hb-actions"><button class="btn primary bh-play" data-a="lg-play" data-id="${g.id}">${icon('play')} Apri ${esc(g.title)}</button>
+          <button class="btn ghost hb-favbtn ${fav ? 'on' : ''}" data-a="hb-fav" data-id="${g.id}" aria-pressed="${fav}">${icon('star')} ${fav ? 'Nei preferiti' : 'Preferito'}</button></div>
       </div>
     </div>
     <h3 class="bh-modes-h">Modalità</h3>
@@ -140,70 +262,113 @@ function panel(g) {
   </section>`;
 }
 
+function profileChip() {
+  const p = getProfile(), li = levelInfo(p);
+  return `<button class="pf-chip ${p.named ? '' : 'new'}" data-a="lg-profile" aria-label="Profilo di ${esc(p.name)}, livello ${li.level}. Apri il profilo" data-tip="Profilo: nome, avatar e obiettivi">${avatarSvg(p.avatar, 40)}<span class="pf-meta"><b>${esc(p.name)}</b><small>Lv ${li.level}<span class="pf-xp"> · ${li.xp.toLocaleString('it-IT')} XP</span></small><i class="pf-bar"><u style="width:${(li.pct * 100).toFixed(1)}%"></u></i></span><span class="pf-go" aria-hidden="true">${icon('right')}</span></button>`;
+}
+
 registerScreen({
   id: 'launcher', full: true,
   render() {
     const g = cur();
-    return `<div class="lg-screen bh">
+    return `<div class="lg-screen bh ${g ? 'is-game' : 'is-home'}">
       <div class="lg-bg" aria-hidden="true"><i></i><i></i><i></i></div>
       <header class="lg-head bh-head">
-        <div class="bh-logo"><span class="bh-mark">B</span><div><div class="bh-word">Baso<span>Hub</span></div><div class="lg-eyebrow">${GAMES.length} giochi · ${[...new Set(GAMES.map((x) => x.category || x.section))].slice(0, 5).map(esc).join(' · ')}</div></div></div>
-        <nav class="bh-tabs ${GAMES.length > 4 ? 'many' : ''}" role="tablist" aria-label="Giochi">${GAMES.map((x, i) => `<div class="bh-tab ${x.id === g.id ? 'on' : ''}" role="tab" aria-selected="${x.id === g.id}" data-a="bh-game" data-id="${x.id}" style="--acc:${x.accent}${COVERS[x.id] ? `;--thumb:url(${new URL(COVERS[x.id], document.baseURI).href})` : ''}" tabindex="0">${i < 9 ? `<span class="kbd">${i + 1}</span>` : ''}<b>${esc(x.section)}</b><small>${esc(x.title)}</small></div>`).join('')}</nav>
+        <div class="bh-logo"><span class="bh-mark">B</span><div><div class="bh-word">Baso<span>Hub</span></div><div class="lg-eyebrow"><span data-hb="count">${GAMES.length} giochi</span><span class="bh-cats"> · ${[...new Set(GAMES.map(catOf))].slice(0, 5).map(esc).join(' · ')}</span></div></div></div>
+        ${profileChip()}
+        <nav class="bh-tabs many" role="tablist" aria-label="Giochi">
+          <div class="bh-tab bh-home-tab ${g ? '' : 'on'}" role="tab" aria-selected="${!g}" data-a="bh-game" data-id="home" style="--acc:#ffffff" tabindex="0"><span class="kbd">0</span><b>Home</b><small>Tutto il hub</small></div>
+          ${GAMES.map((x, i) => `<div class="bh-tab ${g && x.id === g.id ? 'on' : ''}" role="tab" aria-selected="${!!g && x.id === g.id}" data-a="bh-game" data-id="${x.id}" style="--acc:${x.accent}${COVERS[x.id] ? `;--thumb:url(${new URL(COVERS[x.id].replace(/\.webp$/, '-480.webp'), document.baseURI).href})` : ''}" tabindex="0">${i < 9 ? `<span class="kbd">${i + 1}</span>` : ''}<b>${esc(x.section)}</b><small>${esc(x.title)}</small></div>`).join('')}
+        </nav>
       </header>
-      ${panel(g)}
+      ${g ? panel(g) : home()}
       <footer class="lg-foot">
         <span class="ver-badge">v${__APP_VERSION__}</span>
         <button class="btn ghost sm" data-a="nav" data-to="settings" data-back="launcher">${icon('settings')} Impostazioni</button>
         ${window.apex?.quit ? `<button class="btn ghost sm" data-a="lg-quit">${icon('logout')} Esci</button>` : ''}
-        <span class="lg-note">1-9 o Q/E per cambiare gioco · Invio per giocare · Giochi di fantasia: nomi e marchi sono inventati</span>
+        <span class="lg-note">0-9 o Q/E per cambiare vista · Invio per giocare · Giochi di fantasia: nomi e marchi sono inventati</span>
       </footer>
     </div>`;
   },
   mount() {
     document.querySelector('.bh-tab.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
-    requestAnimationFrame(() => (document.querySelector('.bh-mode') || document.querySelector('.bh-play'))?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => (document.querySelector('.bh-mode') || document.querySelector('.bh-play') || document.querySelector('.hb-card'))?.focus({ preventScroll: true }));
     if (keyH) window.removeEventListener('keydown', keyH, true);
+    // Shoulder buttons (LB/RB) are handled by src/ui/gamepad.js: it clicks the next/previous [role=tab] of the
+    // header tablist. The launcher must NOT poll the pad itself (that loop used to be re-created on every refresh).
     keyH = (e) => {
       if (App.cur !== 'launcher' || document.querySelector('.modal-wrap') || e.ctrlKey || e.metaKey || e.altKey) return;
-      const i = GAMES.indexOf(cur());
-      const d = /^Digit([1-9])$/.exec(e.code);
+      if (e.target?.closest?.('input, textarea, select')) { if (e.code === 'Enter' && e.target.id === 'hb-nm') { e.preventDefault(); submitName(); } if (e.code === 'Enter' && e.target.id === 'hb-code') { e.preventDefault(); joinWithCode(JC, document.getElementById('hb-jg')?.value || JG); } if (e.code === 'Escape' && e.target.id === 'hb-q' && Q) { Q = ''; e.target.value = ''; refreshHome(); } return; }
+      const order = ORDER(), i = Math.max(0, order.indexOf(sel));
+      const d = /^Digit([0-9])$/.exec(e.code);
       let n = null;
-      if (d && GAMES[+d[1] - 1]) n = +d[1] - 1;
-      else if (e.code === 'KeyE' || e.code === 'PageDown') n = (i + 1) % GAMES.length;
-      else if (e.code === 'KeyQ' || e.code === 'PageUp') n = (i - 1 + GAMES.length) % GAMES.length;
-      if (n !== null) { e.preventDefault(); e.stopPropagation(); if (n !== i) { sel = GAMES[n].id; sfx.hover(); App.refresh(); } }
+      if (d && order[+d[1]]) n = +d[1];
+      else if (e.code === 'KeyE' || e.code === 'PageDown') n = (i + 1) % order.length;
+      else if (e.code === 'KeyQ' || e.code === 'PageUp') n = (i - 1 + order.length) % order.length;
+      else if (e.code === 'Escape' && sel !== 'home') n = 0; // from a game's detail back to Home
+      if (n !== null) { e.preventDefault(); e.stopPropagation(); if (order[n] !== sel) { sel = order[n]; sfx.hover(); App.refresh(); } }
     };
     window.addEventListener('keydown', keyH, true);
-    // controller shoulders switch game
-    let prev = [false, false];
-    const poll = () => {
-      if (App.cur !== 'launcher') return;
-      const p = [...(navigator.getGamepads?.() || [])].find(Boolean);
-      if (p) {
-        const now = [!!p.buttons[4]?.pressed, !!p.buttons[5]?.pressed];
-        if ((now[0] && !prev[0]) || (now[1] && !prev[1])) { const i = GAMES.indexOf(cur()); sel = GAMES[(i + (now[1] ? 1 : -1) + GAMES.length) % GAMES.length].id; sfx.hover(); App.refresh(); }
-        prev = now;
-      }
-      this._pad = requestAnimationFrame(poll);
-    };
-    cancelAnimationFrame(this._pad); this._pad = requestAnimationFrame(poll);
+    // daily challenges finished in the games since the last visit: credit XP and streak once
+    try { if (syncDailies(GAMES).credited) App.refresh(); } catch (e) { console.warn('dailies', e); }
   },
-  unmount() { window.removeEventListener('keydown', keyH, true); keyH = null; cancelAnimationFrame(this._pad); },
+  unmount() { window.removeEventListener('keydown', keyH, true); keyH = null; },
   actions: {
-    'bh-game'(el) { if (sel !== el.dataset.id) { sel = el.dataset.id; App.refresh(); } },
-    'bh-mode'(el) { const g = GAMES.find((x) => x.id === el.dataset.g), m = g?.modes.find((x) => x.id === el.dataset.m); if (!m) return; setLast(g.id); sel = g.id; sfx.ok?.(); m.go(); },
-    'lg-play'(el) { const g = GAMES.find((x) => x.id === el.dataset.id); if (!g) return; setLast(g.id); sel = g.id; sfx.ok?.(); g.play(); },
+    'bh-game'(el) { const id = el.dataset.id; if (sel !== id) { sel = id; App.refresh(); } },
+    'bh-mode'(el) { const g = game(el.dataset.g), m = g?.modes.find((x) => x.id === el.dataset.m); if (!m) return; setLast(g.id); sel = g.id; sfx.ok?.(); m.go(); },
+    'lg-play'(el) { const g = game(el.dataset.id); if (!g) return; setLast(g.id); sel = g.id; sfx.ok?.(); g.play(); },
     'lg-quit'() { App.confirm('Uscire?', 'Il gioco verrà chiuso.', () => window.apex?.quit?.()); },
+    'lg-profile'() { sfx.ok?.(); App.go('profile', { from: 'launcher' }); },
+    'hb-name'() { submitName(); },
+    'hb-name-skip'() { setNameAsked(); document.querySelector('.hb-name')?.remove(); },
+    'hb-fav'(el, e) {
+      e?.stopPropagation?.();
+      const on = toggleFav(el.dataset.id);
+      try { checkAchievements(); } catch { /* */ }
+      App.toast?.(on ? 'Aggiunto ai preferiti' : 'Tolto dai preferiti', game(el.dataset.id)?.title || '', '');
+      if (cur()) App.refresh(); else { refreshHome(); document.querySelector(`.hb-star[data-id="${el.dataset.id}"]`)?.focus({ preventScroll: true }); }
+    },
+    'hb-cat'(el) { CAT = el.dataset.v || ''; refreshHome(); },
+    'hb-tog'(el) { TOG = el.dataset.v || ''; App.refresh(); },
+    'hb-daily'(el) { const g = game(el.dataset.id), d = g && dailyOf(g); if (!d) return; setLast(g.id); sfx.ok?.(); (d.go || g.play)(App); },
+    'hb-q'(el) { Q = el.value; refreshHome(); },
+    'hb-code'(el) { const v = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); if (v !== el.value) el.value = v; JC = v; },
+    'hb-jg'(el) { JG = el.value; },
+    'hb-join'() { joinWithCode(JC, document.getElementById('hb-jg')?.value || JG); },
   },
 });
 
-// Deep links: ?game=apex|derby|voragine|orda skips the hub (handy for shortcuts and tests)
+// "Entra con codice" / ?join=CODE&g=game: open the online game's screen with params.join = CODE.
+// The game's screen reads App.params.join (and may also look at ?join= on boot, see launchParams()).
+export function joinWithCode(code, gid) {
+  const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const g = game(gid) || GAMES.find(online), t = g && (g.id === 'apex' ? 'coop' : targetOf(g));
+  if (c.length < 4) { App.toast('Codice incompleto', 'Il codice ha da 4 a 8 caratteri: te lo dà chi ha creato la stanza.', 'bad'); return false; }
+  if (!g || !online(g) || !t) { App.toast('Nessun gioco online', 'Scegli il gioco della stanza.', 'bad'); return false; }
+  JC = c; JG = g.id; setLast(g.id); sfx.ok?.();
+  if (g.id === 'apex') App.go('coop', { code: c }); // Apex co-op codes are handled by the coop screen (?coop=CODE)
+  else App.go(t, { join: c });
+  return true;
+}
+
+// Deep links: ?game=apex|derby|voragine|orda|<hub game> skips the hub (handy for shortcuts and tests);
+// ?join=CODE&g=<online game> opens that game's screen ready to join; ?join=CODE alone fills the code box.
+const qp = () => new URLSearchParams(location.search);
+{ const j = (qp().get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); if (j) { JC = j; JG = qp().get('g') || ''; } }
 export function launchTarget() {
   if (new URLSearchParams(location.search).has('pitwall')) return 'pitwall'; // ?pitwall=CODE|local: the pit wall second screen
-  const g = new URLSearchParams(location.search).get('game');
+  if (new URLSearchParams(location.search).has('coop')) return 'coop'; // ?coop=CODE|local: join an Apex co-op game
+  const q = new URLSearchParams(location.search);
+  const g = q.has('join') ? q.get('g') : q.get('game'); // ?join=CODE&g=<game>: an online room link (src/net/lobby.js)
+  if (g === 'profile') return 'profile'; // ?game=profile: the player profile
   if (g === 'apex') return 'menu';
   if (g === 'derby' || g === 'voragine' || g === 'orda') return g;
   const h = g && HUB_GAMES.find((x) => x.id === g);
   if (h) return h.deepLink || Object.keys(h.screens || {})[0] || null;
   return null;
+}
+// params for the launch screen: { join: CODE, local } for ?join=CODE&g=<game>[&local=1]
+export function launchParams() {
+  const q = new URLSearchParams(location.search);
+  return q.has('join') && launchTarget() ? { join: q.get('join'), local: q.get('local') === '1' } : {};
 }

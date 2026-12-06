@@ -14,7 +14,10 @@ export const radiusOf = (m) => Math.min(3.4, 0.55 + 0.07 * Math.sqrt(Math.max(0,
 export const lengthOf = (m) => Math.min((CAP - 16) * HS, 5 + Math.max(0, m) * 0.18);
 export const turnOf = (r) => 4.6 / (0.55 + r * 0.45);
 const CELL = 8;
+const NEAR_K = 1.5, NEAR_BONUS = 1.5; // near miss: head within r*1.5 of a rival body, length refunded
 const FOODCAP = 8000, SEGCAP = 40000;
+const ICE_GRIP = 0.28;               // turn rate multiplier on an ice patch
+const VENT_PER = 10, VENT_ON = 3, VENT_WARN = 1.3; // lava vent cycle (s): quiet, warning glow, eruption
 const TAU = Math.PI * 2;
 const wrap = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; };
 const hexNum = (h) => parseInt(h.slice(1), 16);
@@ -25,7 +28,7 @@ export class Snake {
     this.skin = o.skin || 'lime'; this.pattern = o.pattern || 'tinta'; this.hat = o.hat || 'nessuno';
     this.pers = o.pers || 'goloso';
     this.hx = new Float32Array(CAP); this.hz = new Float32Array(CAP); this.hn = 0;
-    this.alive = false; this.kills = 0; this.eaten = 0; this.best = 0; this.deaths = 0; this.powers = 0; this.boostT = 0;
+    this.alive = false; this.kills = 0; this.eaten = 0; this.best = 0; this.deaths = 0; this.powers = 0; this.boostT = 0; this.near = 0; this.nearAt = -9;
     this.thinkT = 0; this.boostHold = 0; this.respawnT = 0; this.power = null; this.placed = 0; this.aliveT = 0;
     this.input = { ta: null, turn: 0, boost: false };
     this.color = hexNum((SKINS.find((s) => s.id === this.skin) || SKINS[0]).c[0]);
@@ -85,6 +88,7 @@ export class Sim {
     this.powerT = 6;
     this.pal = this.arena.pal.map(hexNum);
     this.tmp = [0, 0];
+    this.zones = this.makeZones();
     this.missions = this.o.missions !== false ? pickMissions(this.rand, this.modeId, this.o.diff) : [];
     this.setup();
   }
@@ -92,7 +96,7 @@ export class Sim {
   // ---------- setup
   setup() {
     const o = this.o, names = [...AI_NAMES];
-    const np = this.mode.duo ? 2 : Math.max(1, Math.min(2, o.players || 1));
+    const np = this.mode.duo ? 2 : Math.max(1, Math.min(o.online ? 4 : 2, o.players || 1));
     const pl = o.playerLooks || [];
     for (let p = 0; p < np; p++) {
       const L = pl[p] || {};
@@ -162,9 +166,58 @@ export class Sim {
       c = this.pal[Math.floor(this.rand() * this.pal.length)];
     }
     this.fx[i] = x; this.fz[i] = z; this.fv[i] = v; this.fc[i] = c; this.fa[i] = 1; this.ft[i] = fresh; this.nFood++;
+    if (this.foodLog) this.foodLog.push([i, x, z, v, c, fresh]); // online host: the guests' mirrors replay these
     return i;
   }
-  killFood(i) { if (!this.fa[i]) return; this.fa[i] = 0; this.free.push(i); this.nFood--; }
+  killFood(i) { if (!this.fa[i]) return; this.fa[i] = 0; this.free.push(i); this.nFood--; if (this.foodLog) this.foodLog.push([i]); }
+
+  // ---------- arena hazards: lava vents (Vulcano) and ice patches (Ghiaccio), laid out from their own seeded stream
+  makeZones() {
+    const hz = this.arena.hazard; if (!hz) return [];
+    const r = rng((this.o.seed >>> 0) * 131 + 17), n = hz === 'lava' ? 8 : 7, rad = hz === 'lava' ? 7 : 17, out = [];
+    for (let t = 0; t < 400 && out.length < n; t++) {
+      const a = r() * TAU, d = (0.1 + Math.sqrt(r()) * 0.7) * this.R, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (out.some((q) => Math.hypot(q.x - x, q.z - z) < rad * 2 + 22)) continue;
+      out.push({ x, z, r: rad, ph: r() * VENT_PER, kind: hz });
+    }
+    return out;
+  }
+  // 0 quiet, 0.5 warning glow, 1 erupting (ice patches are always 1)
+  zoneLevel(q) {
+    if (q.kind !== 'lava') return 1;
+    const u = (this.time + q.ph) % VENT_PER;
+    return u >= VENT_PER - VENT_ON ? 1 : u >= VENT_PER - VENT_ON - VENT_WARN ? 0.5 : 0;
+  }
+  hazards(dt) {
+    if (!this.zones.length) return;
+    for (const s of this.snakes) {
+      if (!s.alive) continue;
+      s.slip = false;
+      for (const q of this.zones) {
+        if ((s.x - q.x) ** 2 + (s.z - q.z) ** 2 > (q.r + s.r * 0.4) ** 2) continue;
+        if (q.kind === 'ice') { s.slip = true; continue; }
+        if (s.spawnT > 0 || this.zoneLevel(q) < 1) continue;
+        // an erupting vent: the snake shrinks (never below a stub, never killed outright)
+        const before = s.m;
+        s.m = Math.max(START_MASS * 0.9, s.m - (9 + s.m * 0.07) * dt);
+        s.burned = (s.burned || 0) + (before - s.m); s.burnT = 0.3;
+        if (this.time - (s.burnAt ?? -9) > 1.1) { s.burnAt = this.time; this.events.push({ t: 'burn', s: s.id, x: s.x, z: s.z }); }
+      }
+    }
+  }
+  // the richest knot of food (coarse cells), for the off-screen arrow; null when nothing is worth a detour
+  bigPile(minV = 40) {
+    const cs = 14, acc = new Map();
+    for (let i = 0; i < FOODCAP; i++) {
+      if (!this.fa[i]) continue;
+      const k = Math.floor((this.fx[i] + this.W) / cs) * 4096 + Math.floor((this.fz[i] + this.W) / cs);
+      let c = acc.get(k); if (!c) acc.set(k, c = { v: 0, x: 0, z: 0 });
+      c.v += this.fv[i]; c.x += this.fx[i] * this.fv[i]; c.z += this.fz[i] * this.fv[i];
+    }
+    let best = null;
+    for (const c of acc.values()) if (c.v >= minV && (!best || c.v > best.v)) best = c;
+    return best ? { x: best.x / best.v, z: best.z / best.v, v: best.v } : null;
+  }
 
   // ---------- grids
   cell(x, z) {
@@ -235,6 +288,7 @@ export class Sim {
       if (s.ai) this.think(s, dt);
       this.move(s, dt);
     }
+    this.hazards(dt);
     this.eat(dt);
     this.collide();
     this.updateItems(dt);
@@ -262,7 +316,7 @@ export class Sim {
       if (inp.ta != null) s.ta = inp.ta;
       else if (inp.turn) s.ta = s.a + inp.turn * 1.2;
     }
-    const tr = turnOf(s.r) * (s.boosting ? 0.8 : 1);
+    const tr = turnOf(s.r) * (s.boosting ? 0.8 : 1) * (s.slip ? ICE_GRIP : 1);
     const d = wrap(s.ta - s.a), mx = tr * dt;
     s.a = wrap(s.a + (d > mx ? mx : d < -mx ? -mx : d));
     const pw = s.power?.type;
@@ -325,12 +379,13 @@ export class Sim {
       if (Math.hypot(s.x, s.z) > this.R - s.r * 0.6) { this.kill(s, null, 'wall'); continue; }
       const ghost = s.power?.type === 'ghost';
       if (ghost) continue;
-      let by = -1;
+      let by = -1, near = -1;
       this.eachSeg(s.x, s.z, s.r + 3.5, (i) => {
         const o = this.so[i]; if (o === s.id) return;
         const os = S[o]; if (os.spawnT > 0) return;
-        const dx = this.sx[i] - s.x, dz = this.sz[i] - s.z, rr = this.sr[i] + s.r * 0.78;
-        if (dx * dx + dz * dz < rr * rr) { by = o; return true; }
+        const dx = this.sx[i] - s.x, dz = this.sz[i] - s.z, rr = this.sr[i] + s.r * 0.78, d2 = dx * dx + dz * dz;
+        if (d2 < rr * rr) { by = o; return true; }
+        if (near < 0 && s.player >= 0) { const nr = this.sr[i] + s.r * NEAR_K; if (d2 < nr * nr) near = o; }
       });
       if (by >= 0) { this.kill(s, S[by], 'body'); continue; }
       // head to head: the smaller one loses (both if equal)
@@ -341,6 +396,11 @@ export class Sim {
           if (s.m < o.m) this.kill(s, o, 'head'); else if (s.m > o.m) this.kill(o, s, 'head'); else { this.kill(s, o, 'head'); this.kill(o, s, 'head'); }
           break;
         }
+      }
+      // near miss: the head grazed a rival's body without dying (small length refund, counts for the missions)
+      if (near >= 0 && s.alive && this.time - s.nearAt > 1.2) {
+        s.nearAt = this.time; s.near++; s.m += NEAR_BONUS;
+        this.events.push({ t: 'near', s: s.id, by: near, x: s.x, z: s.z });
       }
     }
   }
@@ -414,7 +474,7 @@ export class Sim {
         } else s.outT = 0;
       }
     }
-    if (mode === 'sopravvivenza') {
+    if (mode === 'sopravvivenza' && this.o.rivals !== 0) {
       // more and smarter rivals as time goes by
       const want = Math.min(16, this.mode.rivals + Math.floor(this.time / 30));
       while (S.length - this.players.length < want) { const s = this.addRival(); this.place(s, this.rivalMass(false)); }
@@ -454,6 +514,7 @@ export class Sim {
         case 'mass': m.have = Math.floor(p.best); break;
         case 'kill': m.have = p.kills; break;
         case 'power': m.have = p.powers; break;
+        case 'near': m.have = p.near; break;
         case 'boost': m.have = Math.floor(p.boostT); break;
         case 'survive': m.have = Math.floor(p.alive ? this.time : m.have); break;
         case 'top': if (final) m.have = this.ranking().indexOf(p) + 1; break;
@@ -489,6 +550,12 @@ export class Sim {
         if (dx * dx + dz * dz < q * q) return true;
       });
       if (hit) return w;
+      if (this.zones.length) for (const q of this.zones) {
+        if (q.kind !== 'lava') continue;
+        const lv = this.zoneLevel(q), u = (this.time + q.ph) % VENT_PER;
+        if (lv === 0 && u < VENT_PER - VENT_ON - VENT_WARN - 1.5) continue; // quiet for a good while
+        const qq = q.r + s.r + 1; if ((px - q.x) ** 2 + (pz - q.z) ** 2 < qq * qq) return w * 0.7;
+      }
       // heads moving into the lane (bigger or equal heads only: a smaller one would die)
       for (const o of this.snakes) {
         if (o === s || !o.alive || o.m < s.m * 0.9) continue;

@@ -1,12 +1,12 @@
 // Festa Baso — saved progress: coins (earned by playing, no ads), unlocked characters and hats, the four
 // seats (character, hat, device), options and personal stats. Tiny and synchronous; safe without storage.
-import { DEFAULT_CHARS } from './roster.js';
+import { DEFAULT_CHARS } from './defaults.js';
 
 const KEY = 'baso_festa_v1';
 const fresh = () => ({
   v: 1, coins: 0, owned: { chars: ['baso', 'lella', 'pina', 'tito'], hats: ['nessuno', 'festa'] },
   seats: DEFAULT_CHARS.map((c, i) => ({ char: c, hat: i === 0 ? 'festa' : 'nessuno', dev: null })),
-  opts: { n: 2, rounds: 8, target: 3, diff: 1, flat: false, minis: null },
+  opts: { n: 2, rounds: 8, target: 3, diff: 1, flat: false, minis: null, board: 'isola' },
   stats: { boards: 0, kings: 0, tourneys: 0, champs: 0, minis: 0, miniWins: 0, coinsEarned: 0, stars: 0, best: {}, perMini: {} },
 });
 export function feLoad() {

@@ -1,0 +1,51 @@
+/* Baso Hub · "Gioca insieme" lobby (src/net/lobby.js) */
+.modal.nl-modal { max-width: 860px; }
+.nl-head { display: flex; gap: 16px; align-items: flex-start; }
+.nl-head h2 { margin: 2px 0 6px; font-style: italic; }
+.nl-eye { letter-spacing: .28em; }
+.nl-ic { width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--team, #3d7fd9) 22%, var(--s2)); color: #fff; }
+.nl-ic .ico, .nl-ic svg { width: 28px; height: 28px; }
+.nl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+.nl-grid.one { grid-template-columns: 1fr; }
+.nl-card { background: var(--s2); border: 1px solid var(--line2); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.nl-card h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.nl-card h3 .ico, .nl-card h3 svg { width: 18px; height: 18px; }
+.nl-card p { margin: 0; }
+.nl-codein { font-family: var(--display); font-size: 28px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; text-align: center; background: var(--s1); border: 1px solid var(--line2); color: #fff; border-radius: 6px; padding: 8px; width: 100%; box-sizing: border-box; }
+.nl-chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--text2); cursor: pointer; }
+.nl-chk input { margin-top: 2px; }
+.nl-pair { display: flex; gap: 18px; align-items: center; margin-top: 16px; }
+.nl-qr { width: 168px; height: 168px; flex: none; background: #fff; border-radius: 8px; padding: 6px; display: grid; place-items: center; }
+.nl-qr svg { width: 100%; height: 100%; display: block; }
+.nl-codebox { min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.nl-code { font-family: var(--display); font-size: 56px; font-weight: 800; letter-spacing: .14em; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.nl-code.sm { font-size: 40px; }
+.nl-joinbox { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+.nl-link { display: flex; gap: 6px; width: 100%; }
+.nl-link input { flex: 1; min-width: 0; background: var(--s1); border: 1px solid var(--line2); color: var(--text2); border-radius: 4px; padding: 6px 8px; font-size: 12px; }
+.nl-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.nl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; display: inline-block; }
+.nl-dot.ok { background: var(--good); box-shadow: 0 0 10px var(--good); }
+.nl-dot.wait { background: var(--warn); animation: nlBlink 1s ease-in-out infinite; }
+.nl-dot.bad { background: var(--bad); }
+@keyframes nlBlink { 50% { opacity: .35; } }
+.nl-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-top: 12px; }
+.nl-seat { display: grid; grid-template-columns: 30px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px 12px; border-radius: 8px; background: var(--s2); border: 1px solid var(--line2); }
+.nl-seat i { grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; background: var(--s1); }
+.nl-seat b { text-align: left; font-size: 14px; letter-spacing: normal; text-transform: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-seat b em { font-weight: 400; color: var(--text2); }
+.nl-seat span { font-size: 12px; color: var(--text2); display: flex; gap: 4px; align-items: center; }
+.nl-seat span .ico, .nl-seat span svg { width: 12px; height: 12px; color: var(--good); }
+.nl-seat.me { border-color: var(--good); }
+.nl-seat.off { opacity: .6; }
+.nl-seat.empty { border-style: dashed; opacity: .7; }
+.nl-name { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; max-width: 320px; }
+.nl-name input { background: var(--s1); border: 1px solid var(--line2); color: #fff; border-radius: 4px; padding: 8px 10px; font-size: 14px; }
+.nl-note { margin: 12px 0 0; }
+.nl-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .nl-grid { grid-template-columns: 1fr; }
+  .nl-pair { flex-direction: column; align-items: stretch; }
+  .nl-qr { margin: 0 auto; }
+  .nl-code { font-size: 44px; text-align: center; align-self: center; }
+}

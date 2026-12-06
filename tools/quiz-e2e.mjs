@@ -48,7 +48,7 @@ for (const C of CASES) {
   await wait(page, 500);
   await page.screenshot({ path: `${OUT}/${C.name}-hub.png` });
   const modes = await page.evaluate(() => [...document.querySelectorAll('[data-a="bh-mode"][data-g="quiz"]')].map((b) => b.dataset.m));
-  for (const m of ['quiz', 'daily', 'parola', 'impiccato', 'anagrammi']) if (!modes.includes(m)) issues.push(`${C.name}: modalità hub mancante ${m} (trovate: ${modes.join(',')})`);
+  for (const m of ['quiz', 'party', 'daily', 'parola', 'impiccato', 'anagrammi', 'lampo', 'paroliere']) if (!modes.includes(m)) issues.push(`${C.name}: modalità hub mancante ${m} (trovate: ${modes.join(',')})`);
   // open the collection through the hub mode "Quiz"
   await page.evaluate(() => document.querySelector('[data-a="bh-mode"][data-g="quiz"][data-m="quiz"]')?.click());
   await untilView(page, 'quizmenu').catch(async () => { issues.push(`${C.name}: modalità hub Quiz non apre il menu`); await page.goto(BASE + '?game=quiz'); });
@@ -140,6 +140,16 @@ for (const C of CASES) {
   await shot(page, C, 'sfida-podio');
   s = await qs(page); if (s.scores.filter((x) => x > 0).length < 3) issues.push(`${C.name}: punteggi sfida ${s.scores}`);
 
+  // ── Quiz party con i telefoni: the waiting room (the phones themselves are tested by tools/quiz-net-e2e.mjs)
+  await page.evaluate(() => window.__quiz.ctx.go('telefoni', { mode: 'party' }));
+  await untilView(page, 'telefoni');
+  await page.waitForFunction(() => document.querySelector('#qn-code')?.dataset.code, null, { timeout: 15000 }).catch(() => issues.push(`${C.name}: stanza telefoni non aperta`));
+  if ((await page.locator('.qn-slot').count()) !== 8) issues.push(`${C.name}: servono 8 posti telefono`);
+  await shot(page, C, 'telefoni-lobby');
+  await tap(page, '#qn-start'); await wait(page, 300);
+  if (await page.locator('.qn-stage').count()) issues.push(`${C.name}: la partita con i telefoni parte senza telefoni`);
+  await page.evaluate(() => window.__quiz.ctx.back('quizmenu')); await untilView(page, 'quizmenu');
+
   // ── Parolina: daily word through the on-screen keyboard (an invalid word, then the answer)
   await page.evaluate(() => window.__quiz.ctx.go('parola', { mode: 'daily' }));
   await page.waitForFunction(() => window.__quiz.inst.state?.answer, null, { timeout: 20000 });
@@ -201,6 +211,69 @@ for (const C of CASES) {
   await page.evaluate(() => window.__quiz.inst.test.end());
   await page.waitForSelector('.qz-an-play .qz-end', { timeout: 4000 });
   await shot(page, C, 'anagrammi-fine');
+
+  // ── Vero o falso lampo: intro, right and wrong answers by button and key, review at the end
+  await page.evaluate(() => window.__quiz.ctx.go('lampo'));
+  await page.waitForSelector('.qz-lampo .qz-an-intro', { timeout: 20000 });
+  await shot(page, C, 'lampo-intro');
+  await tap(page, '.qz-an-intro .btn.primary');
+  await page.waitForFunction(() => window.__quiz.inst.state?.ph === 'play', null, { timeout: 8000 });
+  await shot(page, C, 'lampo-gioco');
+  for (let k = 0; k < 6; k++) {
+    const st = await qs(page); if (!st?.now) break;
+    const right = k === 4 ? !st.now.truth : st.now.truth; // one deliberate mistake
+    if (k % 2 === 0) await tap(page, right ? '.qz-lp-btn.t' : '.qz-lp-btn.f');
+    else if (C.name === 'desktop') await page.keyboard.press(right ? 'v' : 'f');
+    else await tap(page, right ? '.qz-lp-btn.t' : '.qz-lp-btn.f');
+  }
+  s = await qs(page);
+  if (s.answered !== 6 || s.correct !== 5 || s.wrong !== 1) issues.push(`${C.name}: vero/falso risposte ${JSON.stringify(s)}`);
+  if (!(s.left < 58.5 && s.left > 50)) issues.push(`${C.name}: vero/falso penalità di tempo non applicata (${s.left})`);
+  await page.evaluate(() => window.__quiz.inst.test.end());
+  await page.waitForSelector('.qz-an-play .qz-end', { timeout: 4000 });
+  if (await page.locator('.qz-lp-review > div').count() !== 1) issues.push(`${C.name}: vero/falso ripasso errori`);
+  await shot(page, C, 'lampo-fine');
+  const vfs = await page.evaluate(() => JSON.parse(localStorage.getItem('baso_quiz_v1')).vf);
+  if (vfs.played !== 1 || vfs.answered !== 6 || vfs.correct !== 5 || vfs.best < 50) issues.push(`${C.name}: statistiche vero/falso ${JSON.stringify(vfs)}`);
+
+  // ── Paroliere: drag (mouse) or tap + send (touch), a wrong chain, the end with the missed words
+  await page.evaluate(() => window.__quiz.ctx.go('paroliere'));
+  await page.waitForSelector('.qz-paroliere .qz-an-intro', { timeout: 20000 });
+  await shot(page, C, 'paroliere-intro');
+  await tap(page, '.qz-an-intro .btn.primary');
+  await page.waitForFunction(() => window.__quiz.inst.state?.ph === 'play', null, { timeout: 12000 });
+  const pwords = await page.evaluate(() => window.__quiz.inst.test.words());
+  const centers = (path) => page.evaluate((pa) => pa.map((i) => { const r = document.querySelector(`.qz-pl-c[data-i="${i}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }), path);
+  const doWord = async (w, how) => {
+    const path = await page.evaluate((x) => window.__quiz.inst.test.path(x), w), pts = await centers(path);
+    if (how === 'drag') {
+      await page.mouse.move(pts[0][0], pts[0][1]); await page.mouse.down();
+      for (let k = 1; k < pts.length; k++) await page.mouse.move(pts[k][0], pts[k][1], { steps: 6 });
+      await page.mouse.up();
+    } else {
+      for (const [x, y] of pts) { if (C.touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); await wait(page, 40); }
+      await tap(page, '[data-do="send"]');
+    }
+  };
+  const w1 = pwords.find((w) => w.length === 4) || pwords[pwords.length - 1], w2 = pwords.find((w) => w.length === 5) || pwords[1], w3 = pwords.find((w) => w.length === 3 && w !== w1) || pwords[2];
+  await doWord(w1, C.touch ? 'tap' : 'drag');
+  s = await qs(page); if (!s.found.includes(w1)) issues.push(`${C.name}: paroliere non accetta ${w1} (${JSON.stringify(s.found)})`);
+  await doWord(w2, 'tap');
+  s = await qs(page); if (!s.found.includes(w2)) issues.push(`${C.name}: paroliere non accetta ${w2} per tocchi`);
+  await doWord(w1, 'tap');
+  s = await qs(page); if (s.found.filter((x) => x === w1).length !== 1) issues.push(`${C.name}: paroliere ha accettato ${w1} due volte`);
+  if (C.name === 'desktop') { await page.keyboard.type(w3); await page.keyboard.press('Enter'); s = await qs(page); if (!s.found.includes(w3)) issues.push(`${C.name}: paroliere da tastiera ${w3}`); }
+  // two cells that are not neighbours do not chain: a tap on a far cell restarts the chain
+  await page.evaluate(() => window.__quiz.inst.test.clear());
+  await tap(page, '.qz-pl-c[data-i="0"]'); await tap(page, '.qz-pl-c[data-i="15"]');
+  s = await qs(page); if (s.pick.join() !== '15') issues.push(`${C.name}: paroliere catena non adiacente ${s.pick}`);
+  await shot(page, C, 'paroliere-gioco');
+  await page.evaluate(() => window.__quiz.inst.test.end());
+  await page.waitForSelector('.qz-an-play .qz-end', { timeout: 4000 });
+  if (await page.locator('.qz-an-found.miss span').count() < 3) issues.push(`${C.name}: paroliere parole mancate non mostrate`);
+  await shot(page, C, 'paroliere-fine');
+  const pls = await page.evaluate(() => JSON.parse(localStorage.getItem('baso_quiz_v1')).par);
+  if (pls.played !== 1 || pls.words < 2 || pls.best < 20) issues.push(`${C.name}: statistiche paroliere ${JSON.stringify(pls)}`);
 
   // ── Themes: earned coins buy one
   await page.evaluate(() => window.__quiz.ctx.go('shop'));

@@ -230,7 +230,7 @@ function buildSet() {
   const R = ROOM, cx = (R.x0 + R.x1) / 2, lx = R.x1 - R.x0;
   // floor: sealed concrete, glossy enough to pick up the light rig
   const TL = new THREE.TextureLoader(), base = './assets/tex/concrete_floor_worn_001_';
-  const ft = (n, srgb) => { const t = TL.load(base + n + '_1k.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 5); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const ft = (n, srgb) => { const t = TL.load(base + n + '_1k.webp'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 5); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const fm = std({ map: ft('diff', true), normalMap: ft('nor_gl'), roughnessMap: ft('rough'), color: 0x7d838c, roughness: 0.62, metalness: 0, normalScale: new THREE.Vector2(0.5, 0.5) });
   fm.envMapIntensity = 0.9;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(lx, R.z * 2), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 0, 0); floor.receiveShadow = true; set.add(floor);

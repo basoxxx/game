@@ -1,0 +1,26 @@
+/* Apex-only rules split out of ../v5.css (every selector has a class only Apex screens use; order preserved) */
+
+.todo-count { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.todo-count.urgent { color: var(--bad); }
+.todo-list { display: flex; flex-direction: column; gap: 3px; }
+.todo .todo-ic { display: inline-flex; flex: none; }
+.todo .todo-dest { flex: none; font-family: var(--display); font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); transition: color var(--t-med); }
+.todo:hover .todo-dest, .todo:focus-visible .todo-dest { color: var(--text2); }
+.todo-empty { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: color-mix(in srgb, var(--good) 8%, var(--s2)); border-left: 4px solid var(--good); }
+.menu-screen .menu-bg, .menu-screen .menu-car-fallback { transition: opacity .7s ease; }
+.menu-screen.has-stage .menu-bg, .menu-screen.has-stage .menu-car-fallback { opacity: 0; pointer-events: none; }
+.menu-screen .menu-stage { z-index: 0; }
+.menu-screen .menu-scrim { z-index: 1; }
+.menu-screen .menu-car-fallback { z-index: 0; }
+.menu-screen:not(.has-stage) .menu-car-fallback { bottom: 19%; width: 46%; right: 5%; }
+.ng-diff-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 1800px) { .ng-diff-grid { grid-template-columns: repeat(4, 1fr); } }
+.ng-iron { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.save-tag { margin-left: 6px; display: inline-flex; align-items: center; gap: 4px; }
+.save-tag.iron { color: var(--gold); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent); }
+.save-tag.diff-legend, .save-tag.diff-hard { color: var(--bad); }
+.mc-tags { display: flex; gap: 6px; margin-top: 8px; }
+.mc-tags .save-tag { margin-left: 0; }
+@media (max-width: 760px) {
+  .shell .main .hub-hero, .shell .main .hub-grid, .shell .main .res-grid, .shell .main .res-grid > .col, .shell .main .stand-wrap, .shell .main .stand-side, .shell .main .cal-wrap { grid-template-columns: minmax(0, 1fr) !important; /* beats inline column counts */ }
+  .shell .main .hub-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

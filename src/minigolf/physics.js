@@ -102,6 +102,10 @@ export class Sim {
         const k = Math.min(1, 2.6 * h);
         vt = [vt[0] + (D[0] * bs - vt[0]) * k, vt[1], vt[2] + (D[1] * bs - vt[2]) * k];
       }
+      if (tile && tile.t === 'b') { // turbo pad: pushes the ball further along where it is already heading (up to 2.8 m/s)
+        const sb = Math.hypot(...vt);
+        if (sb > 0.06 && sb < 2.8) { const k = Math.min(2.8 - sb, 7 * h) / sb; vt = [vt[0] * (1 + k), vt[1] * (1 + k), vt[2] * (1 + k)]; }
+      }
       const s = Math.hypot(...vt);
       if (s > 1e-9) {
         const dec = su.mu * grav * Math.max(0.2, gn[1]) * h + 0.012 * s * h;

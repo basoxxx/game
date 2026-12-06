@@ -25,7 +25,7 @@ import { CHAMPIONSHIP, champRecord } from './champ.js';
 import { driveOpts, handlingOf, surfaceAt, shapeSteer, PRESETS, PACE } from './handling.js';
 const AI_H = PRESETS.normale;
 import * as MODES5 from './modes.js';
-import { ARENA_MODES } from './modes.js';
+import { ARENA_MODES, SCUOLA_STEPS } from './modes.js';
 import { buildFurniture, PARK } from './park.js';
 import { pickObjectives, evalObjectives } from './objectives.js';
 import { rivalOfCup, rivalState, recordRival, portrait, cupPodium } from './rivals.js';
@@ -33,7 +33,7 @@ import { CUPS } from './career.js';
 import { TouchControls, wantsTouch } from './touch.js';
 import { upgradeProps, overcastSky } from './assets.js';
 import { buildPaddock } from './paddock.js';
-import { juiceDrive, juiceLand, juiceCrash, juiceWall, juiceSync, juiceReset } from './juice.js';
+import { juiceDrive, juiceLand, juiceCrash, juiceWall, juiceSync, juiceReset, juiceVitals, lastHitText } from './juice.js';
 
 let rapierReady = null;
 export function initPhysics() { return (rapierReady ||= RAPIER.init()); }
@@ -41,6 +41,8 @@ export function initPhysics() { return (rapierReady ||= RAPIER.init()); }
 const AI_NAMES = ['Brutto Bruno', 'Ivo Lamiera', 'Rosa Ruggine', 'Tino Testacoda', 'Gigi Guardrail', 'Nina Nitro', 'Sandro Sfascio', 'Carla Carburatore', 'Dario Derapata', 'Mirko Marmitta', 'Lea Lamierino'];
 const ENGINE_GEARS = { formula: 8, endurance: 7, rally: 6 }; // gear count of the synth presets (see ui/audio.js)
 const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+// scratch objects for the per-contact / per-respawn maths (handleContacts runs several times per substep)
+const _cQ = new THREE.Quaternion(), _cQi = new THREE.Quaternion(), _cDir = new THREE.Vector3(), _cLv = new THREE.Vector3(), _cLoc = new THREE.Vector3(), _cWp = new THREE.Vector3(), _cIn = new THREE.Vector3(), _cKick = new THREE.Vector3(), _rQ = new THREE.Quaternion();
 const G_CAR = 0x0002, G_GHOST = 0x0004;
 const GROUPS_CAR = (G_CAR << 16) | 0xffff, GROUPS_GHOST = (G_GHOST << 16) | (0xffff & ~G_CAR & ~G_GHOST);
 const wrap = (d) => { while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
@@ -52,6 +54,7 @@ const CRASH_KINDS = {
   retro: { label: 'RETROMARCIA KILLER!', pts: 200, nitro: 14 },
 };
 
+const _hitV = new THREE.Vector3();
 export class DerbyGame {
   constructor(container, opts) {
     this.c = container; this.o = { opponents: 7, laps: null, ...opts };
@@ -66,6 +69,7 @@ export class DerbyGame {
 
   async start() {
     if (!this.venue) { const { VENUES } = await import('./tracks.js'); this.venue = VENUES.find((v) => v.id === this.o.venue) || VENUES[0]; }
+    if (this.o.mirror && this.venue.kind === 'race') this.venue = { ...this.venue, mirror: true }; // v8: the circuit mirrored, driven the other way round
     await initPhysics();
     if (this.dead) return;
     const kind = this.venue.kind;
@@ -73,6 +77,7 @@ export class DerbyGame {
     if (this.mode === 'time' || this.mode === 'stunt' || this.mode === 'distruzione' || this.mode === 'parco') this.o.opponents = this.o.keepOpp ? this.o.opponents : 0;
     if (this.mode === 'squadre') this.o.opponents = Math.max(3, this.o.opponents | 1); // even teams: 4 v 4, 3 v 3, 2 v 2
     if (this.mode === 'ondate') this.o.opponents = 6;
+    if (this.mode === 'scuola') this.o.opponents = 1; // the driving school: one training dummy
     if (this.mode === 'elim') this.o.opponents = Math.max(2, this.o.opponents);
     if (this.mode === 'caccia') this.o.opponents = Math.max(1, Math.min(5, this.o.opponents));
     this.track = buildTrack(this.venue);
@@ -101,7 +106,7 @@ export class DerbyGame {
     if (this.o.thumb) { await this.envReady; return; }
     this.setupMode();
     buildHud(this);
-    if (wantsTouch()) { try { this.touch = new TouchControls(this, this.c); this.c.classList.add('dz-touch'); } catch (e) { console.warn('touch', e); } }
+    if (wantsTouch()) { try { this.touch = new TouchControls(this, this.c, { auto: !!this.dopts.autoGas }); this.c.classList.add('dz-touch'); } catch (e) { console.warn('touch', e); } }
     this.rivalCard();
     this.bindInput();
     this.snd = new DerbySound(this);
@@ -149,7 +154,7 @@ export class DerbyGame {
 
   destroy() {
     this.dead = true; cancelAnimationFrame(this.raf); try { engineStop(); } catch {} try { this.snd?.stop(); } catch {}
-    window.removeEventListener('keydown', this._kd); window.removeEventListener('keyup', this._ku); window.removeEventListener('resize', this._rs); if (this._podKey) window.removeEventListener('keydown', this._podKey);
+    window.removeEventListener('keydown', this._kd); window.removeEventListener('keyup', this._ku); window.removeEventListener('blur', this._blur); document.removeEventListener('visibilitychange', this._vis); window.removeEventListener('resize', this._rs); if (this._podKey) window.removeEventListener('keydown', this._podKey);
     releaseGL(this.renderer, this.composer); this.world?.free?.();
     this.c.innerHTML = '';
   }
@@ -413,6 +418,18 @@ export class DerbyGame {
   stat(kind, car) { this.simStats[kind] = (this.simStats[kind] || 0) + 1; if (car) { const pc = (this.simStats.perCar ||= {}); (pc[car.name] ||= {})[kind] = ((pc[car.name] || {})[kind] || 0) + 1; } }
   requestRespawn(car, why = 'manual') { this.stat('respawn', car); this.simStats.respawnWhy[why] = (this.simStats.respawnWhy[why] || 0) + 1; this.respawn(car); }
 
+  // manual reposition (R / pad Y / touch button): 4 s cooldown; in the arenas (where it teleports to a random
+  // spot and grants a ghost) only when flipped or stuck, otherwise it costs 8 HP of chassis
+  playerRespawn() {
+    const car = this.player;
+    if (this.state !== 'race' || car.hp <= 0 || car.finished || this.spectate) return false;
+    if (car.respawnCool > 0) { this.message(`Riposizionamento tra ${Math.ceil(car.respawnCool)} s`, 'info'); return false; }
+    if (this.track.arena && this.mode !== 'scuola' && !(car.flipT > 1 || car.slowT > 2)) {
+      if (car.hp <= 8.5) { this.message('Telaio troppo danneggiato per riposizionarti', 'info'); return false; }
+      car.hp -= 8; car.minHp = Math.min(car.minHp ?? 100, car.hp); this.message('Riposizionamento: -8% telaio', 'info');
+    }
+    car.respawnCool = 4; this.requestRespawn(car, 'player'); return true;
+  }
   respawn(car) {
     juiceReset(car);
     const tr = this.track, T = this.terrain;
@@ -434,10 +451,10 @@ export class DerbyGame {
       x = p.x - Math.sin(p.h) * lat; z = p.z + Math.cos(p.h) * lat; car.idx = i;
     }
     car.body.setTranslation({ x, y: T.heightAt(x, z) + 0.7, z }, true);
-    const q = new THREE.Quaternion().setFromAxisAngle(UP, -yaw); car.body.setRotation(q, true);
+    car.body.setRotation(_rQ.setFromAxisAngle(UP, -yaw), true);
     // rolling restart at a share of the local racing speed (a standing car in traffic is a sitting duck)
     const v0 = tr.stunt ? 0 : tr.arena ? 4 : Math.min(14, Math.max(6, (this.line?.spd[car.idx] || 10) * 0.45)); car.body.setLinvel({ x: Math.cos(yaw) * v0, y: 0, z: Math.sin(yaw) * v0 }, true); car.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    car.flipT = 0; car.stuckHintT = 0; car.wrongWayT = 0; if (car.ai) { car.ai.revT = 0; car.ai.stuckT = 0; }
+    car.flipT = 0; car.slowT = 0; car.stuckHintT = 0; car.wrongWayT = 0; if (car.ai) { car.ai.revT = 0; car.ai.stuckT = 0; }
     this.setGhost(car, 2.0);
     for (let i = 0; i < 4; i++) this.skids.break(car.num * 10 + i);
   }
@@ -460,12 +477,24 @@ export class DerbyGame {
       if (e.code === 'KeyO' && (this.state === 'race' || this.state === 'paused' || this.state === 'finished')) { this.photoMode(true); return; }
       if (e.code === 'KeyC') this.cycleCam();
       if (e.code === 'KeyF') { const ks = Object.keys(FILTER_PRESETS); const cur = getSettings().gfxFilter || 'naturale'; const nx = ks[(ks.indexOf(cur) + 1) % ks.length]; setSettings({ gfxFilter: nx }); applyFilterSettings(); this.message(`Filtro: ${FILTER_PRESETS[nx].label}`, 'info'); }
-      if (e.code === 'KeyR' && this.state === 'race' && this.player.hp > 0 && !this.player.finished) this.requestRespawn(this.player, 'player');
+      if (e.code === 'KeyR' && !e.repeat) this.playerRespawn();
       if ((e.code === 'KeyT' || e.code === 'Backspace') && !e.repeat) this.restart();
       if ((e.code === 'Escape' || e.code === 'KeyP') && (this.state === 'race' || this.state === 'paused' || this.state === 'countdown')) this.togglePause();
     };
     this._ku = (e) => { this.keys[e.code] = false; };
-    window.addEventListener('keydown', this._kd); window.addEventListener('keyup', this._ku);
+    // focus loss: stuck keys would keep steering/accelerating; a hidden tab pauses the race and silences the engine
+    this._blur = () => { this.keys = {}; this._padEdge = {}; };
+    this._vis = () => {
+      if (this.dead) return;
+      if (document.hidden) {
+        this.keys = {};
+        if (this.state === 'race' || this.state === 'countdown') this.togglePause();
+        this._audioOff = true; try { engineStop(); } catch {} try { this.snd?.pause(true); } catch {}
+      } else if (this._audioOff) {
+        this._audioOff = false; try { engineStart(this.player.spec.engine || 'endurance'); } catch {} try { this.snd?.pause(this.state === 'paused'); } catch {}
+      }
+    };
+    window.addEventListener('keydown', this._kd); window.addEventListener('keyup', this._ku); window.addEventListener('blur', this._blur); document.addEventListener('visibilitychange', this._vis);
     this.camMode = 0;
   }
   // ---------------------------------------------------------------- photo mode: frozen world, free orbit camera
@@ -531,13 +560,17 @@ export class DerbyGame {
       const ax = gp.axes[0] || 0; if (Math.abs(ax) > (this.dopts.dead ?? 0.08)) { st = -shapeSteer(this, ax, true); analog = true; }
       thr = Math.max(thr, gp.buttons[7]?.value || 0); brk = Math.max(brk, gp.buttons[6]?.value || 0);
       if (gp.buttons[0]?.pressed) nitro = 1; if (gp.buttons[1]?.pressed) hb = 1; if (gp.buttons[4]?.pressed) back = true;
-      if (gp.buttons[3]?.pressed && !this._padY && this.state === 'race' && this.player.hp > 0) this.requestRespawn(this.player, 'player'); this._padY = gp.buttons[3]?.pressed;
-      if (gp.buttons[2]?.pressed && !this._padX) this.cycleCam(); this._padX = gp.buttons[2]?.pressed;
-      if (gp.buttons[9]?.pressed && !this._padS && (this.state === 'race' || this.state === 'paused')) this.togglePause(); this._padS = gp.buttons[9]?.pressed;
-      if (gp.buttons[8]?.pressed && !this._padB) this.restart(); this._padB = gp.buttons[8]?.pressed;
+      // edge detection per pad (two pads sharing one flag swallowed or doubled presses)
+      const pe = (this._padEdge ||= {})[gp.index] ||= { Y: false, X: false, S: false, B: false };
+      const bY = !!gp.buttons[3]?.pressed, bX = !!gp.buttons[2]?.pressed, bS = !!gp.buttons[9]?.pressed, bB = !!gp.buttons[8]?.pressed;
+      if (bY && !pe.Y) this.playerRespawn();
+      if (bX && !pe.X) this.cycleCam();
+      if (bS && !pe.S && (this.state === 'race' || this.state === 'paused')) this.togglePause();
+      if (bB && !pe.B) this.restart();
+      pe.Y = bY; pe.X = bX; pe.S = bS; pe.B = bB;
     }
     // touch screen: the virtual stick is analog (it replaces the keyboard steering while held)
-    if (this.touch?.active) { const t = this.touch.state(); thr = Math.max(thr, t.thr); brk = Math.max(brk, t.brk); hb = Math.max(hb, t.hb); nitro = Math.max(nitro, t.nitro); if (t.st) { st = Math.sign(t.st) * Math.min(1, Math.abs(t.st) ** 1.25 * (this.dopts.sens || 1)); analog = true; } }
+    if (this.touch?.active) { const t = this.touch.state(); thr = Math.max(thr, t.thr, this.dopts.autoGas && !t.brk && this.state === 'race' ? 1 : 0); brk = Math.max(brk, t.brk); hb = Math.max(hb, t.hb); nitro = Math.max(nitro, t.nitro); if (t.st) { st = Math.sign(t.st) * Math.min(1, Math.abs(t.st) ** 1.25 * (this.dopts.sens || 1)); analog = true; } }
     this.lookBack = back;
     return { thr, brk, st, hb, nitro, analog };
   }
@@ -831,18 +864,18 @@ export class DerbyGame {
         // impact point: contact manifold if available, else along the force direction
         // impact point: towards the other body (cars, props), along the motion (walls) or below/above (ground),
         // projected onto the car's box so dents land on the panel that was actually hit
-        const bt = car.body.translation(), br = car.body.rotation(); const q = new THREE.Quaternion(br.x, br.y, br.z, br.w), qi = q.clone().invert();
+        const bt = car.body.translation(), br = car.body.rotation(); const q = _cQ.set(br.x, br.y, br.z, br.w), qi = _cQi.copy(q).invert();
         let dirW;
-        if (other.kind === 'car' || other.kind === 'prop') { const ot = (other.kind === 'car' ? other.car.body : other.body).translation(); dirW = new THREE.Vector3(ot.x - bt.x, (ot.y - bt.y) * 0.3, ot.z - bt.z); }
-        else if (other.kind === 'ground') { const up = car.dyn?.up || UP; dirW = up.y < 0 ? up.clone() : up.clone().negate(); const lv = car.preV || car.body.linvel(); dirW.addScaledVector(new THREE.Vector3(lv.x, 0, lv.z).normalize(), 0.6); }
-        else { const lv = car.preV || car.body.linvel(); dirW = new THREE.Vector3(lv.x, 0, lv.z); if (dirW.lengthSq() < 1) dirW.set(1, 0, 0).applyQuaternion(q); }
+        if (other.kind === 'car' || other.kind === 'prop') { const ot = (other.kind === 'car' ? other.car.body : other.body).translation(); dirW = _cDir.set(ot.x - bt.x, (ot.y - bt.y) * 0.3, ot.z - bt.z); }
+        else if (other.kind === 'ground') { const up = car.dyn?.up || UP; dirW = _cDir.copy(up); if (up.y >= 0) dirW.negate(); const lv = car.preV || car.body.linvel(); dirW.addScaledVector(_cLv.set(lv.x, 0, lv.z).normalize(), 0.6); }
+        else { const lv = car.preV || car.body.linvel(); dirW = _cDir.set(lv.x, 0, lv.z); if (dirW.lengthSq() < 1) dirW.set(1, 0, 0).applyQuaternion(q); }
         const dl = dirW.applyQuaternion(qi).normalize(); const { L: cL, W: cW } = car.mesh.userData.dims;
         const sc = Math.min(cL / Math.max(1e-3, Math.abs(dl.x)), cW / Math.max(1e-3, Math.abs(dl.z)), 0.6 / Math.max(1e-3, Math.abs(dl.y)));
-        const local = new THREE.Vector3(dl.x * sc, 0.62 + dl.y * sc, dl.z * sc);
-        const wp = local.clone().applyQuaternion(q).add(new THREE.Vector3(bt.x, bt.y, bt.z));
-        const inward = new THREE.Vector3(-local.x, -local.y * 0.3, -local.z).normalize();
+        const local = _cLoc.set(dl.x * sc, 0.62 + dl.y * sc, dl.z * sc);
+        const wp = _cWp.copy(local).applyQuaternion(q); wp.x += bt.x; wp.y += bt.y; wp.z += bt.z;
+        const inward = _cIn.set(-local.x, -local.y * 0.3, -local.z).normalize();
         car.lastImpactT = this.time; const ds = (this.simStats.dmgBy ||= {}); ds[other.kind] = Math.round((ds[other.kind] || 0) + dmg);
-        this.applyDamage(car, dmg, local, inward, other.kind === 'car' ? other.car : null, wp);
+        this._hitKind = other.kind; this.applyDamage(car, dmg, local, inward, other.kind === 'car' ? other.car : null, wp); this._hitKind = '';
         if (other.kind === 'wall' || other.kind === 'prop') juiceWall(this, car, eff, wp);
         if (eff > 2400) for (let k = 0; k < Math.min(48, eff / 420) * (this.low ? 0.6 : 1); k++) { const sp = 6 + Math.min(10, eff / 2500); this.sparks.emit(wp.x, wp.y, wp.z, (Math.random() - 0.5) * sp, Math.random() * sp * 0.6, (Math.random() - 0.5) * sp, 0.25 + Math.random() * 0.45, 0.35, 1, 0.75 + Math.random() * 0.2, 0.35, 1); }
         if (eff > 9000 && other.kind === 'car') { this.crowdHype = Math.min(1, (this.crowdHype || 0) + eff / 40000); this.fire.emit(wp.x, wp.y, wp.z, 0, 0.5, 0, 0.12, 1.4, 1, 0.8, 0.5, 0.9); }
@@ -910,6 +943,18 @@ export class DerbyGame {
     if (d.grounded >= 2 && d.up.y < -0.7 && d.speed > 6) car._loopTop = this.time;
     if (car._loopTop && d.grounded >= 3 && d.up.y > 0.9 && this.time - car._loopTop < 2.5) { car._loopTop = 0; this.loops = (this.loops || 0) + 1; this.award(car, 30, 'GIRO DELLA MORTE!', 600); this.callout('GIRO DELLA MORTE!', 'gold'); }
   }
+  // v8: where did it hit me? an arc on the HUD ring, in screen space (relative to where the camera looks)
+  hitIndicator(car, wp, dir, zone, dmg) {
+    const box = this.hud?.hitRing; if (!box || !this.camera) return;
+    const p = car.body.translation(); let dx, dz;
+    if (wp) { dx = wp.x - p.x; dz = wp.z - p.z; } else { const f = car.dyn?.fwd, sd = car.dyn?.side; if (!f || !sd) return; const k = zone === 'front' ? [1, 0] : zone === 'rear' ? [-1, 0] : zone === 'left' ? [0, -1] : [0, 1]; dx = f.x * k[0] + sd.x * k[1]; dz = f.z * k[0] + sd.z * k[1]; }
+    if (dx * dx + dz * dz < 1e-4) return;
+    const cd = this.camera.getWorldDirection(_hitV); const cl = Math.hypot(cd.x, cd.z) || 1, fx = cd.x / cl, fz = cd.z / cl; // camera forward on the ground; right = (-fz, fx) seen from above
+    const ang = Math.atan2(dx * -fz + dz * fx, dx * fx + dz * fz) * 180 / Math.PI; // 0 = ahead of the camera (top of the screen), +90 = right
+    const el = document.createElement('i'); el.className = 'dzx-hitarc' + (dmg > 12 ? ' big' : ''); el.style.setProperty('--a', ang.toFixed(1) + 'deg');
+    box.appendChild(el); setTimeout(() => el.remove(), 900);
+    while (box.children.length > 5) box.firstChild.remove();
+  }
   applyDamage(car, dmg, local, dir, by, wp) {
     if (dmg <= 0.5) return;
     // the nose is the battering ram, flanks are soft, the boot is the derby driver's best shield
@@ -924,10 +969,12 @@ export class DerbyGame {
     const ud = car.mesh.userData, L = ud.dims.L;
     const zone = local.x > L * 0.45 ? 'front' : local.x < -L * 0.45 ? 'rear' : local.z > 0 ? 'left' : 'right';
     (car.zoneDmg ||= { front: 0, rear: 0, left: 0, right: 0 })[zone] += dmg;
+    car.lastHitInfo = { t: this.time, dmg, zone, kind: this._hitKind || (by ? 'car' : '') };
+    if (car.isPlayer && dmg > 1.5) this.hitIndicator(car, wp, dir, zone, dmg);
     if (car.isPlayer && wp && dmg > 4) {
       // the camera is knocked away from the impact; a very short hit-stop sells the big ones
       const pp = car.body.translation(); this.camKick ||= new THREE.Vector3();
-      this.camKick.add(new THREE.Vector3(pp.x - wp.x, 0.25, pp.z - wp.z).normalize().multiplyScalar(Math.min(0.7, dmg * 0.025)));
+      this.camKick.add(_cKick.set(pp.x - wp.x, 0.25, pp.z - wp.z).normalize().multiplyScalar(Math.min(0.7, dmg * 0.025)));
       if (dmg > 12) this.hitStop = Math.min(0.09, 0.03 + dmg * 0.002);
     } else if (by?.isPlayer && dmg > 10) this.hitStop = Math.min(0.07, 0.02 + dmg * 0.0015);
     if (wp && dmg > 14 && this.smoke) for (let k = 0; k < (this.low ? 4 : 8); k++) this.smoke.emit(wp.x, wp.y, wp.z, (Math.random() - 0.5) * 4, 0.5 + Math.random() * 2, (Math.random() - 0.5) * 4, 1.2 + Math.random(), 1.1, 0.35, 0.33, 0.3, 0.45);
@@ -994,7 +1041,9 @@ export class DerbyGame {
     if (killer?.isPlayer && car === this.rival) { this.rivalWrecked = true; this.message(`${car.name.toUpperCase()} È A PEZZI!`, 'big', 'il rivale non la prenderà bene'); }
     if (killer?.isPlayer) { this.callout('DEMOLITO!', 'red'); if (this.slowCool <= 0) this.slowmo(0.9); }
     const dot = (c) => `<i style="background:${c.color}"></i>${c.isPlayer ? '<b>' : ''}${String(c.name).replace(/[<>&]/g, '')}${c.isPlayer ? '</b>' : ''}`;
+    const lh = lastHitText(car, this.time);
     this.feed(killer ? `${dot(killer)}<u>✖</u>${dot(car)}` : `${dot(car)}<u>✖</u><em>fuori uso</em>`);
+    if (lh && (car.isPlayer || killer?.isPlayer)) this.feed(`<em>${lh}</em>`);
     this.crowdHype = 1;
     // crumple the shell all round: a wreck has to look like one
     { const { L, W } = car.mesh.userData.dims; for (let k = 0; k < 3; k++) { const a = Math.random() * 6.28, loc = new THREE.Vector3(Math.cos(a) * L * 0.9, 0.7 + Math.random() * 0.5, Math.sin(a) * W * 0.9); dent(car.mesh, loc, loc.clone().setY(0.4).negate().normalize(), 0.22); } }
@@ -1362,6 +1411,7 @@ export class DerbyGame {
     // free play pays less than the career (it used to pay twice a career win: the cups are the way to earn)
     if (!ev && ['race', 'derby', 'elim', 're'].includes(this.mode)) r.prize = Math.round(([5000, 3500, 2500, 1800, 1300, 1000, 800, 600][r.pos - 1] || 400) * (this.diff.prize || 1));
     if (this.mode === 'parco') r.prize = 0;
+    if (this.mode === 'scuola') { const done = !!prog().tutorial?.done; r.prize = done || r.steps < SCUOLA_STEPS ? 0 : 3000; r.firstTime = !done && r.steps >= SCUOLA_STEPS; }
     // bonus objectives of the event (each pays once per run)
     r.props = this.playerProps || 0; r.objectives = evalObjectives(this, r);
     // against the clock a run outside the bronze is not classified: no bonus objectives (a slow, careful lap ticked
@@ -1370,6 +1420,7 @@ export class DerbyGame {
     const objPay = r.objectives.reduce((s, o) => s + (o.done && !o.unpaid ? o.prize : 0), 0);
     r.bonus = Math.min(6000, (P.kills || 0) * 1000 + Math.round((P.score || 0) / 20) * 10) + objPay;
     if (this.mode === 'parco') r.bonus = Math.min(1500, r.bonus);
+    if (this.mode === 'scuola') r.bonus = 0;
     if (this.o.championship) r.bonus = Math.round(r.bonus / 2);
     let career = null;
     if (ev?.daily) { career = recordDaily(r.medal); r.prize += career.bonus; r.dailyBonus = career.bonus; }
@@ -1384,16 +1435,18 @@ export class DerbyGame {
         r.rivalHtml = `<div class="dzx-rivres">${portrait(this.rivalDef, 40)}<span><b>${this.rivalDef.name}</b>: ${beat ? 'battuto' : 'ti è stato davanti'}${this.rivalWrecked ? ', e l’hai demolito' : ''} · tu ${st.beat} – ${st.lost} lui · rancore ${st.grudge}/5<br><i>«${this.rivalDef.taunt[(st.beat + st.lost) % this.rivalDef.taunt.length]}»</i></span></div>`;
       }
       { const cup = CUPS.find((c) => c.id === ev.cup), pp = prog(); pp.cupDone ||= {};
-        if (cup && !pp.cupDone[cup.id] && cup.events.every((e) => (pp.career.res[e.id]?.medal || 0) >= 1)) { const rows = cupPodium(cup, pp); pp.cupDone[cup.id] = rows[0].me ? 1 : 2; saveProg(pp); r.podium = { cup, rows, rv: rivalOfCup(cup.id), win: rows[0].me }; } }
+        if (cup && !pp.cupDone[cup.id] && cup.events.every((e) => (pp.career.res[e.id]?.medal || 0) >= 1)) { const rows = cupPodium(cup, pp); pp.cupDone[cup.id] = rows[0].me ? 1 : 2; saveProg(pp); if (cup.bonus) { pp.money += cup.bonus; r.cupBonus = cup.bonus; saveProg(pp); } r.podium = { cup, rows, rv: rivalOfCup(cup.id), win: rows[0].me }; } }
     }
     r.career = career;
     // credits, wins, records
-    const p = prog(); p.money += r.prize + r.bonus; p.races++; if (r.pos === 1 && !['time', 'stunt', 'caccia', 'ondate', 'distruzione', 'parco'].includes(this.mode)) p.wins++; if (r.medal === 3) p.golds = (p.golds || 0) + 1;
-    if (!['time', 'stunt', 'caccia', 'ondate', 'distruzione', 'parco'].includes(this.mode)) p.best[this.venue.id] = Math.min(p.best[this.venue.id] || 99, r.pos);
+    const p = prog(); p.money += r.prize + r.bonus; p.races++; if (r.pos === 1 && !['time', 'stunt', 'caccia', 'ondate', 'distruzione', 'parco', 'scuola'].includes(this.mode)) p.wins++; if (r.medal === 3) p.golds = (p.golds || 0) + 1;
+    if (!['time', 'stunt', 'caccia', 'ondate', 'distruzione', 'parco', 'scuola'].includes(this.mode)) p.best[this.venue.id] = Math.min(p.best[this.venue.id] || 99, r.pos);
     p.stats.wrecks = (p.stats.wrecks || 0) + (P.kills || 0);
     if (this.mode === 'stunt') p.stats.jump = Math.max(p.stats.jump || 0, r.distance || 0);
     if (this.mode === 'time' && r.time) { const k = this.venue.id + ':' + this.laps; p.stats.tt ||= {}; p.stats.tt[k] = Math.min(p.stats.tt[k] || 1e9, r.time); }
     saveProg(p);
+    if (this.mode === 'scuola') { const pt = prog(); if (r.steps >= SCUOLA_STEPS) { pt.tutorial = { done: Date.now(), best: Math.min(pt.tutorial?.best || 1e9, Math.round(this.time)) }; saveProg(pt); } else if (!pt.tutorial) { pt.tutorial = { tried: Date.now() }; saveProg(pt); } }
+    r.weather = this.look.id; r.mirror = !!this.venue.mirror;
     r.car = P.spec.id; r.minHp = Math.round(P.minHp ?? P.hp); r.props = this.playerProps || 0;
     r.challenges = checkChallenges(r);
     r.money = prog().money;
@@ -1434,8 +1487,10 @@ export class DerbyGame {
       if (car.removeT > 0) { car.removeT -= dt; if (car.removeT <= 0) { car.removed = true; car.mesh.visible = false; car.body.setEnabled?.(false); const q = car.body.translation(); for (let k = 0; k < 14; k++) this.smoke.emit(q.x, q.y + 0.6, q.z, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 1.6, 1.4, 0.75, 0.73, 0.7, 0.5); } }
       if (car.out) { car.dyn = this.drive(car, { thr: 0, brk: 0, st: 0, hb: 0, nitro: 0 }, dt); continue; }
       const stuntHold = this.mode === 'stunt' && this.stunt.phase === 'hold';
-      let inp = !racing || stuntHold ? { thr: (this.state === 'countdown' || stuntHold) && car.isPlayer ? pin.thr : Math.random() < 0.02 ? 1 : 0, brk: 0, st: 0, hb: 0, nitro: 0, hold: 1 } : car.isPlayer && !(this.state === 'finished') ? pin : this.aiInput(car, dt);
+      let inp = !racing || stuntHold ? { thr: (this.state === 'countdown' || stuntHold) && car.isPlayer ? pin.thr : Math.random() < 0.02 ? 1 : 0, brk: 0, st: 0, hb: 0, nitro: 0, hold: 1 } : car.isPlayer && !(this.state === 'finished') ? pin : car.dummy ? { thr: 0, brk: 0, st: 0, hb: 1, nitro: 0 } : this.aiInput(car, dt);
       if (car.stunT > 0) car.stunT -= dt;
+      if (car.respawnCool > 0) car.respawnCool -= dt;
+      car.slowT = car.dyn && car.dyn.speed < 1 && racing && car.hp > 0 ? (car.slowT || 0) + dt : 0;
       if (car.wreckT > 0) { car.wreckT -= dt; inp = { thr: 0, brk: 1, st: 0, hb: 0, nitro: 0 }; if (car.wreckT <= 0) { car.hp = 45; car.burnT = 0; car.zoneDmg = null; car.heat = 0; car.hotT = 0; car.fireT = 0; car.hotN = 0; for (const w of car.mesh.userData.wheels) { w.userData.bent = 0; w.userData.toe = 0; w.rotation.x = 0; } this.repairWheels(car); this.respawn(car); } }
       car.dyn = this.drive(car, inp, dt); juiceDrive(this, car, inp, dt);
       if (car.ghostT > 0) {
@@ -1574,7 +1629,7 @@ export class DerbyGame {
     const pp = (this.spectate || this.player).mesh.position; this.sun.position.copy(pp).addScaledVector(this.sunDir, 150); this.sun.target.position.copy(pp);
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     CROWD.time.value += dtReal * (frozen ? 0 : 1); CROWD.hype.value += (Math.min(1, (this.crowdHype || 0) + (this.state === 'countdown' ? 0.35 : 0)) - CROWD.hype.value) * Math.min(1, dtReal * 4);
-    updateHud(this, dtReal); this.touch?.update();
+    updateHud(this, dtReal); juiceVitals(this, dtReal); this.touch?.update();
     this.snd?.update(dtReal);
     const P = this.player, eg = ENGINE_GEARS[P.spec.engine] || 7;
     try { engineSet(P.rpm < 0.09 && (pin?.thr || 0) < 0.05 ? 0 : Math.min(0.995, Math.max(0.02, P.rpm)) / eg, { crowd: 0.25 }); } catch {}

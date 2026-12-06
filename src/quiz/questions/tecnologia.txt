@@ -124,3 +124,82 @@
 2|Cosa sono i «cookie» di un sito web?|Piccoli file che memorizzano informazioni nel browser|Biscotti digitali per i giochi|Virus nascosti|Immagini pubblicitarie|Servono, per esempio, a ricordare l'accesso o il carrello.
 2|Cosa fa un «firewall»?|Filtra il traffico di rete per proteggere il computer|Raffredda il processore|Accende lo schermo|Masterizza dischi|Blocca le connessioni non autorizzate.
 3|Quale ingegnere italiano guidò il progetto della Programma 101, tra i primi personal computer?|Pier Giorgio Perotto|Federico Faggin|Adriano Olivetti|Mario Tchou|Perotto guidò il gruppo Olivetti che la progettò.
+
+1|Che cosa significa la sigla «CPU»?|Central Processing Unit|Computer Personal Unit|Central Program Utility|Control Power Unit|È il processore, il «cervello» che esegue le istruzioni di un computer.
+1|Chi ha fondato Microsoft insieme a Paul Allen?|Bill Gates|Steve Jobs|Larry Ellison|Mark Zuckerberg|Microsoft fu fondata nel 1975.
+2|Chi ha fondato Apple insieme a Steve Jobs, nel 1976?|Steve Wozniak|Bill Gates|Tim Cook|Jony Ive|Wozniak progettò i primi computer Apple; della società fu cofondatore anche Ronald Wayne.
+1|Quale linguaggio è alla base della struttura delle pagine web?|HTML|JPEG|ZIP|MP3|HTML sta per HyperText Markup Language.
+3|In quale organizzazione lavorava Tim Berners-Lee quando ideò il World Wide Web?|CERN|NASA|IBM|MIT|Il CERN ha sede a Ginevra, al confine tra Svizzera e Francia.
+3|Quanti byte ci sono in un kibibyte (KiB)?|1024|1000|512|2048|Il prefisso kibi indica una potenza di 2, cioè 2 alla decima.
+2|Quale azienda produce i processori della serie Ryzen?|AMD|Intel|Qualcomm|Nvidia|AMD è la concorrente storica di Intel nei processori per PC.
+1|Come si chiama il codice quadrato a puntini che si inquadra con lo smartphone?|QR code|Codice a barre|Codice Morse|Codice postale|QR sta per Quick Response, risposta rapida.
+1|Chi ha creato il social network Facebook?|Mark Zuckerberg|Jack Dorsey|Elon Musk|Jeff Bezos|Facebook nacque nel 2004 all'università di Harvard.
+2|Che cosa significa la sigla «GPS»?|Global Positioning System|General Planet Signal|Grand Path Service|Geographic Position Server|Il sistema usa satelliti per calcolare la posizione.
+3|Da quale gruppo comico britannico prende il nome il linguaggio di programmazione Python?|Monty Python|Beatles|Benny Hill|Mr. Bean|Il creatore Guido van Rossum era un fan dei Monty Python's Flying Circus.
+3|Chi è il creatore del linguaggio di programmazione Python?|Guido van Rossum|Brendan Eich|Bjarne Stroustrup|James Gosling|La prima versione è del 1991.
+2|Quale organizzazione produce il browser Firefox?|Mozilla|Google|Apple|Microsoft|Mozilla è una fondazione senza scopo di lucro.
+1|Quale azienda ha creato il browser Chrome?|Google|Mozilla|Apple|Opera|Chrome è stato lanciato nel 2008.
+2|Che cosa significa la sigla «PDF»?|Portable Document Format|Personal Data File|Printed Digital Form|Public Document Folder|È un formato creato da Adobe che mantiene l'impaginazione su ogni dispositivo.
+1|Chi ha fondato il colosso del commercio online Amazon?|Jeff Bezos|Elon Musk|Larry Page|Tim Cook|Amazon nacque nel 1994 come libreria online.
+3|In che anno fu presentato il personal computer IBM PC, che stabilì lo standard dei PC moderni?|1981|1971|1990|1975|Il suo sistema operativo, MS-DOS, era fornito da Microsoft.
+3|Chi inviò la prima email tra due computer diversi, nel 1971, introducendo la chiocciola @ negli indirizzi?|Ray Tomlinson|Tim Berners-Lee|Bill Gates|Vint Cerf|Tomlinson scelse la @ per separare il nome dell'utente dalla macchina.
+1|Come si chiama la rete mobile di quinta generazione?|5G|4G|LTE|3G|È più veloce e reattiva delle precedenti reti mobili.
+2|Che cosa significa la sigla «URL»?|Uniform Resource Locator|Universal Remote Link|User Related Location|Unit Recording Language|È l'indirizzo di una pagina o di una risorsa sul web.
+2|Che cosa significa la sigla «LED»?|Light Emitting Diode|Large Energy Device|Low Electric Display|Laser Emission Detector|Il LED è un diodo che emette luce quando attraversato dalla corrente.
+2|Chi è il misterioso inventore di Bitcoin?|Satoshi Nakamoto|Vitalik Buterin|Elon Musk|Nikola Tesla|Nakamoto è uno pseudonimo e la vera identità è tuttora ignota.
+2|Come si chiama la tecnologia dei registri di blocchi concatenati su cui si basano le criptovalute?|Blockchain|Cloud|Firewall|Streaming|Ogni blocco contiene un riferimento al precedente, per questo è difficile alterarlo.
+1|Come si chiama l'assistente vocale di Apple?|Siri|Alexa|Cortana|Bixby|Siri debuttò sull'iPhone 4S nel 2011.
+1|Come si chiama l'assistente vocale di Amazon?|Alexa|Siri|Cortana|Gemini|Alexa è integrata nei dispositivi smart speaker della serie Echo.
+2|Che cosa permette di fare una stampante 3D?|Costruire oggetti strato dopo strato|Stampare solo foto più grandi|Proiettare immagini in 3D|Scansionare fogli|La stampa 3D è una tecnica di produzione additiva.
+3|Come si chiama lo standard per le reti locali cablate, basato su cavi come quelli «RJ45»?|Ethernet|Bluetooth|HDMI|Thunderbolt|Ethernet è nato negli anni Settanta ai laboratori Xerox.
+3|Da quale re deriva il nome della tecnologia Bluetooth?|Aroldo Dente Azzurro|Carlo Magno|Federico Barbarossa|Enrico VIII|Aroldo I, re di Danimarca e Norvegia nel X secolo, unificò popoli divisi, come la tecnologia unisce dispositivi diversi.
+1|Quale invenzione di Guglielmo Marconi gli valse il premio Nobel per la fisica nel 1909?|La telegrafia senza fili|Il telefono|La televisione|La lampadina|Marconi condivise il Nobel con il tedesco Karl Ferdinand Braun.
+1|Che cosa si intende per «spam»?|Messaggi indesiderati inviati in massa|Un virus del computer|Un tipo di password|Un programma di posta|Il nome deriva da una scena dei Monty Python sul prodotto in scatola Spam.
+1|Come si chiama il velivolo senza pilota a bordo, comandato a distanza?|Drone|Aliante|Dirigibile|Elicottero|I droni sono usati per riprese, consegne, agricoltura e molto altro.
+2|Che cosa significa la sigla «LCD»?|Liquid Crystal Display|Large Color Device|Light Control Diode|Low Capacity Disk|Gli schermi LCD usano cristalli liquidi illuminati da una luce posteriore.
+3|Come si chiama la linea di schede grafiche di punta prodotte da Nvidia per i giocatori?|GeForce|Radeon|Iris|Snapdragon|Radeon è invece il marchio di AMD.
+2|Chi ha fondato l'azienda aerospaziale SpaceX?|Elon Musk|Jeff Bezos|Richard Branson|Larry Page|SpaceX fu fondata nel 2002 e sviluppa razzi riutilizzabili.
+2|Che cosa è il «cloud» in informatica?|Un insieme di servizi e dati ospitati su server remoti|Un tipo di cavo|Un programma antivirus|Una marca di computer|Permette di accedere ai propri file da qualsiasi dispositivo collegato a internet.
+2|Che cosa significa la sigla «VPN»?|Virtual Private Network|Very Public Node|Variable Power Network|Visual Program Navigator|Una VPN crea un collegamento protetto attraverso la rete pubblica.
+2|Che cosa significa la sigla «SMS»?|Short Message Service|Small Mobile Signal|Send My Speech|Smart Message System|Il primo SMS fu inviato nel 1992 con il testo «Merry Christmas».
+3|Che cosa significa la sigla «OLED», usata per certi schermi?|Organic Light Emitting Diode|Optical Laser Electronic Display|Over Load Energy Device|Open Light Exchange Data|Ogni pixel emette luce propria, quindi il nero è davvero nero.
+2|Quale azienda produsse nel 1972 il videogioco «Pong»?|Atari|Nintendo|Sega|Commodore|Pong simulava il ping-pong ed ebbe un enorme successo nelle sale giochi.
+2|Quale azienda giapponese creò nel 1980 il videogioco «Pac-Man»?|Namco|Nintendo|Capcom|Konami|Il protagonista è un cerchio giallo che mangia puntini e sfugge ai fantasmini.
+1|Come si chiama il protagonista della serie di videogiochi «The Legend of Zelda»?|Link|Zelda|Ganon|Mario|Zelda è invece la principessa che il giocatore deve salvare.
+3|Chi creò il videogioco «Minecraft», poi venduto a Microsoft nel 2014?|Markus Persson|Shigeru Miyamoto|Hideo Kojima|Gabe Newell|Il gioco fu pubblicato in versione completa nel 2011.
+3|Quale azienda sviluppò i primi videogiochi della serie «Pokémon», usciti per Game Boy nel 1996?|Game Freak|Capcom|Namco|Square|La serie fu poi pubblicata da Nintendo in tutto il mondo.
+2|Quale social network, fondato nel 2006, era noto per i messaggi di massimo 140 caratteri?|Twitter|Instagram|Snapchat|LinkedIn|Dal 2023 si chiama X.
+2|Chi ha fondato, nel 2001, l'enciclopedia online Wikipedia insieme a Larry Sanger?|Jimmy Wales|Tim Berners-Lee|Jack Dorsey|Mark Zuckerberg|Wikipedia è scritta e modificata da volontari di tutto il mondo.
+3|In quale anno fu fondata la piattaforma di video YouTube?|2005|1998|2009|2012|Fu acquistata da Google nel 2006.
+3|In quale anno Facebook acquistò l'app di messaggistica WhatsApp?|2014|2010|2018|2008|L'acquisizione costò circa 19 miliardi di dollari.
+3|Quale servizio di streaming nacque nel 1997 come società di noleggio di DVD per posta?|Netflix|Spotify|Amazon Prime|Disney+|Oggi produce film e serie televisive in tutto il mondo.
+2|In quale paese fu fondata la piattaforma di musica in streaming Spotify?|Svezia|Stati Uniti|Germania|Regno Unito|Il servizio fu lanciato nel 2008 a Stoccolma.
+1|Quale azienda ha sviluppato il chatbot ChatGPT?|OpenAI|Google|Apple|Meta|ChatGPT è stato presentato al pubblico a fine novembre 2022.
+2|Chi è succeduto a Steve Jobs alla guida di Apple, nel 2011?|Tim Cook|Jony Ive|Steve Wozniak|Bill Gates|Jobs morì il 5 ottobre 2011.
+3|Quale scheda elettronica open source nata a Ivrea ha avvicinato molti ai progetti di elettronica?|Arduino|Raspberry Pi|Micro:bit|Olivetti P101|Arduino è nato nel 2005 all'Interaction Design Institute di Ivrea.
+3|Quale azienda olandese produce le macchine litografiche usate per fabbricare i chip più avanzati?|ASML|Philips|Nokia|STMicroelectronics|Senza queste macchine non si producono i processori più moderni.
+2|Qual è il nome del rover della NASA atterrato su Marte nel febbraio 2021?|Perseverance|Curiosity|Opportunity|Spirit|Portava con sé il piccolo elicottero Ingenuity.
+2|Come si chiama il telescopio spaziale lanciato nel 1990?|Hubble|Kepler|Spitzer|Planck|Prende il nome dall'astronomo Edwin Hubble.
+2|Qual è il linguaggio di interrogazione più usato per gestire i database?|SQL|HTML|CSS|PHP|SQL sta per Structured Query Language.
+2|A che cosa serve il linguaggio CSS nelle pagine web?|Definire l'aspetto grafico|Memorizzare i dati|Proteggere il sito|Collegare i server|CSS sta per Cascading Style Sheets, fogli di stile a cascata.
+2|Che cosa indica, in informatica, il termine «bug»?|Un errore in un programma|Un virus informatico|Un tipo di memoria|Un programma antivirus|La parola inglese significa insetto: la leggenda vuole che una falena bloccasse un computer nel 1947.
+2|In quale unità si misura la capacità della batteria di un'auto elettrica?|Chilowattora (kWh)|Chilometri orari|Newton|Pascal|Indica quanta energia la batteria può immagazzinare.
+2|Che cosa significa la sigla «IoT»?|Internet delle cose|Intelligenza online totale|Interfaccia operativa tecnica|Rete interna di terminali|Riguarda oggetti di uso quotidiano collegati alla rete.
+3|Quale azienda di Taiwan è la maggiore produttrice mondiale di chip a contratto?|TSMC|Samsung|Intel|Huawei|TSMC fu fondata nel 1987 e produce i chip per molte aziende senza fabbriche proprie.
+3|Quale standard assegna un numero a ogni carattere, comprese le emoji?|Unicode|Morse|Braille|Esadecimale|Unicode definisce un numero per ogni carattere di quasi tutte le lingue.
+2|Che cosa significa la sigla «Wi-Fi» per la maggior parte degli utenti?|Connessione wireless a internet|Un cavo di rete|Un tipo di batteria|Uno schermo di alta qualità|Il nome è un marchio e non sta per una frase intera.
+2|Che cosa permette di fare un «browser»?|Navigare tra le pagine web|Scrivere documenti|Montare video|Giocare in rete|Chrome, Firefox e Safari sono browser.
+1|Che cosa significa l'icona del lucchetto nella barra degli indirizzi di un sito?|La connessione è cifrata|Il sito è gratuito|Il sito è vietato ai minori|Il sito è stato chiuso|Il lucchetto non garantisce però che il sito sia affidabile.
+2|Quale tipo di cavo collega comunemente uno schermo a un computer trasmettendo video e audio digitali?|HDMI|VGA|Ethernet|USB-A|HDMI sta per High-Definition Multimedia Interface.
+3|Come si chiama il processo di conversione di un segnale analogico in segnale digitale?|Digitalizzazione|Compressione|Crittografia|Modulazione|Un microfono e una scheda audio digitalizzano il suono.
+2|Che cosa significa la sigla «ADSL»?|Linea digitale asimmetrica per abbonati|Accesso diretto a segnale locale|Antenna digitale a segnale limitato|Applicazione digitale per scambio di lettere|Era la tecnologia di connessione a internet su doppino telefonico.
+2|Che cosa è un «hacker» nel senso originario del termine?|Un esperto di informatica curioso e abile|Un ladro di identità|Un venditore di software|Un tecnico dei telefoni|Oggi si parla di «cracker» per indicare chi attacca i sistemi.
+3|Che cos'è il «dark web»?|Una parte di internet raggiungibile solo con software particolari|Un sito che vende computer|Un sistema operativo|Un social network|Non è indicizzata dai normali motori di ricerca.
+1|Come si chiama il sistema operativo dei telefoni Apple?|iOS|Android|Windows Phone|Symbian|Le sue prime versioni si chiamavano iPhone OS.
+2|Quale tasto della tastiera serve per scrivere le lettere maiuscole mantenendolo premuto?|Maiusc (Shift)|Invio|Ctrl|Alt|Il tasto Blocca maiuscole le attiva invece in modo permanente.
+2|Quale unità misura la velocità di un processore?|Gigahertz|Gigabyte|Megapixel|Watt|Un GHz equivale a un miliardo di cicli al secondo.
+1|Come si chiama il piccolo dispositivo di memoria che si inserisce nella porta USB?|Chiavetta USB|Scheda SIM|Floppy disk|Cassetta|Può contenere da pochi megabyte a centinaia di gigabyte.
+2|Che cosa è un «emoji»?|Un piccolo simbolo grafico usato nei messaggi|Un tipo di virus|Un'immagine in alta risoluzione|Un linguaggio di programmazione|La parola viene dal giapponese e significa «immagine-carattere».
+3|Come si chiama l'innovazione di Gutenberg che permise la diffusione dei libri a metà del Quattrocento?|La stampa a caratteri mobili|La macchina a vapore|La carta di cotone|Il telaio|La prima Bibbia stampata è del 1455 circa.
+2|Quale invenzione di Alexander Graham Bell fu brevettata nel 1876?|Il telefono|La radio|Il fonografo|Il telegrafo|Bell la brevettò a Boston, in una disputa mai del tutto chiusa con altri inventori.
+2|Chi inventò il fonografo, che registrava e riproduceva il suono, nel 1877?|Thomas Edison|Alexander Graham Bell|Guglielmo Marconi|Nikola Tesla|Il primo suono registrato fu la filastrocca «Mary had a little lamb».

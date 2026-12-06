@@ -60,6 +60,7 @@ export function buildTrack(v) {
     else if (v.shape === 'pinch') { const r = v.R * (1 + 0.36 * Math.cos(2 * t) + 0.1 * Math.sin(5 * t + 0.6) + v.wob * n1(t) * 0.3); raw.push([r * Math.cos(t) * 1.08, r * Math.sin(t) * 0.72]); }
     else { const r = v.R * (1 + v.wob * n1(t) * 0.55 + 0.12 * Math.sin(3 * t + 1)); raw.push([r * Math.cos(t), r * Math.sin(t) * 0.82]); }
   }
+  if (v.mirror) for (const q of raw) q[1] = -q[1]; // mirrored layout: the same circuit driven the other way round (jump profiles keep their direction)
   // resample at equal arc length
   const L = [0]; for (let k = 1; k <= M; k++) { const a = raw[k - 1], b = raw[k % M]; L.push(L[k - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
   const len = L[M], ds = 2.5, N = Math.round(len / ds); const pts = [];

@@ -6,12 +6,16 @@
 //             callWave() moveHero(x, z) ability(i) cast(spell, x, z)  → true when done
 //   state: 'ready' (before the first wave) | 'play' | 'won' | 'lost'
 //   read by the renderer: enemies, soldiers, hero, projs, fields, towers, slots, ev (events, drained by
-//   the caller), gold, lives, wave, waveT (countdown to the next wave), spells
-import { TOWERS, towerById, ENEMIES, heroById, SPELLS, treeEffects, investCost, SELL_BACK, LIVES, starsFor, diffById } from './data.js';
+//   the caller), gold, lives, wave, waveT (countdown to the next wave), spells, fog (patches: {x, z, r, rev, follow?})
+//   fog (world 5): fogAt(x, z) → an unrevealed patch covers the point; towers shoot into / out of it at FOG_CUT range
+import { TOWERS, towerById, ENEMIES, heroById, SPELLS, treeEffects, investCost, SELL_BACK, LIVES, starsFor, diffById, FOG_CUT } from './data.js';
 import { buildLevel, waveHp, endlessWave, rng, samplePath } from './levels.js';
 
 const WAVE_GAP = 16;          // seconds between the end of a wave's spawning and the next wave
 const FIRST_WAIT = 1e9;       // the first wave waits for the player
+const REFUND_GRACE = 5;
+export const EARLY_GOLD = 1.5;  // gold per second skipped when the next wave is called early
+const FOG_REVEAL = { vento: 14, fire: 4, zap: 2 }; // seconds a patch stays clear after each source       // seconds after building during which selling returns the full price
 const MODES = ['first', 'strong', 'last', 'near'];
 export const TARGET_MODES = { first: 'Il primo', strong: 'Il più forte', last: 'L’ultimo', near: 'Il più vicino' };
 
@@ -60,8 +64,10 @@ export class Sim {
       this.hero = { def: H, id: 'hero', x: home.x, z: home.z, tx: null, tz: null, hp: H.hp * k, max: H.hp * k, dmg: H.dmg * k, dead: false, respawn: 0, atkT: 0, target: null, blocking: [], cd: [0, 0], face: 0, moving: false, atkAnim: 0, armor: H.armor };
     }
     // spells
-    const owned = opts.spells || ['meteore', 'rinforzi'];
-    this.spells = SPELLS.filter((s) => owned.includes(s.id)).map((s) => ({ def: s, cd: 0, max: s.cd * (s.id === 'meteore' ? this.fx.meteorCd : 1) }));
+    // fog patches (+ the moving shroud of a boss, added on spawn)
+    this.fog = (L.fog || []).map((f) => ({ x: f.x, z: f.z, r: f.r, rev: 0 }));
+    const owned = [...(opts.spells || ['meteore', 'rinforzi']), ...(this.fog.length || ENEMIES[L.boss]?.shroud ? ['vento'] : [])];
+    this.spells = SPELLS.filter((s) => owned.includes(s.id) && (!s.fog || this.fog.length || ENEMIES[L.boss]?.shroud)).map((s) => ({ def: s, cd: 0, max: s.cd * (s.id === 'meteore' ? this.fx.meteorCd : 1) }));
     this.buffT = 0;
   }
   // a sensible default spot for the hero: on the road, ~65% of the way, near the most build spots
@@ -84,7 +90,7 @@ export class Sim {
     if (!s || s.tower || !def || !this.canBuild(type) || this.over()) return false;
     const c = this.towerCost(def, 0); if (this.gold < c) return false;
     this.gold -= c; this.stats.spent += c; this.stats.built++;
-    const t = { id: this.nid++, slot: si, x: s.x, z: s.z, def, tier: 0, spec: -1, cd: 0.3, mode: def.target || 'first', invest: c, kills: 0, dmg: 0, men: [], mineT: 0, aim: 0, fireT: 0, buff: 1 };
+    const t = { id: this.nid++, slot: si, x: s.x, z: s.z, def, tier: 0, spec: -1, builtT: this.t, cd: 0.3, mode: def.target || 'first', invest: c, kills: 0, dmg: 0, men: [], mineT: 0, aim: 0, fireT: 0, buff: 1 };
     s.tower = t; this.towers.push(t);
     if (def.barracks) this.rally(t);
     this.refreshBuffs();
@@ -109,9 +115,11 @@ export class Sim {
     this.emit({ k: 'upgrade', t, spec: true });
     return true;
   }
+  // full refund for a tower sold within 5 s of being built, or while the next wave has not started (misclicks are free)
+  sellValue(t) { return this.state === 'ready' || this.t - t.builtT <= REFUND_GRACE ? t.invest : Math.round(t.invest * SELL_BACK); }
   sell(si) {
     const s = this.slots[si], t = s?.tower; if (!t || this.over()) return false;
-    const back = Math.round(t.invest * SELL_BACK);
+    const back = this.sellValue(t);
     this.gold += back; s.tower = null; this.towers.splice(this.towers.indexOf(t), 1);
     for (const m of t.men) { this.dropSoldier(m); }
     this.soldiers = this.soldiers.filter((m) => m.tower !== t);
@@ -125,12 +133,26 @@ export class Sim {
   callWave() {
     if (this.over() || this.wave >= this.waveTotal) return false;
     if (this.state === 'play' && this.waveT > WAVE_GAP + 0.01) return false; // still spawning the current one
-    let bonus = 0;
-    if (this.state === 'play' && this.waveT > 0.5) { bonus = Math.round(this.waveT * 1.5); this.gold += bonus; this.stats.earlyGold += bonus; }
+    const bonus = this.earlyBonus();
+    if (bonus) { this.gold += bonus; this.stats.earlyGold += bonus; }
     this.state = 'play';
     this.startWave();
     if (bonus) this.emit({ k: 'early', gold: bonus });
     return true;
+  }
+  // gold for calling the next wave right now (0 before the first wave / while still spawning)
+  earlyBonus() { return this.state === 'play' && this.waveT > 0.5 && this.waveT <= WAVE_GAP + 0.01 ? Math.round(this.waveT * EARLY_GOLD) : 0; }
+  canCallWave() { return !this.over() && (this.state === 'ready' || (this.wave < this.waveTotal && this.waveT <= WAVE_GAP + 0.01)); }
+  // the groups of the next wave (for the HUD preview)
+  nextGroups() { return this.endless ? endlessWave(this.L, this.wave).groups : this.L.waveList[this.wave] || []; }
+  // ───────── fog
+  fogAt(x, z) { for (const f of this.fog) if (f.rev <= 0 && d2(x, z, f.x, f.z) < f.r * f.r) return true; return false; }
+  reveal(x, z, r, secs) { let n = 0; for (const f of this.fog) if (d2(x, z, f.x, f.z) < (r + f.r) ** 2) { if (f.rev <= 0) n++; f.rev = Math.max(f.rev, secs); } return n; }
+  updateFog(dt) {
+    if (!this.fog.length) return;
+    for (const f of this.fog) { if (f.rev > 0) f.rev -= dt; if (f.follow) { f.x = f.follow.x; f.z = f.follow.z; } }
+    if (this.fog.some((f) => f.follow && f.follow.hp <= 0)) this.fog = this.fog.filter((f) => !f.follow || f.follow.hp > 0);
+    for (const t of this.towers) t.fog = this.fogAt(t.x, t.z);
   }
   startWave() {
     const w = this.wave;
@@ -184,6 +206,10 @@ export class Sim {
     if (id === 'meteore') for (let j = 0; j < 3; j++) { const a = this.R() * 6.283, r = Math.sqrt(this.R()) * s.def.r * 0.8; this.projs.push(this.proj('meteor', x - 6 + j * 2, 16, z - 8, null, x + Math.cos(a) * r, z + Math.sin(a) * r, 0.7 + j * 0.3, { dmg: 110 * this.fx.meteor, dtype: 'true', splash: 1.7, fire: { dps: 15, t: 2.5, r: 1.4 } })); }
     else if (id === 'rinforzi') { const k = this.fx.militia; for (let j = 0; j < 2; j++) { const m = this.soldier(null, x + (j ? 0.6 : -0.6), z, { hp: 120 * k, dmg: 9 * k, rate: 1, armor: 0.2 }); m.life = 20; m.home = { x: x + (j ? 0.6 : -0.6), z }; } }
     else if (id === 'glaciazione') { for (const e of this.enemies) if (e.hp > 0 && d2(e.x, e.z, x, z) < s.def.r * s.def.r) e.freeze = Math.max(e.freeze, e.def.boss ? 1.5 : 3); }
+    else if (id === 'vento') {
+      this.reveal(x, z, s.def.r, FOG_REVEAL.vento);
+      for (const e of this.enemies) if (e.hp > 0 && !e.fly && !e.def.boss && d2(e.x, e.z, x, z) < s.def.r * s.def.r) { e.d = Math.max(0, e.d - 1.5); this.unblock(e); }
+    }
     s.cd = s.max; this.stats.spells++;
     this.emit({ k: 'spell', id, x, z, r: s.def.r });
     return true;
@@ -238,9 +264,10 @@ export class Sim {
     const hp = E.hp * q.hp * this.diff.hp;
     const e = { id: this.nid++, type: q.type, def: E, hp, max: hp, path: q.path, d: q.d || 0, off: q.off ?? (this.R() - 0.5) * 1.1, x: 0, z: 0, y: E.fly ? 2.2 : 0, fly: !!E.fly,
       speed: E.speed * (this.rule.speed || 1) * (0.94 + this.R() * 0.12), slowF: 0, slowT: 0, stun: 0, freeze: 0, back: 0, poison: null, burn: null, corrode: 0, corrodeT: 0,
-      blocker: null, atkT: 0, healT: 0, stompT: E.stomp ? E.stomp.every * 0.6 : 0, summonT: E.summon ? E.summon.every : 0, face: 0, gold: E.gold, armor: Math.min(0.9, E.armor + (this.rule.armor || 0)) };
+      blocker: null, atkT: 0, healT: 0, stompT: E.stomp ? E.stomp.every * 0.6 : 0, summonT: E.summon ? E.summon.every : 0, jumpT: E.jump ? E.jump.every * (0.5 + this.R() * 0.5) : 0, hop: 0, fogged: false, face: 0, gold: E.gold, armor: Math.min(0.9, E.armor + (this.rule.armor || 0)) };
     P.at(e.d, TMP); e.x = TMP.x - TMP.dz * e.off; e.z = TMP.z + TMP.dx * e.off; e.face = Math.atan2(TMP.dx, TMP.dz);
     this.enemies.push(e);
+    if (E.shroud) this.fog.push({ x: e.x, z: e.z, r: E.shroud, rev: 0, follow: e });
     if (E.boss) this.emit({ k: 'boss', e });
     return e;
   }
@@ -251,6 +278,7 @@ export class Sim {
     if (dtype === 'phys') m = 1 - e.armor * (1 - pierce) * (1 - cor);
     else if (dtype === 'magic') m = 1 - e.def.mres * (1 - cor);
     const v = dmg * m;
+    e.hitT = 1.5;
     e.hp -= v; this.stats.dmg += v; if (src) src.dmg += v;
     if (e.hp <= 0) this.kill(e, src);
     return v;
@@ -292,6 +320,7 @@ export class Sim {
         if (!nx) break;
         dmg *= st.chain.fall; hit.push(nx); pts.push([nx.x, nx.y + 0.6, nx.z]); this.hurt(nx, dmg, st.dtype, t); if (st.stun) nx.stun = Math.max(nx.stun, nx.def.boss ? 0.15 : st.stun); last = nx;
       }
+      if (this.fog.length) for (const h of hit) this.reveal(h.x, h.z, 0.5, FOG_REVEAL.zap);
       this.emit({ k: 'zap', pts, t });
       return;
     }
@@ -345,6 +374,7 @@ export class Sim {
     this.t += dt;
     if (this.state === 'play') this.updateWaves(dt);
     this.updateEnemies(dt);
+    this.updateFog(dt);
     this.updateTowers(dt);
     this.updateProjs(dt);
     this.updateFields(dt);
@@ -376,6 +406,18 @@ export class Sim {
       if (e.corrodeT > 0) e.corrodeT -= dt;
       if (e.stun > 0) e.stun -= dt;
       if (e.freeze > 0) e.freeze -= dt;
+      if (e.hop > 0) e.hop -= dt;
+      // swamp: regeneration (paused for 1.5 s after a hit, stopped by poison and fire), hops forward over the defenders
+      if (e.hitT > 0) e.hitT -= dt;
+      if (E.regen && !e.poison && !e.burn && !(e.hitT > 0) && e.hp < e.max) e.hp = Math.min(e.max, e.hp + e.max * E.regen * dt);
+      if (E.jump && !(e.stun > 0 || e.freeze > 0)) {
+        e.jumpT -= dt;
+        if (e.jumpT <= 0) {
+          e.jumpT = E.jump.every;
+          const P0 = this.paths[e.path], jd = E.jump.d * (1 - e.slowF);
+          if (jd > 0.5) { this.unblock(e); e.d = Math.min(P0.len - 0.2, e.d + jd); e.hop = 0.45; this.emit({ k: 'hop', x: e.x, z: e.z }); }
+        }
+      }
       // healer
       if (E.heal) { e.healT -= dt; if (e.healT <= 0) { e.healT = E.heal.every; let n = 0; for (const o of this.enemies) if (o.hp > 0 && o !== e && !o.def.heal && o.hp < o.max && d2(o.x, o.z, e.x, e.z) < E.heal.r * E.heal.r) { o.hp = Math.min(o.max, o.hp + E.heal.hp * (o.max / o.def.hp)); n++; } if (n) this.emit({ k: 'heal', x: e.x, z: e.z }); } }
       // boss: stomp soldiers, summon
@@ -396,6 +438,7 @@ export class Sim {
       P.at(e.d, TMP);
       e.x = TMP.x - TMP.dz * e.off; e.z = TMP.z + TMP.dx * e.off;
       if (!e.blocker || e.fly) e.face = Math.atan2(TMP.dx, TMP.dz) + (e.back > 0 ? Math.PI : 0);
+      e.fogged = !e.fly && !e.burn && this.fog.length > 0 && this.fogAt(e.x, e.z);
       if (e.d >= P.len - 0.05) { // reached the keep
         e.hp = 0; this.unblock(e);
         const n = E.lives; this.lives -= n; this.stats.leaks += n;
@@ -410,12 +453,14 @@ export class Sim {
     this.emit({ k: 'stomp', x: e.x, z: e.z, r: e.def.stomp.r });
   }
   // pick a target for a tower
+  // range of tower t against enemy e: cut in the fog (tower or target inside an unrevealed patch)
+  reach(t, st, e) { return t.fog || e.fogged ? st.range * FOG_CUT : st.range; }
   pick(t, st, air) {
-    const r2 = st.range * st.range, m2 = st.min ? st.min * st.min : 0;
+    const r2 = st.range * st.range, f2 = r2 * FOG_CUT * FOG_CUT, m2 = st.min ? st.min * st.min : 0;
     let best = null, bv = -1e18;
     for (const e of this.enemies) {
       if (e.hp <= 0 || (e.fly && !air)) continue;
-      const d = d2(e.x, e.z, t.x, t.z); if (d > r2 || d < m2) continue;
+      const d = d2(e.x, e.z, t.x, t.z); if (d > (t.fog || e.fogged ? f2 : r2) || d < m2) continue;
       const prog = e.d - this.paths[e.path].len; // closer to the keep → higher
       const v = t.mode === 'strong' ? e.hp * 10 + prog * 0.01 : t.mode === 'last' ? -prog : t.mode === 'near' ? -d : prog;
       if (v > bv) { bv = v; best = e; }
@@ -434,8 +479,8 @@ export class Sim {
       t.cd -= dt;
       if (t.cd > 0) continue;
       if (st.aura) {
-        let any = false; const r2 = st.range * st.range;
-        for (const e of this.enemies) if (e.hp > 0 && d2(e.x, e.z, t.x, t.z) < r2) { any = true; this.hurt(e, st.dmg, st.dtype, t); if (e.hp > 0) { e.slowF = Math.max(e.slowF, st.slow.f * (e.def.boss ? 0.6 : 1)); e.slowT = Math.max(e.slowT, st.slow.t); } }
+        let any = false; const r2 = st.range * st.range, f2 = r2 * FOG_CUT * FOG_CUT;
+        for (const e of this.enemies) if (e.hp > 0 && d2(e.x, e.z, t.x, t.z) < (t.fog || e.fogged ? f2 : r2)) { any = true; this.hurt(e, st.dmg, st.dtype, t); if (e.hp > 0) { e.slowF = Math.max(e.slowF, st.slow.f * (e.def.boss ? 0.6 : 1)); e.slowT = Math.max(e.slowT, st.slow.t); } }
         t.cd = 1 / st.rate; t.active = any;
         continue;
       }
@@ -465,6 +510,7 @@ export class Sim {
     for (const f of this.fields) {
       f.t -= dt;
       if (f.dps) { const r2 = f.r * f.r; for (const e of this.enemies) if (e.hp > 0 && !e.fly && d2(e.x, e.z, f.x, f.z) < r2) this.hurt(e, f.dps * dt, 'true', f.src); }
+      if (f.kind === 'fire' && this.fog.length) this.reveal(f.x, f.z, f.r, FOG_REVEAL.fire);
     }
     this.fields = this.fields.filter((f) => f.t > 0);
   }

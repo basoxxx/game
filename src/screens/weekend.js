@@ -1,4 +1,5 @@
 // Circuit race weekend: Practice (setup) → Qualifying → Race → Results
+import '../styles/apex.css'; // styles only the Apex screens need (lazy CSS chunk)
 import { App, registerScreen, coach } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { helmetSVG, flagSVG, teamBadge, carSVG, trackSVG } from '../ui/art.js';
@@ -26,6 +27,7 @@ import { isLiveSession, sessionRender, sessionMount, sessionStop, sessionActions
 import { plannerPanel, plannerActions, raceStrategyHTML, adviceHTML, ensurePlan, isDryPlan, racePlan } from './planner.js';
 import { optimise, normalizePlan } from '../engine/strategy.js';
 import { load3D } from './loader3d.js';
+import { whyHTML } from './whycard.js';
 import { tvUpdate, trackerUpdate, stintChartSVG, liveStandingsHTML, analysisHTML, defaultSel } from './broadcast.js';
 import { IncidentFx } from '../ui/race3d-incidents.js';
 import { saveReel, HL_TYPES } from '../engine/highlights.js';
@@ -95,6 +97,11 @@ registerScreen({
     if (sessionKey(e)) return;
     if (!R.sim) return;
     if (R.replay && (e.code === 'Escape' || e.code === 'KeyR')) { e.preventDefault(); stopReplay(); return; }
+    if (R.sim.finished && document.getElementById('finish-overlay')) {
+      const open = document.querySelector('#finish-overlay .why-wrap');
+      if (open && e.key === 'Escape') { e.preventDefault(); open.remove(); return; }
+      if (!open && !R.an && e.code === 'KeyW') { e.preventDefault(); openWhy(); return; }
+    }
     if (R.an) { if (e.key === 'Escape' || e.code === 'KeyA') { e.preventDefault(); closeAnalysis(); } return; }
     // space and the speed keys stay live while a decision card is open; 1-3 / Enter answer it
     if (e.code === 'Space') { e.preventDefault(); if (document.activeElement?.matches?.('button, [data-a]')) document.activeElement.blur(); R.paused = !R.paused; R.last = performance.now(); updateSpeedUI(); return; }
@@ -135,6 +142,8 @@ registerScreen({
     view2d() { disable3D(); renderViewBtns(); },
     replay() { if (R.replay) stopReplay(); else startReplay(); },
     'rp-inc'() { document.getElementById('rp-prompt')?.remove(); if (!R.replay) startReplay({ inc: R.rpInc }); },
+    'why-open'() { openWhy(); },
+    'why-close'() { document.querySelector('#finish-overlay .why-wrap')?.remove(); },
     'race-hl'() { const reel = raceReel(); if (reel) openHighlights(reel); },
     focus(el) { R.focus = el.dataset.key; updateBoard(); },
     gapmode() { R.gapMode = R.gapMode === 'int' ? 'lead' : 'int'; updateBoard(); },
@@ -206,8 +215,10 @@ function qualiView(st, tr) {
 }
 
 // ---------------- RACE ----------------
-document.addEventListener('mousedown', () => { R.holding = true; });
-document.addEventListener('mouseup', () => { setTimeout(() => { R.holding = false; }, 30); });
+// pointer events cover touch too: the 250ms innerHTML refresh must not eat a tap that is still held
+document.addEventListener('pointerdown', () => { R.holding = true; });
+document.addEventListener('pointerup', () => { setTimeout(() => { R.holding = false; }, 30); });
+document.addEventListener('pointercancel', () => { R.holding = false; });
 const R = window.__race = { sim: null, view: null, raf: 0, speed: 8, paused: false, last: 0, uiT: 0, pitSel: {}, swap: {}, feedN: 0, lastEvt: 0 };
 
 function raceScreen(st) {
@@ -241,7 +252,7 @@ function mountRace() {
   const tr = getTrack(st.category, w.trackId);
   const setups = Object.fromEntries(Object.entries(w.cars).map(([k, c]) => [k, c.q]));
   const isSprint = w.sprint && !w.sprintDone;
-  R.sim = new CircuitSim(st, tr, { grid: isSprint || !w.sprintGrid ? w.quali.grid : w.quali.grid, setups, weather: { plan: w.weather.plan, isRain: w.weather.isRain, trackTemp: w.weather.trackTemp }, laps: isSprint ? w.sprintLaps : w.laps });
+  R.sim = new CircuitSim(st, tr, { grid: isSprint || !w.sprintGrid ? w.quali.grid : w.quali.grid, setups, weather: { plan: w.weather.plan, isRain: w.weather.isRain, trackTemp: w.weather.trackTemp }, laps: isSprint ? w.sprintLaps : w.laps, seed: !isSprint && st.modeRun?.setup?.seed != null ? st.modeRun.setup.seed + (st.round || 0) : undefined });
   R.sim.isSprint = isSprint;
   R.sim.onPit = (c, stat) => {
     if (!c.isPlayer) return;
@@ -290,11 +301,14 @@ function mountRace() {
   const go = () => startLights(() => { R.paused = false; R.last = performance.now(); updateSpeedUI(); engineStart(st.category); });
   if (R.load && !R.load.done) R.afterLoad = go; else go();
   const loop = (t) => {
-    const dt = Math.min(0.1, (t - R.last) / 1000); R.last = t;
+    const frameMs = t - R.last;
+    const dt = Math.min(0.1, frameMs / 1000); R.last = t;
+    // slow device: after several frames over 40ms, cap the sim time run per frame so the UI keeps up (sim logic unchanged)
+    R.slowN = frameMs > 40 ? (R.slowN || 0) + 1 : Math.max(0, (R.slowN || 0) - 1);
     if (highlightsOpen()) { R.raf = requestAnimationFrame(loop); return; } // the reel owns the GPU while it plays
     if (!R.paused && !R.sim.finished && !R.replay) {
       R.sim.uiSpeed = R.speed;
-      let rem = dt * R.speed; const id0 = R.sim.radioId;
+      let rem = Math.min(dt * R.speed, R.slowN >= 5 ? 0.2 : Infinity); const id0 = R.sim.radioId;
       // a new call that matters stops this frame's fast-forward at once: the hub pauses / slows before more race goes by
       while (rem > 0 && !R.sim.finished) { const d = Math.min(0.5, rem); R.sim.step(d); rem -= d; if (R.sim.radioId !== id0 && R.sim.moments.some((m) => !m.seen && m.prio >= 2)) break; }
     }
@@ -311,7 +325,7 @@ function mountRace() {
   R.raf = requestAnimationFrame(loop);
   updateSpeedUI();
 }
-function stopRace() { R.afterLoad = null; R.load?.cancel(); R.load = null; closeAnalysis(true); R.moment = null; R.hub = null; R.replay = null; R.rpInc = null; R.reel = null; R.hlMeta = null; cancelAnimationFrame(R.raf); R.view?.destroy(); R.view = null; R.ifx?.destroy(); R.ifx = null; R.r3d?.destroy(); R.r3d = null; engineStop(); }
+function stopRace() { R.afterLoad = null; R.load?.cancel(); R.load = null; clearLights(); closeAnalysis(true); R.moment = null; R.hub = null; R.replay = null; R.rpInc = null; R.reel = null; R.hlMeta = null; cancelAnimationFrame(R.raf); R.view?.destroy(); R.view = null; R.ifx?.destroy(); R.ifx = null; R.r3d?.destroy(); R.r3d = null; engineStop(); }
 
 // 2D map: keep a top band (camera buttons, TV graphics, interval tracker) and a subtitle line free;
 // as a 3D minimap the map fills its little box
@@ -418,22 +432,27 @@ function defaultPitTyre(c) {
 function startLights(done) {
   const ov = document.getElementById('finish-overlay'); if (!ov) { done(); return; }
   let n = 0;
+  clearLights();
   document.getElementById('lights')?.remove();
   ov.insertAdjacentHTML('beforeend', `<div class="start-lights" id="lights"><div class="sl-gantry">${[0, 1, 2, 3, 4].map((i) => `<div class="sl-pod" id="l${i}"><i></i><i></i></div>`).join('')}</div><div class="sl-go">Via!</div></div>`);
-  const iv = setInterval(() => {
-    if (!document.getElementById('lights')) { clearInterval(iv); done(); return; }
+  R.lightsIv = setInterval(() => {
+    // the lights were removed (race screen left): stop without starting the race
+    if (!document.getElementById('lights')) { clearLights(); return; }
     if (n < 5) { document.getElementById(`l${n}`)?.classList.add('on'); sfx.beep(); n++; R.r3d?.setStartLights(n, false); }
     else {
-      clearInterval(iv);
-      setTimeout(() => {
+      clearInterval(R.lightsIv); R.lightsIv = 0;
+      R.lightsTo = setTimeout(() => {
+        R.lightsTo = 0;
         const L = document.getElementById('lights');
-        L?.classList.add('out'); sfx.go(); sfx.announce?.(); R.r3d?.setStartLights(0, true);
+        if (!L) return;
+        L.classList.add('out'); sfx.go(); sfx.announce?.(); R.r3d?.setStartLights(0, true);
         setTimeout(() => document.getElementById('lights')?.remove(), 1100);
         done();
       }, 300 + Math.random() * 900);
     }
   }, 520);
 }
+function clearLights() { clearInterval(R.lightsIv); clearTimeout(R.lightsTo); R.lightsIv = R.lightsTo = 0; }
 
 // TV boards: safety car / VSC / red flag / green flag / last lap, one big board on each change
 const TVB = {
@@ -800,6 +819,7 @@ function updateSpeedUI() {
 
 // engine sound filter per camera: the on-car cameras hear the car, everything else is a TV mic
 function audioView(m) { return m === 'onboard' || m === 'cockpit' ? 'onboard' : m === 'chase' ? 'chase' : 'tv'; }
+function openWhy() { const ov = document.getElementById('finish-overlay'); if (!ov || !R.sim || ov.querySelector('.why-wrap')) return; ov.insertAdjacentHTML('beforeend', whyHTML(R.sim)); }
 function onRaceFinished() {
   engineStop();
   sfx.announce?.();
@@ -837,7 +857,7 @@ function finishHTML(st, res, best, reel) {
       <div class="fin-podium">${step(cls[1], 52)}${step(cls[0], 74)}${step(cls[2], 36)}</div>
       <div class="fin-mine"><span class="fin-lbl">I tuoi piloti</span>${mine || '—'}</div>
       ${fk ? `<div class="fin-fl"><i></i>Giro più veloce: <b>${esc(sim.driver(fk).name)}</b> <span class="lap-t">${fmtTime(res.fastest.time)}</span></div>` : ''}
-      <div class="row mt16 wrap fin-btns">${reel?.clips?.length ? `<button class="btn lg" data-a="race-hl">${icon('replay')} Highlights</button>` : ''}<button class="btn lg" data-a="an-open">${icon('chart')} Analisi gara</button><button class="btn primary xl" data-a="finish-race">Vai ai risultati ${icon('right')}</button></div></div></div>`;
+      <div class="row mt16 wrap fin-btns">${reel?.clips?.length ? `<button class="btn lg" data-a="race-hl">${icon('replay')} Highlights</button>` : ''}<button class="btn lg" data-a="why-open" data-tip="I fattori che hanno pesato di più sul tuo risultato; soste e strategia a confronto col vincitore">${icon('flag')} Perché?</button><button class="btn lg" data-a="an-open">${icon('chart')} Analisi gara</button><button class="btn primary xl" data-a="finish-race">Vai ai risultati ${icon('right')}</button></div></div></div>`;
 }
 // the race's highlights reel (built once, at the flag)
 function raceReel() {

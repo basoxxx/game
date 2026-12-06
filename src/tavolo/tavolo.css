@@ -5,7 +5,7 @@
 .tv-wallet b { display: inline-flex; align-items: center; gap: 6px; font-family: var(--display); font-size: 30px; font-style: italic; color: var(--gold); }
 .tv-wallet b .ico { width: 22px; height: 22px; }
 .tv-wallet .w-s { font-size: 12.5px; color: var(--muted); }
-.tv-games { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: 1240px; }
+.tv-games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 1240px; }
 .tv-game { position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 0 0 16px; background: var(--s1); border: 1px solid var(--line2); cursor: pointer; color: var(--text); overflow: hidden; transition: transform .15s, border-color .15s; }
 .tv-game:hover, .tv-game:focus-visible { transform: translateY(-3px); border-color: var(--c); }
 .tv-game b { font-family: var(--display); font-size: 26px; font-style: italic; text-transform: uppercase; padding: 0 16px; color: var(--text); }
@@ -20,6 +20,15 @@
 .tv-art.sea i { border-right: 1px solid rgba(255,255,255,.12); border-bottom: 1px solid rgba(255,255,255,.12); }
 .tv-art.sea b { position: absolute; left: 20%; top: 40%; width: 46%; height: 16%; border-radius: 40px 8px 8px 40px; background: #9aa6ae; box-shadow: inset 0 -4px 0 #6a767e; padding: 0; }
 .tv-art.sea b.h { left: 70%; top: 18%; width: 10px; height: 10px; border-radius: 50%; background: #ff4d4d; box-shadow: 0 0 10px #ff4d4d; }
+.tv-art.rev { display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(4, 1fr); gap: 0; padding: 0; background: #1e6b3d; box-shadow: inset 0 -40px 50px rgba(0,0,0,.3); }
+.tv-art.rev i { border: 1px solid rgba(0,20,8,.55); display: grid; place-items: center; overflow: hidden; }
+.tv-art.rev u { height: 74%; aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 3px 5px rgba(255,255,255,.35), 0 3px 4px rgba(0,0,0,.45); }
+.tv-art.mul { position: relative; display: block; padding: 0; background: var(--l); box-shadow: inset 0 -40px 50px rgba(0,0,0,.28); }
+.tv-art.mul s { position: absolute; border: 2px solid var(--d); text-decoration: none; }
+.tv-art.mul s:nth-of-type(1) { inset: 12% 22%; } .tv-art.mul s:nth-of-type(2) { inset: 26% 33%; } .tv-art.mul s:nth-of-type(3) { inset: 40% 42%; }
+.tv-art.mul b { position: absolute; left: 50%; top: 12%; bottom: 12%; width: 2px; padding: 0; background: var(--d); }
+.tv-art.mul u { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; box-shadow: inset 0 3px 5px rgba(255,255,255,.35), 0 3px 4px rgba(0,0,0,.5); }
+.tv-cnt { font-style: normal; font-family: var(--display); font-size: 18px; }
 .tv-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 1240px; margin-top: 14px; }
 .tv-wide { display: flex; align-items: center; gap: 14px; text-align: left; padding: 16px 18px; background: var(--s1); border: 1px solid var(--line2); border-left: 4px solid var(--c); cursor: pointer; color: var(--text); }
 .tv-wide:hover, .tv-wide:focus-visible { border-color: var(--c); }
@@ -28,7 +37,7 @@
 .tv-wide span { font-size: 13.5px; color: var(--text2); }
 .tv-sec { max-width: 1240px; margin-top: 24px; }
 .tv-sec h3 { font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: .16em; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
-.tv-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tv-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .tv-stats div { background: var(--s1); border: 1px solid var(--line); padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
 .tv-stats b { font-family: var(--display); font-size: 18px; text-transform: uppercase; }
 .tv-stats span { font-size: 13px; color: var(--text2); } .tv-stats em { font-style: normal; font-size: 12px; color: var(--gold); }
@@ -168,3 +177,7 @@
 .tv-dcard.cover { border-top-color: #2aa6a1; text-align: center; align-items: center; }
 .tv-play.port .tv-fleets { display: none; }
 .tv-play.port .tv-log li.tv-l { display: inline; padding-right: 14px; }
+
+.tv-art.bgm { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); padding: 0; background: #203a2c; box-shadow: inset 0 -40px 50px rgba(0,0,0,.3); }
+.tv-art.bgm i { clip-path: polygon(0 100%, 100% 100%, 50% 15%); }
+.tv-art.bgm u { position: absolute; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 3px 5px rgba(255,255,255,.35), 0 3px 4px rgba(0,0,0,.5); }

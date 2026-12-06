@@ -57,3 +57,24 @@
   .dz-touch.dz-touch .dzx-obj.on { transform: none; }
   .dz-touch.dz-touch .dzx-obj span { font-size: 11px; }
 }
+
+/* ---- v8: hit-direction arcs, Scuola guida panel */
+.dzx-hitring { position: absolute; left: 50%; top: 46%; width: 0; height: 0; pointer-events: none; }
+.dzx-hitarc { position: absolute; left: -90px; top: -190px; width: 180px; height: 46px; transform-origin: 90px 190px; transform: rotate(var(--a, 0deg)); border-top: 7px solid rgba(255, 70, 40, .92); border-radius: 50% 50% 0 0 / 100% 100% 0 0; background: linear-gradient(to bottom, rgba(255, 60, 30, .38), rgba(255, 60, 30, 0) 80%); filter: drop-shadow(0 0 8px rgba(255, 40, 20, .8)); animation: dzxhitarc .9s ease-out forwards; }
+.dzx-hitarc.big { border-top-width: 11px; width: 220px; left: -110px; transform-origin: 110px 190px; }
+@keyframes dzxhitarc { 0% { opacity: 1; } 55% { opacity: .85; } 100% { opacity: 0; } }
+.dzx-sch { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.dzx-sch span { display: flex; align-items: center; gap: 5px; font: 800 11px/1 'Exo 2', sans-serif; letter-spacing: .08em; padding: 4px 8px; border-radius: 4px; background: rgba(8, 10, 14, .6); color: #8d95a3; }
+.dzx-sch span i { font-style: normal; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #333a46; color: #cfd6e2; font-size: 10px; }
+.dzx-sch span.cur { color: #fff; box-shadow: inset 0 0 0 1px #ffcf3a; } .dzx-sch span.cur i { background: #ffcf3a; color: #111; }
+.dzx-sch span.ok { color: #7be8a9; } .dzx-sch span.ok i { background: #3ddc84; color: #072; }
+.dzx-sch.res { justify-content: center; margin: 10px 0; }
+.dzx-schhint { margin-top: 8px; padding: 8px 12px; border-radius: 6px; background: rgba(255, 207, 58, .16); border-left: 3px solid #ffcf3a; font: 600 14px/1.35 'Exo 2', sans-serif; color: #fff; max-width: 440px; }
+.dzx-schhint b { color: #ffcf3a; letter-spacing: .08em; margin-right: 4px; }
+@media (prefers-reduced-motion: reduce) { .dzx-hitarc { animation-duration: .5s; } }
+.dz-school { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 14px; padding: 14px 18px; border-radius: 10px; background: linear-gradient(100deg, rgba(255,207,58,.16), rgba(255,207,58,.04)); border: 1px solid rgba(255,207,58,.4); }
+.dz-school .ds-k { font: 800 11px/1 'Exo 2', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #ffcf3a; }
+.dz-school .ds-n { font: 800 20px/1.2 'Exo 2', sans-serif; margin: 4px 0; }
+.dz-school .ds-s { color: var(--text2); font-size: 13px; }
+.dz-school.done { background: rgba(255,255,255,.03); border-color: rgba(255,255,255,.1); } .dz-school.done .ds-k { color: #7be8a9; }
+.dz-ev-tw { display: inline-flex; gap: 4px; margin-left: 4px; } .dz-ev-tw u { text-decoration: none; font: 800 9px/1 'Exo 2', sans-serif; letter-spacing: .08em; text-transform: uppercase; padding: 2px 5px; border-radius: 3px; background: rgba(180,107,255,.22); color: #d9bcff; }

@@ -13,6 +13,7 @@ const DEF = {
   tt: {},         // trackKey -> { best, lap, medal }
   races: {},      // trackKey -> best place
   mp: { n: 2, mode: 'race', chars: ['baso', 'lella', 'pina', 'tito'], track: 'prato', arena: 'cortile', cls: 'normale', cup: 'basilico' },
+  net: { mode: 'race', track: 'prato', arena: 'cortile', cls: 'normale', cup: 'basilico', laps: 3 }, // online room settings (host)
   opt: { autoGas: true, ghost: true },
   gp: null,       // Grand Prix in progress
 };
@@ -22,14 +23,16 @@ export function kartLoad() {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (d && typeof d === 'object') {
       const p = { ...clone(DEF), ...d };
-      p.sel = { ...DEF.sel, ...(d.sel || {}) }; p.mp = { ...clone(DEF.mp), ...(d.mp || {}) }; p.opt = { ...DEF.opt, ...(d.opt || {}) };
+      p.sel = { ...DEF.sel, ...(d.sel || {}) }; p.mp = { ...clone(DEF.mp), ...(d.mp || {}) }; p.opt = { ...DEF.opt, ...(d.opt || {}) }; p.net = { ...DEF.net, ...(d.net || {}) };
       for (const k of ['chars', 'bodies', 'wheels', 'paints']) if (!Array.isArray(p[k]) || !p[k].length) p[k] = clone(DEF[k]);
       for (const k of ['trophies', 'tt', 'races']) p[k] = { ...(d[k] || {}) };
       if (!p.chars.includes(p.sel.char)) p.sel.char = p.chars[0];
       if (!p.bodies.includes(p.sel.body)) p.sel.body = 'classico';
       if (!p.wheels.includes(p.sel.wheels)) p.sel.wheels = 'standard';
       if (!p.paints.includes(p.sel.paint)) p.sel.paint = 'auto';
-      if (!CLASSES.some((c) => c.id === p.cls)) p.cls = 'normale';
+      if (!CLASSES.some((c) => c.id === p.cls) || !clsOpen(p, p.cls)) p.cls = 'normale';
+      if (!CLASSES.some((c) => c.id === p.mp.cls) || !clsOpen(p, p.mp.cls)) p.mp.cls = 'normale';
+      if (!CLASSES.some((c) => c.id === p.net.cls) || !clsOpen(p, p.net.cls)) p.net.cls = 'normale';
       p.coins = Math.max(0, Math.floor(+p.coins || 0));
       return p;
     }
@@ -46,7 +49,9 @@ export function ghostSave(key, trace) { try { localStorage.setItem(GHOST + key, 
 export const cupIndex = (id) => Math.max(0, CUPS.findIndex((c) => c.id === id));
 export const trophyOf = (p, cupId) => Math.max(0, ...Object.values(p.trophies[cupId] || {}));
 export const cupOpen = (p, i) => i === 0 || trophyOf(p, CUPS[i - 1].id) > 0;
-export const homeCup = (trackId) => CUPS.findIndex((c) => c.races.includes(trackId));
+// class Specchio (mirrored tracks) opens once every cup has a trophy in the top regular class
+export const clsOpen = (p, id) => id !== 'specchio' || CUPS.every((c) => (p.trophies[c.id]?.esperto || 0) > 0);
+export const homeCup = (trackId) => CUPS.findIndex((c) => (c.tracks || c.races).includes(String(trackId).split(':')[0]));
 export const trackOpen = (p, trackId) => cupOpen(p, Math.max(0, homeCup(String(trackId).split(':')[0])));
 export const charOpen = (p, id) => p.chars.includes(id);
 export function autoUnlocks(p) {
@@ -64,7 +69,7 @@ export function ttTargets(key) {
 }
 function approxLen(pts) { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += Math.hypot(b[0] - a[0], b[1] - a[1]); } return s * 1.08; }
 export const PRIZE = [40, 30, 24, 18, 14, 10, 6, 4];
-export const clsMult = (cls) => ({ facile: 0.8, normale: 1, esperto: 1.35 }[cls] || 1);
+export const clsMult = (cls) => ({ facile: 0.8, normale: 1, esperto: 1.35, specchio: 1.6 }[cls] || 1);
 export function kartProgress(p = kartLoad()) {
   const cups = CUPS.filter((c) => trophyOf(p, c.id) > 0).length;
   return { cups, chars: p.chars.length, games: p.games, coins: p.coins };

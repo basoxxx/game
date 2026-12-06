@@ -1,9 +1,10 @@
-// Briscola — 2 players, or 4 in pairs with optional partner signals. Plug-in for Carte Baso
+// Briscola — 2 players, 3 (each for himself, the 2 of Coppe is dropped) or 4 in pairs with optional partner signals. Plug-in for Carte Baso
 // (interface: src/carte/README.md). Pure functions over JSON state; the AI counts cards and, at
 // Difficile, runs Monte Carlo playouts over the cards it cannot see.
 import meta from './briscola.meta.js';
 import { makeDeck, shuffle, rank, suit, clone, nextPlayer, rand, cardName, SUIT_NAME } from '../core/cards.js';
 
+export const DROPPED = '2c'; // the card left out in the game for three
 export const POINTS = { 1: 11, 3: 10, 10: 4, 9: 3, 8: 2 };
 export const pts = (c) => POINTS[rank(c)] || 0;
 // strength inside a suit: A 3 R C F 7 6 5 4 2
@@ -24,9 +25,10 @@ export function trickWinner(trick, trump) {
 const teamOf = (s, p) => s.teams.findIndex((t) => t.includes(p));
 
 function setup(seed, opts) {
-  const n = opts.n === 4 ? 4 : 2;
-  const s = { n, rng: seed >>> 0, teams: n === 4 ? [[0, 2], [1, 3]] : [[0], [1]], dealer: opts.dealer ?? 0, segnali: !!opts.segnali && n === 4 };
-  const deck = shuffle(makeDeck('it40'), s);
+  const n = opts.n === 4 ? 4 : opts.n === 3 ? 3 : 2;
+  const s = { n, rng: seed >>> 0, teams: n === 4 ? [[0, 2], [1, 3]] : Array.from({ length: n }, (_, i) => [i]), dealer: opts.dealer ?? 0, segnali: !!opts.segnali && n === 4 };
+  s.removed = n === 3 ? DROPPED : null; // with 3 players one two is out: 39 cards, 13 tricks each
+  const deck = shuffle(makeDeck('it40').filter((c) => c !== s.removed), s);
   s.hands = Array.from({ length: n }, () => []);
   // deal 3 each, starting to the dealer's right (counter-clockwise), one at a time
   for (let k = 0; k < 3; k++) for (let i = 1; i <= n; i++) s.hands[(s.dealer + i) % n].push(deck.pop());
@@ -67,14 +69,16 @@ const isOver = (s) => !!s.over;
 function teamPoints(s) { return s.teams.map((t) => t.reduce((a, p) => a + s.won[p].reduce((b, c) => b + pts(c), 0), 0)); }
 function scores(s) {
   const tp = teamPoints(s);
-  const win = tp[0] > 60 ? 0 : tp[1] > 60 ? 1 : -1;
+  const top = Math.max(...tp), lead = tp.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
+  // 2 / 4 players: more than 60 of 120; 3 players: the highest score, if it is alone
+  const win = s.n === 3 ? (lead.length === 1 ? lead[0] : -1) : tp[0] > 60 ? 0 : tp[1] > 60 ? 1 : -1;
   const records = {};
   return {
     points: tp.map((_, i) => (i === win ? 1 : 0)),
-    rows: [{ label: 'Punti delle carte', values: tp }, { label: 'Carte prese', values: s.teams.map((t) => t.reduce((a, p) => a + s.won[p].length, 0)) }, { label: 'Esito', values: tp.map((v, i) => (win === -1 ? 'Pari (60)' : i === win ? (v >= 91 ? 'Vinta! (cappotto)' : 'Vinta') : 'Persa')) }],
+    rows: [{ label: 'Punti delle carte', values: tp }, { label: 'Carte prese', values: s.teams.map((t) => t.reduce((a, p) => a + s.won[p].length, 0)) }, { label: 'Esito', values: tp.map((v, i) => (win === -1 ? (s.n === 3 ? 'Pari' : 'Pari (60)') : i === win ? (v >= 91 ? 'Vinta! (cappotto)' : 'Vinta') : 'Persa')) }],
     records: Object.assign(records, { punti: tp[0] }),
-    note: win === -1 ? 'Sessanta a sessanta: la smazzata è patta.' : tp[win] === 120 ? 'Tutti i 120 punti in una smazzata!' : '',
-    coins: win === 0 ? (tp[0] >= 91 ? 6 : 3) : 0,
+    note: win === -1 ? (s.n === 3 ? 'Primi a pari punti: la smazzata è patta.' : 'Sessanta a sessanta: la smazzata è patta.') : tp[win] === 120 ? 'Tutti i 120 punti in una smazzata!' : '',
+    coins: win === 0 ? (tp[0] >= 91 ? 6 : s.n === 3 ? 4 : 3) : 0,
   };
 }
 
@@ -131,6 +135,7 @@ function monteCarlo(s, p, r, iters) {
   const h = s.hands[p], my = teamOf(s, p);
   if (h.length === 1) return h[0];
   const known = new Set([...h, ...s.seen, ...s.won.flat()]);
+  if (s.removed) known.add(s.removed);
   if (s.deck.length) known.add(s.trump);
   const unseen = makeDeck('it40').filter((c) => !known.has(c));
   const sig = s.segnali ? s.teams[my].filter((q) => q !== p).map((q) => [q, signalOf(s, q).id]) : [];
@@ -155,13 +160,13 @@ function monteCarlo(s, p, r, iters) {
       let guard = 60;
       while (!x.over && guard--) { const q = x.turn; step(x, { card: heuristic(x, q, 'normale', r) }); }
       const tp = teamPoints(x);
-      total[c] += tp[my] - tp[1 - my];
+      total[c] += tp[my] - Math.max(...tp.filter((_, i) => i !== my));
     }
   }
   return h.slice().sort((a, b) => total[b] - total[a])[0];
 }
 function ai(s, p, level, r = Math.random) {
-  if (level === 'difficile') return { card: monteCarlo(s, p, r, s.n === 4 ? 40 : 70) };
+  if (level === 'difficile') return { card: monteCarlo(s, p, r, s.n === 4 ? 40 : s.n === 3 ? 55 : 70) };
   return { card: heuristic(s, p, level, r) };
 }
 
@@ -169,7 +174,7 @@ function ai(s, p, level, r = Math.random) {
 function view(s, viewer, ctx = {}) {
   const piles = [];
   const reveal = s.over;
-  const P = ctx.portrait, dx = P ? 0.1 : s.n === 4 ? 0.2 : 0.08, dy = P ? 0.12 : 0.5, sc = P ? 0.72 : 0.9;
+  const P = ctx.portrait, dx = P ? 0.1 : s.n >= 3 ? 0.2 : 0.08, dy = P ? 0.12 : 0.5, sc = P ? 0.72 : 0.9;
   piles.push({ id: 'deck', x: dx, y: dy, scale: sc, z: 10, layout: 'stack', up: false, source: true, cards: s.deck.slice(1).map((c) => ({ id: c })), label: s.deck.length ? String(s.deck.length) : '' });
   if (s.deck.length) piles.push({ id: 'trump', x: dx, y: dy, ox: 0.55, scale: sc, layout: 'stack', rot: 90, cards: [{ id: s.trump, up: true }], z: 0 });
   for (let p = 0; p < s.n; p++) {
@@ -194,17 +199,19 @@ const RULES = `
 <p>L’ordine di forza in ogni seme è Asso, Tre, Re, Cavallo, Fante, 7, 6, 5, 4, 2.</p>
 <h3>Come si gioca</h3><p>Ognuno riceve 3 carte; la carta successiva si scopre e il suo seme è la <b>briscola</b>. Resta sotto il mazzo e sarà l’ultima a essere pescata.</p>
 <p>Chi è di mano gioca una carta qualsiasi, gli altri rispondono con una carta qualsiasi: <b>non c’è obbligo di rispondere al seme</b>. Prende la briscola più alta; se non ci sono briscole, la carta più alta del seme giocato per primo. Chi prende pesca per primo (poi gli altri, in senso antiorario) e apre la mano successiva.</p>
+<h3>In tre</h3><p>Si toglie il <b>due di Coppe</b> (restano 39 carte, 13 per ciascuno, senza carte avanzate) e ognuno gioca per sé: vince la smazzata chi raccoglie più punti. Se i primi sono a pari punti la smazzata è patta.</p>
 <h3>In quattro</h3><p>Si gioca a coppie, i compagni seduti uno di fronte all’altro; i punti della coppia si sommano. Con i <b>segnali</b> attivi i compagni si scambiano i segni tradizionali (asso o tre di briscola, briscole, carichi, liscio): il segnale del tuo compagno appare sotto il suo nome.</p>
 <h3>La partita</h3><p>Una partita secca, oppure al meglio di 3 o di 5 smazzate. Al livello Difficile la CPU conta le carte uscite e simula le possibili mani avversarie.</p>
 <h3>Comandi</h3><p>Tocca o trascina una carta sul tavolo per giocarla. Da tastiera <span class="kbd">←</span> <span class="kbd">→</span> e <span class="kbd">Invio</span>, oppure i numeri <span class="kbd">1</span>–<span class="kbd">3</span>.</p>`;
 
 export default {
   ...meta,
-  desc: 'Tre carte in mano e un seme che comanda: carichi, lisci e briscole, in due o a coppie con i segnali. Vince chi supera i 60 punti.',
+  desc: 'Tre carte in mano e un seme che comanda: carichi, lisci e briscole, in due, in tre o a coppie con i segnali. Vince chi supera i 60 punti.',
   players: [2, 4], decks: ['it40'],
   thumb: ['1d', '3d', '10s'],
   variants: [
     { id: 'due', name: 'A due', desc: 'Testa a testa, 120 punti in palio.', players: [2, 2] },
+    { id: 'tre', name: 'A tre', desc: 'Tre giocatori ognuno per sé: si toglie il due di Coppe (39 carte).', players: [3, 3] },
     { id: 'coppie', name: 'A coppie', desc: 'Quattro giocatori, due contro due.', players: [4, 4], teams: true },
   ],
   options: [
