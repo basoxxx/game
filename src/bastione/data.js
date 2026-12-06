@@ -135,10 +135,14 @@ export const ENEMIES = {
   gemello: { name: 'Gemello', desc: 'Quando cade si divide in due piccoli rossi veloci.', hp: 150, speed: 1.4, armor: 0.1, mres: 0.1, gold: 6, lives: 1, threat: 2.6, dps: 6, scale: 1.2, color: '#ff2e6e', split: { type: 'mini', n: 2 }, hat: 'dot' },
   mini: { name: 'Gemellino', desc: 'Nato da un Gemello.', hp: 40, speed: 2.2, armor: 0, mres: 0, gold: 2, lives: 1, threat: 0.5, dps: 3, scale: 0.7, color: '#ff6b8a' },
   sciamano: { name: 'Sciamano', desc: 'Cura i rossi vicini. Resiste alla magia.', hp: 130, speed: 1.3, armor: 0, mres: 0.6, gold: 12, lives: 1, threat: 2.3, dps: 4, scale: 1.05, color: '#d6336c', heal: { hp: 8, r: 2.6, every: 1.2 }, hat: 'hood' },
+  // the swamp (world 5)
+  rospo: { name: 'Saltarospo', desc: 'Ogni tanto spicca un balzo in avanti e scavalca i difensori. Rallentato salta più corto.', hp: 95, speed: 1.45, armor: 0, mres: 0.2, gold: 8, lives: 1, threat: 1.7, dps: 6, scale: 0.95, color: '#ef4a5a', jump: { every: 3.6, d: 3.4 }, hat: 'eyes' },
+  melma: { name: 'Melmoso', desc: 'Appena smetti di colpirlo si rigenera in fretta: veleno e fuoco fermano la rigenerazione.', hp: 210, speed: 1.1, armor: 0.25, mres: 0.25, gold: 11, lives: 1, threat: 2.5, dps: 7, scale: 1.15, color: '#c0344f', regen: 0.06, hat: 'moss' },
   // bosses (one per world)
   re: { name: 'Re Rosso', desc: 'Calpesta i difensori. Costa 10 vite.', hp: 4200, speed: 0.75, armor: 0.3, mres: 0.2, gold: 250, lives: 10, threat: 50, dps: 60, scale: 2.5, color: '#d1122e', boss: true, stomp: { every: 6, r: 2.5, dmg: 60 }, hat: 'crown' },
   golem: { name: 'Golem di Rame', desc: 'Pelle di metallo: armatura altissima.', hp: 5200, speed: 0.7, armor: 0.65, mres: 0, gold: 300, lives: 10, threat: 60, dps: 80, scale: 2.6, color: '#c2410c', boss: true, stomp: { every: 7, r: 2.6, dmg: 80 }, hat: 'crown' },
   drago: { name: 'Drago di Brina', desc: 'Vola: servono torri contraeree.', hp: 4600, speed: 0.95, armor: 0.25, mres: 0.35, gold: 320, lives: 10, threat: 60, dps: 0, scale: 2.4, color: '#e11d74', boss: true, fly: true, hat: 'crown' },
+  strega: { name: 'Strega delle Nebbie', desc: 'Avvolta in un banco di nebbia che la segue: disperdilo con la Folata. Evoca Melmosi.', hp: 6400, speed: 0.72, armor: 0.3, mres: 0.45, gold: 380, lives: 15, threat: 70, dps: 70, scale: 2.6, color: '#a3164a', boss: true, shroud: 3, summon: { type: 'melma', n: 2, every: 10 }, hat: 'crown', hood: true },
   tiranno: { name: 'Tiranno del Vulcano', desc: 'Evoca rinforzi rossi mentre avanza.', hp: 9000, speed: 0.7, armor: 0.35, mres: 0.35, gold: 400, lives: 20, threat: 90, dps: 100, scale: 2.9, color: '#9f1239', boss: true, stomp: { every: 6, r: 2.8, dmg: 90 }, summon: { type: 'lesto', n: 3, every: 8 }, hat: 'crown' },
 };
 
@@ -162,7 +166,13 @@ export const SPELLS = [
   { id: 'meteore', name: 'Pioggia di meteore', desc: 'Tre meteore su un’area: 110 danni ciascuna.', cd: 40, r: 2.6, gems: 0, key: 'Q' },
   { id: 'rinforzi', name: 'Rinforzi', desc: 'Due miliziani blu per 20 s dove vuoi.', cd: 18, r: 1.2, gems: 0, key: 'W' },
   { id: 'glaciazione', name: 'Glaciazione', desc: 'Congela tutti i nemici in un’area per 3 s.', cd: 45, r: 3.4, gems: 20, key: 'E' },
+  // the swamp's own spell: always there on maps with fog, never bought
+  { id: 'vento', name: 'Folata di vento', desc: 'Spazza via la nebbia in un’ampia area per 14 s e spinge un po’ indietro i nemici a terra.', cd: 24, r: 4.5, gems: 0, key: 'R', fog: true },
 ];
+// fog (world 5): a tower shoots into or out of a fog patch only at this fraction of its range.
+// Flyers are above the fog and burning enemies glow in it; the Folata spell, fire on the ground
+// (Napalm, meteors) and Tesla lightning lift it for a while.
+export const FOG_CUT = 0.6;
 
 // ───────── worlds (look of the maps) and difficulty
 export const WORLDS = [
@@ -170,6 +180,7 @@ export const WORLDS = [
   { id: 'canyon', name: 'Canyon Ramato', sub: 'Sabbia, cactus e scudati coriacei', ground: '#e8b46c', ground2: '#d49a52', path: '#f6dcae', pathEdge: '#bf8040', sky: '#ffd9a0', fog: '#ffe8c4', deco: ['#4f9d4a', '#6bb556', '#3d8a3a'], rock: '#c46a3c', water: '#3fb6c9', boss: 'golem' },
   { id: 'ghiacci', name: 'Picchi Gelati', sub: 'Neve, abeti e nemici che volano', ground: '#eaf4ff', ground2: '#cfe2f5', path: '#b9d3ec', pathEdge: '#8fb0d4', sky: '#bfe3ff', fog: '#e8f4ff', deco: ['#2f7a5a', '#3e8f6a', '#276b4f'], rock: '#9fb4cc', water: '#7fd3ff', boss: 'drago' },
   { id: 'vulcano', name: 'Vulcano Cupo', sub: 'Lava, cenere e il Tiranno finale', ground: '#6b5366', ground2: '#56404f', path: '#b08a6e', pathEdge: '#7a5a48', sky: '#ff9a6a', fog: '#d08a7a', deco: ['#3b2a35', '#4a3340', '#2e2029'], rock: '#3a2c36', water: '#ff6a1f', boss: 'tiranno' },
+  { id: 'palude', name: 'Palude Nebbiosa', sub: 'Nebbia che acceca le torri, rospi e melme', ground: '#7c9a63', ground2: '#5f7d50', path: '#b3a47a', pathEdge: '#76694a', sky: '#c3d2bd', fog: '#d5ddd0', deco: ['#3f5f3b', '#4f7042', '#34503a'], rock: '#6f7462', water: '#4d7566', boss: 'strega' },
 ];
 export const DIFFS = [
   { id: 'facile', name: 'Facile', desc: 'Nemici più fragili e più oro.', hp: 0.72, gold: 1.15, coins: 0.75 },
