@@ -74,7 +74,7 @@ export const SKIES = {
   oro: { name: 'Polvere d’oro', a: '#4a3510', b: '#ffcf4d', c: '#0e0b06', sun: '#fff2c8', rock: '#9a8a6a' },
 };
 
-// ---------- campaign: 12 sorties. type: sweep | escort | intercept | assault | boss
+// ---------- campaign: 18 sorties. type: sweep | escort | intercept | assault | boss
 // waves: [{ e: [[kind, n], ...], from: 'front' | 'any' | 'cap' | 'far', aces? }]; field: asteroid count / spread
 export const MISSIONS = [
   { id: 1, name: 'Primo volo', type: 'sweep', sky: 'ghiaccio', field: { n: 40, spread: 700 }, allies: 1, par: 100, brief: 'Tre pattuglie corsare sondano la fascia. Abbattile e prendi confidenza con la Rondine.', tip: 'Tieni il nemico nel mirino: il rombo davanti a lui è dove devi sparare.',
@@ -101,6 +101,19 @@ export const MISSIONS = [
     waves: [{ e: [['asso', 1], ['caccia', 2]] }, { e: [['asso', 1], ['intercettore', 3]] }, { e: [['asso', 2], ['caccia', 2]] }] },
   { id: 12, name: 'Leviatano', type: 'boss', boss: 'leviatano', sky: 'viola', field: { n: 70, spread: 1000 }, allies: 3, par: 600, brief: 'La corazzata dei Corsari punta la colonia. Tre generatori, dieci torrette, due hangar: è l’ultima battaglia.', tip: 'Prima le torrette vicino ai generatori, poi gli scudi, poi lo scafo. Non restare fermo.',
     waves: [{ e: [['caccia', 4]] }, { e: [['intercettore', 4], ['asso', 1]] }, { e: [['caccia', 4], ['asso', 1]] }, { e: [['intercettore', 3], ['caccia', 3]] }] },
+  // ---- atto III: la riscossa (13-18), combinazioni dei tipi precedenti
+  { id: 13, name: 'Campo minato', type: 'escort', sky: 'brace', field: { n: 300, spread: 560 }, allies: 2, par: 170, need: 2, brief: 'I Corsari hanno disseminato la rotta di mine e rocce: scorta il convoglio in mezzo al campo, mentre i caccia lo prendono di mira.', tip: 'Non seguire il nemico dentro ai sassi più fitti: lascia che siano loro a venirti incontro.',
+    waves: [{ e: [['caccia', 4], ['intercettore', 2]], from: 'cap' }, { e: [['intercettore', 4], ['bombardiere', 2]], from: 'cap' }, { e: [['caccia', 4], ['bombardiere', 3]], from: 'cap' }, { e: [['asso', 1], ['caccia', 4], ['bombardiere', 2]], from: 'cap' }] },
+  { id: 14, name: 'Le gemelle', type: 'boss', boss: 'fregata', boss2: 'fregata', sky: 'ghiaccio', field: { n: 60, spread: 900 }, allies: 3, par: 540, brief: 'Due fregate Grifone gemelle chiudono la fascia, una di fronte all’altra. Abbatti i generatori di scudi di entrambe.', tip: 'Concentrati su una fregata alla volta: finché ne restano due, i caccia non smettono di uscire dagli hangar.',
+    waves: [{ e: [['caccia', 3]] }, { e: [['intercettore', 3]] }, { e: [['caccia', 3], ['intercettore', 2]] }] },
+  { id: 15, name: 'Tempesta di sassi', type: 'sweep', sky: 'oro', field: { n: 320, spread: 520 }, allies: 2, par: 160, brief: 'Un’imboscata nella tempesta di asteroidi: i Corsari escono da ogni parte tra i detriti. Resta mobile e non farti accerchiare.', tip: 'Con tanti sassi il radar è il tuo amico: segui le frecce rosse e usa la spinta per uscire dalle strette.',
+    waves: [{ e: [['intercettore', 5], ['caccia', 3]] }, { e: [['caccia', 5], ['asso', 1]] }, { e: [['intercettore', 4], ['caccia', 4], ['asso', 1]] }, { e: [['asso', 2], ['caccia', 4]] }] },
+  { id: 16, name: 'Assedio alla Polaris', type: 'intercept', sky: 'smeraldo', field: { n: 90, spread: 900 }, allies: 3, par: 330, brief: 'La Polaris è sotto assedio: sei ondate di bombardieri e caccia non lasciano respiro. Resisti finché non arriva il rinforzo.', tip: 'Tra un’ondata e l’altra ricarica i missili vicino alla stazione: le sue torrette ti coprono le spalle.',
+    waves: [{ e: [['bombardiere', 4], ['caccia', 3]], from: 'far' }, { e: [['bombardiere', 4], ['intercettore', 4]], from: 'far' }, { e: [['bombardiere', 5], ['caccia', 4]], from: 'far' }, { e: [['bombardiere', 4], ['asso', 1], ['intercettore', 3]], from: 'far' }, { e: [['bombardiere', 6], ['caccia', 4]], from: 'far' }, { e: [['bombardiere', 6], ['asso', 2], ['caccia', 3]], from: 'far' }] },
+  { id: 17, name: 'Silenzio radio', type: 'intercept', sky: 'viola', field: { n: 180, spread: 700 }, allies: 1, par: 240, brief: 'Una squadra d’assalto arriva a luci spente nella nebbia viola. Sarai quasi solo: intercettala prima che veda la Polaris.', tip: 'Poco aiuto dai gregari: scegli i bersagli con calma, bombardieri per primi.',
+    waves: [{ e: [['bombardiere', 3], ['intercettore', 4]], from: 'far' }, { e: [['bombardiere', 4], ['asso', 1], ['caccia', 3]], from: 'far' }, { e: [['bombardiere', 5], ['asso', 2], ['intercettore', 3]], from: 'far' }] },
+  { id: 18, name: 'Doppia corazzata', type: 'boss', boss: 'leviatano', boss2: 'fregata', sky: 'viola', field: { n: 70, spread: 1000 }, allies: 3, par: 780, brief: 'L’ultima battaglia: il Leviatano e una fregata Grifone di scorta puntano insieme la colonia. Abbatti entrambe.', tip: 'Sfoltisci prima la fregata, più fragile, poi dedicati al Leviatano. Non restare mai fermo.',
+    waves: [{ e: [['caccia', 3]] }, { e: [['intercettore', 3]] }] },
 ];
 export const missionOpen = (p, i) => i === 0 || (p.stars?.[MISSIONS[i - 1]?.id] || 0) > 0;
 // stars: the win, no pilot lost, then the time par (escort: every cargo home)

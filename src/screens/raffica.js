@@ -9,7 +9,7 @@ import { sfx, music } from '../ui/audio.js';
 import { getSettings } from '../engine/state.js';
 import { gfxTier } from '../ui/quality.js';
 import { rfLoad, rfSave } from '../raffica/store.js';
-import { WEAPONS, WEAPON_IDS, GADGETS, GADGET_IDS, MISSIONS, ARENA_INFO, ARENA_IDS, BOSSES, PERKS, PERK_TIER_STARS, SHELLS, TRAILS, SHOTS, DIFFS, SEAT_COLORS, ENEMIES, ENEMY_IDS, dailySpec, totalStars, weaponOpen, gadgetOpen, missionOpen, perkTierOpen, runGettoni } from '../raffica/meta.js';
+import { WEAPONS, WEAPON_IDS, GADGETS, GADGET_IDS, MISSIONS, ARENA_INFO, ARENA_IDS, BOSSES, PERKS, PERK_TIER_STARS, SHELLS, TRAILS, SHOTS, DIFFS, SEAT_COLORS, ENEMIES, ENEMY_IDS, dailySpec, TWISTS, totalStars, weaponOpen, gadgetOpen, missionOpen, perkTierOpen, runGettoni } from '../raffica/meta.js';
 import { DEVICES, devName, defaultSeats, isTouch } from '../raffica/input.js';
 import '../raffica/raffica.css';
 
@@ -31,7 +31,7 @@ function botSvg(shellId, w = 160, glow = '#ff7a2f') {
     <line x1="62" y1="38" x2="56" y2="18" stroke="${b}" stroke-width="3"/><circle cx="56" cy="16" r="4" fill="${glow}"/></svg>`;
 }
 function wallet(p) {
-  return `<div class="rf-wallet"><div class="w-k">Gettoni</div><b>${icon('coin')} ${fmt(p.gettoni)}</b><div class="w-s">${totalStars(p)}/54 stelle · ${p.games} partite · ${fmt(p.kills)} Guasti</div></div>`;
+  return `<div class="rf-wallet"><div class="w-k">Gettoni</div><b>${icon('coin')} ${fmt(p.gettoni)}</b><div class="w-s">${totalStars(p)}/72 stelle · ${p.games} partite · ${fmt(p.kills)} Guasti</div></div>`;
 }
 const TABS = [['gioca', 'play', 'Gioca'], ['officina', 'wrench', 'Officina'], ['aspetto', 'palette', 'Aspetto'], ['comandi', 'gamepad', 'Comandi']];
 
@@ -54,7 +54,7 @@ function gioca(p) {
   const nm = nextMission(p), d = dailySpec(), dd = p.daily?.key === d.key ? p.daily : null;
   return `<section class="rf-hero">
       <div class="rf-hero-art">${botSvg(p.shell, 220)}</div>
-      <div class="rf-hero-b"><div class="rf-k">${icon('flag')} Campagna · ${totalStars(p)}/54 ${icon('star')}</div><h2>Missione ${nm.id}: ${esc(nm.name)}</h2><p>${esc(ARENA_INFO[nm.arena].name)} · ${nm.boss ? `boss: ${esc(BOSSES[nm.boss].name)}` : `${nm.waves} ondate`} · ${esc(nm.tip)}</p>
+      <div class="rf-hero-b"><div class="rf-k">${icon('flag')} Campagna · ${totalStars(p)}/72 ${icon('star')}</div><h2>Missione ${nm.id}: ${esc(nm.name)}</h2><p>${esc(ARENA_INFO[nm.arena].name)} · ${nm.boss ? `boss: ${esc(BOSSES[nm.boss].name)}` : `${nm.waves} ondate`} · ${esc(nm.tip)}</p>
       <div class="rf-hero-btns"><button class="btn primary big" data-a="rf-go-mission" data-id="${nm.id}">${icon('play')} Gioca missione ${nm.id}</button><button class="btn" data-a="rf-mode" data-id="campagna">${icon('map')} Tutte le missioni</button></div></div>
     </section>
     <section class="rf-daily" style="--a:${ARENA_INFO[d.arena].accent}"><div class="rf-daily-t"><div class="rf-k">${icon('calendar')} Sfida del giorno · ${esc(new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
@@ -62,7 +62,7 @@ function gioca(p) {
       <button class="btn primary" data-a="rf-daily">${icon('play')} ${dd?.done ? 'Riprova' : 'Gioca'}</button></section>
     <h3 class="rf-h">Modalità</h3>
     <div class="rf-modes">
-      <div class="rf-mode-c" data-a="rf-mode" data-id="campagna" tabindex="0">${icon('flag')}<b>Campagna</b><span>18 missioni in 6 arene, 3 boss, 3 stelle per missione.</span><em>${Object.values(p.stars).filter(Boolean).length}/18 completate</em></div>
+      <div class="rf-mode-c" data-a="rf-mode" data-id="campagna" tabindex="0">${icon('flag')}<b>Campagna</b><span>24 missioni in 6 arene, 3 boss, 3 stelle per missione, più 6 straordinarie.</span><em>${Object.values(p.stars).filter(Boolean).length}/24 completate</em></div>
       <div class="rf-mode-c" data-a="rf-mode" data-id="sopravvivenza" tabindex="0">${icon('shield')}<b>Sopravvivenza</b><span>Ondate infinite e sempre più cattive. Record per arena.</span><em>${(() => { const b = Math.max(0, ...Object.values(p.best).map((x) => x.waves || 0)); return b ? `Record: ${b} ondate` : 'Nessun record'; })()}</em></div>
       <div class="rf-mode-c" data-a="rf-mode" data-id="coop" tabindex="0">${icon('users')}<b>Co-op locale</b><span>Da 2 a 4 sullo stesso schermo: tastiera, mouse, controller o robot alleati.</span><em>Locale</em></div>
       <div class="rf-mode-c" data-a="rf-mode" data-id="online" tabindex="0">${icon('globe')}<b>Co-op online</b><span>Da 2 a 4, ognuno sul suo dispositivo: codice, QR o link.</span><em>Online</em></div>
@@ -80,10 +80,11 @@ function loadout(p, seat = null) {
 function backBar(title) { return `<div class="rf-back"><button class="btn ghost" data-a="rf-mode" data-id="home">${icon('left')} Modalità</button><h2>${title}</h2></div>`; }
 function campagna(p) {
   const sel = MISSIONS.find((m) => m.id === p.mission) || MISSIONS[0], si = MISSIONS.indexOf(sel), open = missionOpen(p, si);
-  const ch = [0, 1, 2].map((c) => `<div class="rf-chap"><div class="rf-chap-h">Capitolo ${c + 1} · ${['La serra', 'Le macchine', 'Il cuore'][c]}</div><div class="rf-ms">${MISSIONS.slice(c * 6, c * 6 + 6).map((m) => { const i = MISSIONS.indexOf(m), o = missionOpen(p, i), st = p.stars[m.id] || 0; return `<div class="rf-m ${m.id === sel.id ? 'on' : ''} ${o ? '' : 'locked'} ${m.boss ? 'boss' : ''}" data-a="rf-mission" data-id="${m.id}" tabindex="0" style="--a:${ARENA_INFO[m.arena].accent}"><em>${m.id}</em><b>${esc(m.name)}</b><span>${o ? esc(ARENA_INFO[m.arena].name) : `${icon('lock')} bloccata`}</span>${starsHtml(st)}</div>`; }).join('')}</div></div>`).join('');
+  const ch = [0, 1, 2, 3].map((c) => `<div class="rf-chap"><div class="rf-chap-h">${c === 3 ? 'Straordinari' : `Capitolo ${c + 1}`} · ${['La serra', 'Le macchine', 'Il cuore', 'Regole speciali'][c]}</div><div class="rf-ms">${MISSIONS.slice(c * 6, c * 6 + 6).map((m) => { const i = MISSIONS.indexOf(m), o = missionOpen(p, i), st = p.stars[m.id] || 0; return `<div class="rf-m ${m.id === sel.id ? 'on' : ''} ${o ? '' : 'locked'} ${m.boss ? 'boss' : ''}" data-a="rf-mission" data-id="${m.id}" tabindex="0" style="--a:${ARENA_INFO[m.arena].accent}"><em>${m.id}</em><b>${esc(m.name)}</b><span>${o ? esc(ARENA_INFO[m.arena].name) : `${icon('lock')} bloccata`}</span>${starsHtml(st)}</div>`; }).join('')}</div></div>`).join('');
   return `${backBar('Campagna')}<div class="rf-camp"><div class="rf-camp-l">${ch}</div>
     <aside class="rf-brief" style="--a:${ARENA_INFO[sel.arena].accent}"><div class="rf-k">Missione ${sel.id} · ${esc(ARENA_INFO[sel.arena].name)}</div><h2>${esc(sel.name)}</h2>
-      <p>${esc(ARENA_INFO[sel.arena].sub)}. ${sel.boss ? `${sel.waves - 1} ondate, poi <b>${esc(BOSSES[sel.boss].name)}</b>, ${esc(BOSSES[sel.boss].sub)}.` : `${sel.waves} ondate.`}</p>
+      <p>${esc(ARENA_INFO[sel.arena].sub)}. ${sel.bosses ? `${sel.waves - sel.bosses.length} ondate, poi <b>${sel.bosses.map((b) => esc(BOSSES[b].name)).join('</b> e <b>')}</b> uno dopo l’altro.` : sel.boss ? `${sel.waves - 1} ondate, poi <b>${esc(BOSSES[sel.boss].name)}</b>, ${esc(BOSSES[sel.boss].sub)}.` : `${sel.waves} ondate.`}</p>
+      ${sel.extra ? `<p class="rf-tip">${icon('alert')} Straordinaria${sel.twist ? ` · ${esc(TWISTS.find((t) => t.id === sel.twist).name)}: ${esc(TWISTS.find((t) => t.id === sel.twist).desc)}` : ''}${sel.weapon ? ` · arma obbligata: ${esc(WEAPONS[sel.weapon].name)}` : ''}</p>` : ''}
       <p class="rf-tip">${icon('bulb')} ${esc(sel.tip)}</p>
       <ul class="rf-crit"><li>${starsHtml(1, 1)} Completa la missione</li><li>${starsHtml(1, 1)} Subisci meno di ${sel.hurt} danni</li><li>${starsHtml(1, 1)} Entro ${mmss(sel.par)}</li></ul>
       <div class="rf-enemies">${sel.pool.map((t) => `<i style="--c:${ENEMIES[t].color}" title="${esc(ENEMIES[t].name)}">${esc(ENEMIES[t].name)}</i>`).join('')}</div>

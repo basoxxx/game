@@ -18,7 +18,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 const starsHtml = (n, max = 3) => `<span class="cm-stars">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
 const nextMission = (p) => { const i = MISSIONS.findIndex((m, k) => missionOpen(p, k) && !p.stars[m.id]); return MISSIONS[i >= 0 ? i : MISSIONS.length - 1]; };
 const TYPE_NAME = { sweep: 'Pattugliamento', escort: 'Scorta', intercept: 'Intercettazione', assault: 'Assalto', boss: 'Nave capitale' };
-const CHAPTERS = ['La fascia', 'Il convoglio', 'La nebbia'];
+const CHAPTERS = ['La fascia', 'Il convoglio', 'La nebbia', 'La riscossa'];
 
 // a fighter seen from above-behind (SVG): the hull outline in the chosen livery
 function shipSvg(hull = 'rondine', paint = 'cometa', w = 200) {
@@ -55,7 +55,7 @@ function gioca(p) {
   const nm = nextMission(p), d = dailySpec(), dd = p.daily?.key === d.key ? p.daily : null;
   return `<section class="cm-hero" style="--a:${SKIES[nm.sky].b}">
       <div class="cm-hero-art">${shipSvg(hullOpen(p, p.hull) ? p.hull : 'rondine', p.paint, 230)}</div>
-      <div class="cm-hero-b"><div class="cm-k">${icon('flag')} Campagna · ${totalStars(p)}/36 ${icon('star')}</div><h2>Missione ${nm.id}: ${esc(nm.name)}</h2><p>${esc(TYPE_NAME[nm.type])} · ${esc(SKIES[nm.sky].name)} · ${esc(nm.brief)}</p>
+      <div class="cm-hero-b"><div class="cm-k">${icon('flag')} Campagna · ${totalStars(p)}/54 ${icon('star')}</div><h2>Missione ${nm.id}: ${esc(nm.name)}</h2><p>${esc(TYPE_NAME[nm.type])} · ${esc(SKIES[nm.sky].name)} · ${esc(nm.brief)}</p>
       <div class="cm-hero-btns"><button class="btn primary big" data-a="cm-go-mission" data-id="${nm.id}">${icon('play')} Decolla: missione ${nm.id}</button><button class="btn" data-a="cm-mode" data-id="campagna">${icon('map')} Tutte le missioni</button></div></div>
     </section>
     <section class="cm-daily" style="--a:${SKIES[d.sky].b}"><div class="cm-daily-t"><div class="cm-k">${icon('calendar')} Sfida del giorno · ${esc(new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
@@ -63,7 +63,7 @@ function gioca(p) {
       <button class="btn primary" data-a="cm-daily">${icon('play')} ${dd?.done ? 'Riprova' : 'Gioca'}</button></section>
     <h3 class="cm-h">Modalità</h3>
     <div class="cm-modes">
-      <div class="cm-mode-c" data-a="cm-mode" data-id="campagna" tabindex="0">${icon('flag')}<b>Campagna</b><span>12 sortite: scorte, intercettazioni, assalti e due navi capitali. 3 stelle ciascuna.</span><em>${Object.values(p.stars).filter(Boolean).length}/12 completate</em></div>
+      <div class="cm-mode-c" data-a="cm-mode" data-id="campagna" tabindex="0">${icon('flag')}<b>Campagna</b><span>18 sortite: scorte, intercettazioni, assalti e navi capitali, fino alla doppia corazzata. 3 stelle ciascuna.</span><em>${Object.values(p.stars).filter(Boolean).length}/18 completate</em></div>
       <div class="cm-mode-c" data-a="cm-mode" data-id="schermaglia" tabindex="0">${icon('burst')}<b>Schermaglia</b><span>Contro i piloti robot: tutti contro tutti o a squadre.</span><em>${p.sk.wins} vittorie</em></div>
       <div class="cm-mode-c" data-a="cm-mode" data-id="sopravvivenza" tabindex="0">${icon('shield')}<b>Sopravvivenza</b><span>Ondate infinite di Corsari, sempre più cattive.</span><em>${p.best.waves ? `Record: ${p.best.waves} ondate` : 'Nessun record'}</em></div>
       <div class="cm-mode-c" data-a="cm-mode" data-id="duo" tabindex="0">${icon('users')}<b>2 giocatori</b><span>Schermo diviso: insieme contro i Corsari o in duello.</span><em>Locale</em></div>
@@ -78,7 +78,7 @@ function loadout(p) {
 }
 function campagna(p) {
   const sel = MISSIONS.find((m) => m.id === p.mission) || MISSIONS[0], si = MISSIONS.indexOf(sel), open = missionOpen(p, si);
-  const ch = [0, 1, 2].map((c) => `<div class="cm-chap"><div class="cm-chap-h">Capitolo ${c + 1} · ${CHAPTERS[c]}</div><div class="cm-ms">${MISSIONS.slice(c * 4, c * 4 + 4).map((m) => { const i = MISSIONS.indexOf(m), o = missionOpen(p, i), st = p.stars[m.id] || 0; return `<div class="cm-m ${m.id === sel.id ? 'on' : ''} ${o ? '' : 'locked'} ${m.type === 'boss' ? 'boss' : ''}" data-a="cm-mission" data-id="${m.id}" tabindex="0" style="--a:${SKIES[m.sky].b}"><em>${m.id}</em><b>${esc(m.name)}</b><span>${o ? esc(TYPE_NAME[m.type]) : `${icon('lock')} bloccata`}</span>${starsHtml(st)}</div>`; }).join('')}</div></div>`).join('');
+  const ch = [0, 1, 2, 3].map((c) => `<div class="cm-chap"><div class="cm-chap-h">Capitolo ${c + 1} · ${CHAPTERS[c]}</div><div class="cm-ms">${MISSIONS.slice(c * 4, c === 3 ? 18 : c * 4 + 4).map((m) => { const i = MISSIONS.indexOf(m), o = missionOpen(p, i), st = p.stars[m.id] || 0; return `<div class="cm-m ${m.id === sel.id ? 'on' : ''} ${o ? '' : 'locked'} ${m.type === 'boss' ? 'boss' : ''}" data-a="cm-mission" data-id="${m.id}" tabindex="0" style="--a:${SKIES[m.sky].b}"><em>${m.id}</em><b>${esc(m.name)}</b><span>${o ? esc(TYPE_NAME[m.type]) : `${icon('lock')} bloccata`}</span>${starsHtml(st)}</div>`; }).join('')}</div></div>`).join('');
   const foes = [...new Set(sel.waves.flatMap((w) => w.e.map(([k]) => k)))];
   return `${backBar('Campagna')}<div class="cm-camp"><div class="cm-camp-l">${ch}</div>
     <aside class="cm-brief" style="--a:${SKIES[sel.sky].b}"><div class="cm-k">Missione ${sel.id} · ${esc(TYPE_NAME[sel.type])} · ${esc(SKIES[sel.sky].name)}</div><h2>${esc(sel.name)}</h2>

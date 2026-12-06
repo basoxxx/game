@@ -32,8 +32,8 @@ const finite = (S) => {
 
 // --- metadata sanity
 {
-  ok(MISSIONS.length === 18, '18 campaign missions');
-  ok(MISSIONS.filter((m) => m.boss).map((m) => m.id).join() === '6,12,18', 'bosses at missions 6, 12, 18');
+  ok(MISSIONS.length === 24, '24 campaign missions');
+  ok(MISSIONS.filter((m) => m.boss).map((m) => m.id).join() === '6,12,18,24', 'bosses at missions 6, 12, 18, 24');
   ok(Object.keys(BOSSES).length === 3 && WEAPON_IDS.length === 7 && ENEMY_IDS.length === 8 && ARENA_IDS.length === 6, '3 bosses, 7 weapons, 8 enemies, 6 arenas');
   ok(CARD_IDS.length >= 20 && PERKS.length === 12 && SHELLS.length === 8 && TRAILS.length === 6 && SHOTS.length === 6, 'cards, 12 perks, 8 shells, 6 trails, 6 shots');
   ok(MISSIONS.every((m) => ARENAS[m.arena] && m.pool.every((t) => ENEMY_IDS.includes(t)) && m.par > 0 && m.hurt > 0), 'missions reference real arenas / enemies and have par values');
@@ -210,7 +210,7 @@ for (const id of Object.keys(BOSSES)) {
   ok(weaponOpen(p, 'chiodi') && !weaponOpen(p, 'droni') && gadgetOpen(p, 'torretta') && !gadgetOpen(p, 'bolla'), 'starting unlocks');
   ok(missionOpen(p, 0) && !missionOpen(p, 1), 'only mission 1 open at start');
   for (const mm of MISSIONS) p.stars[mm.id] = 3;
-  ok(totalStars(p) === 54 && WEAPON_IDS.every((w) => weaponOpen(p, w)), 'all stars open every weapon');
+  ok(totalStars(p) === 72 && WEAPON_IDS.every((w) => weaponOpen(p, w)), 'all stars open every weapon');
 }
 // --- store merge (fake localStorage)
 {
