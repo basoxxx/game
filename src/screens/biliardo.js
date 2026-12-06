@@ -233,7 +233,7 @@ registerScreen({
         requestAnimationFrame(() => ov.querySelector('.btn.primary')?.focus({ preventScroll: true }));
       },
     });
-    window.__biliardo = { game: g, get match() { return g.match; }, step: (dt = 1 / 60) => { g.step(dt); g.render(); }, render: () => g.render(), state: () => g.state(), set hold(v) { g.hold = v; }, get hold() { return g.hold; } };
+    window.__biliardo = { game: g, get match() { return g.match; }, step: (dt = 1 / 60) => g.step(dt), render: () => g.render(true), state: () => g.state(), set hold(v) { g.hold = v; }, get hold() { return g.hold; } };
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="bl-loading"><b>Impossibile avviare la partita</b><span>${esc(e.message || String(e))}</span><button class="btn" data-a="bl-menu">Indietro</button></div>`; }
   },
   unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; },

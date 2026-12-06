@@ -108,10 +108,6 @@ export class BilView {
     const spotM = this.track(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45 }));
     for (const x of [T.head, T.foot]) { const m = new THREE.Mesh(this.track(new THREE.CircleGeometry(0.006, 12)), spotM); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.0008, 0); s.add(m); }
     if (T.pool) { const m = new THREE.Mesh(this.track(new THREE.PlaneGeometry(0.003, T.W)), this.track(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.12 }))); m.rotation.x = -Math.PI / 2; m.position.set(T.head, 0.0007, 0); s.add(m); }
-    // lamp shade over the table (seen in the tilted view)
-    const shade = new THREE.Mesh(this.track(new THREE.CylinderGeometry(0.18, 0.42, 0.22, 24, 1, true)), this.track(new THREE.MeshStandardMaterial({ color: '#1c5c3a', side: THREE.DoubleSide, roughness: 0.6, emissive: '#0b1f14' })));
-    shade.position.set(0, 1.55, 0); s.add(shade);
-    const bulb = new THREE.Mesh(this.track(new THREE.SphereGeometry(0.07, 16, 10)), this.track(new THREE.MeshBasicMaterial({ color: '#fff4d6' }))); bulb.position.set(0, 1.47, 0); s.add(bulb);
   }
   // ── balls
   setBalls(list) {
@@ -163,7 +159,7 @@ export class BilView {
       for (const p of pins) {
         const g = new THREE.Group(); const m = p.red ? red : white;
         g.add(new THREE.Mesh(body, m), new THREE.Mesh(head, m));
-        g.position.set(p.x, 0, p.z); this.scene.add(g);
+        g.scale.setScalar(1.35); g.position.set(p.x, 0, p.z); this.scene.add(g);
         this.pins.push({ g, fall: 0, dir: 0 });
       }
     }

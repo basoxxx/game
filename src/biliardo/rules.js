@@ -27,8 +27,9 @@ export const pinLayout = () => [[0, 0, true], [-PIN_GAP, 0], [PIN_GAP, 0], [0, -
 export const PIN_PTS = (red) => (red ? 4 : 2);
 
 function rack(mode, seed, T) {
-  const R = T.R * 1.002, h = R * Math.sqrt(3), r = rng(seed);
-  const pos = (row, k) => ({ x: T.foot + row * h, z: (k - row / 2) * 2 * R });
+  const R = T.R * 1.004, h = R * Math.sqrt(3), r = rng(seed), jr = rng(seed + 99);
+  // a real rack is never perfect: small seeded gaps keep the break from acting like a Newton's cradle
+  const pos = (row, k) => ({ x: T.foot + row * h + (row ? (jr() - 0.5) * 0.0006 : 0), z: (k - row / 2) * 2 * R + (row ? (jr() - 0.5) * 0.0006 : 0) });
   const balls = [];
   if (mode === 'p8') {
     // 8 in the middle of the third row, a solid and a stripe in the back corners, the rest shuffled

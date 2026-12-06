@@ -65,6 +65,7 @@ export class BiliardoGame {
       this.raf = requestAnimationFrame(loop);
       const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
       if (this.hold) return;
+      this.lastDt = dt;
       this.step(dt); this.render(); this.guard.tick();
     };
     this.raf = requestAnimationFrame(loop);
@@ -388,12 +389,14 @@ export class BiliardoGame {
     if (!C.up) C.up = up.clone(); C.up.lerp(up, k).normalize();
     cam.up.copy(C.up); cam.position.copy(C.pos); cam.lookAt(C.look);
   }
-  render() {
+  render(snap = false) {
     if (!this.view) return;
+    if (snap) this.lastDt = 0;
     const cam = this.view.camera;
     cam.aspect = this.aspect || 1.6; cam.fov = (this.aspect || 1.6) < 1 ? 62 : 45; cam.updateProjectionMatrix();
     this.updateCamera(this.lastDt ?? 1 / 60);
     this.view.render(cam);
+    if (snap) this.lastDt = 1 / 60;
   }
   resize() {
     const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight;

@@ -8,7 +8,8 @@
 //   s.ev: [{ k: 'hit', a, b, t, sp } | { k: 'rail', a, t, sp } | { k: 'pot', a, p, t } | { k: 'pin', i, a, t }]
 export const DT = 1 / 300;
 export const G = 9.81;
-const MU_S = 0.2, MU_R = 0.016, MU_SP = 0.02, E_BALL = 0.95, E_RAIL = 0.78, MU_RAIL = 0.14;
+const CLUSTER_EPS = 0.0012;
+const MU_S = 0.2, MU_R = 0.016, MU_SP = 0.02, E_BALL = 0.95, E_RAIL = 0.78, MU_RAIL = 0.24;
 export const VMAX = 7.2;
 
 // table geometry: cushion segments (inward normal) and knuckle points at the pocket mouths
@@ -147,19 +148,46 @@ export class Sim {
     else { const k = (s - d) / s; vx[i] *= k; vz[i] *= k; }
     this.wz[i] = -vx[i] / R; this.wx[i] = vz[i] / R;
   }
+  // contact between i and j: every ball touching (or within a hair of) the pair joins the same impact and
+  // the impulses are solved together (sequential impulses), so a rack spreads like real frozen balls
   collide(i, j) {
-    const x = this.x, z = this.z, vx = this.vx, vz = this.vz;
-    let nx = x[j] - x[i], nz = z[j] - z[i]; const d = Math.sqrt(nx * nx + nz * nz) || 1; nx /= d; nz /= d;
-    const rel = (vx[i] - vx[j]) * nx + (vz[i] - vz[j]) * nz;
-    if (rel <= 0) return;
-    const J = 0.5 * (1 + E_BALL) * rel;
-    vx[i] -= J * nx; vz[i] -= J * nz; vx[j] += J * nx; vz[j] += J * nz;
-    // a touch of collision-induced throw: the object ball picks up a little of the cut's sideways motion
-    const tx = -nz, tz = nx, vt = (vx[i] - vx[j]) * tx + (vz[i] - vz[j]) * tz;
-    const th = Math.max(-0.035 * rel, Math.min(0.035 * rel, 0.06 * vt));
-    vx[j] += th * tx; vz[j] += th * tz; vx[i] -= th * tx; vz[i] -= th * tz;
-    this.mv[i] = this.mv[j] = true;
-    this.ev.push({ k: 'hit', a: this.id[i], b: this.id[j], t: this.t, sp: rel });
+    const x = this.x, z = this.z, vx = this.vx, vz = this.vz, n = this.n, lim = 2 * this.R + CLUSTER_EPS, l2 = lim * lim;
+    const set = [i, j], inSet = new Uint8Array(n); inSet[i] = inSet[j] = 1;
+    const pairs = [];
+    for (let q = 0; q < set.length && set.length < 24; q++) {
+      const a = set[q];
+      for (let b = 0; b < n; b++) {
+        if (b === a || !this.on[b]) continue;
+        const dx = x[b] - x[a], dz = z[b] - z[a], d2 = dx * dx + dz * dz;
+        if (d2 > l2) continue;
+        if (inSet[b] && pairs.some((p) => (p.a === b && p.b === a))) continue;
+        if (!inSet[b]) { inSet[b] = 1; set.push(b); }
+        const d = Math.sqrt(d2) || 1, nx = dx / d, nz = dz / d;
+        const rel0 = (vx[a] - vx[b]) * nx + (vz[a] - vz[b]) * nz;
+        pairs.push({ a, b, nx, nz, rel0, tgt: rel0 > 0 ? -E_BALL * rel0 : 0, P: 0 });
+      }
+    }
+    for (let it = 0; it < 24; it++) {
+      let worst = 0;
+      for (const p of pairs) {
+        const rel = (vx[p.a] - vx[p.b]) * p.nx + (vz[p.a] - vz[p.b]) * p.nz;
+        let jj = 0.5 * (rel - p.tgt);
+        const P1 = p.P + jj < 0 ? 0 : p.P + jj; jj = P1 - p.P; p.P = P1;
+        if (jj === 0) continue;
+        vx[p.a] -= jj * p.nx; vz[p.a] -= jj * p.nz; vx[p.b] += jj * p.nx; vz[p.b] += jj * p.nz;
+        const aj = jj < 0 ? -jj : jj; if (aj > worst) worst = aj;
+      }
+      if (worst < 1e-7) break;
+    }
+    for (const p of pairs) {
+      if (p.P <= 0) continue;
+      // a touch of collision-induced throw on the object ball
+      const tx = -p.nz, tz = p.nx, vt = (vx[p.a] - vx[p.b]) * tx + (vz[p.a] - vz[p.b]) * tz, cap = 0.035 * p.P;
+      const th = Math.max(-cap, Math.min(cap, 0.03 * vt));
+      vx[p.b] += th * tx; vz[p.b] += th * tz; vx[p.a] -= th * tx; vz[p.a] -= th * tz;
+      this.mv[p.a] = this.mv[p.b] = true;
+      this.ev.push({ k: 'hit', a: this.id[p.a], b: this.id[p.b], t: this.t, sp: p.P * 2 / (1 + E_BALL) });
+    }
   }
   cushion(i, nx, nz) {
     const R = this.R, vx = this.vx, vz = this.vz;
