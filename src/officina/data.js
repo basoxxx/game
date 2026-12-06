@@ -153,7 +153,7 @@ export const BOOSTS = [
   { id: 'ricambi', name: 'Pacco ricambi', desc: '3 pezzi di ricambio del livello migliore del magazzino.', cost: 4, icon: 'wrench' },
 ];
 
-// ───────── daily missions: 3 a day from this pool (same for everyone on the same day), scaled to the garage
+// ───────── daily missions: 3 a day from this pool (16 missions) (same for everyone on the same day), scaled to the garage
 export const MISSIONS = [
   { id: 'merge', text: (n) => `Unisci ${n} coppie in officina`, n: (r) => 20 + r * 6, tokens: 4 },
   { id: 'buy', text: (n) => `Compra ${n} auto nuove`, n: (r) => 25 + r * 5, tokens: 3 },
@@ -163,5 +163,13 @@ export const MISSIONS = [
   { id: 'crates', text: (n) => `Apri ${n} casse`, n: (r) => 12 + r * 2, tokens: 3 },
   { id: 'research', text: (n) => `Completa ${n} ricerche`, n: () => 2, tokens: 4 },
   { id: 'drag', text: (n) => `Vinci ${n} gare di accelerazione`, n: () => 2, tokens: 4 },
+  { id: 'h2h', text: (n) => `Vinci ${n} testa a testa`, n: () => 2, tokens: 4 },
+  { id: 'time', text: (n) => `Vinci ${n} giri secchi`, n: () => 2, tokens: 4 },
+  { id: 'race', text: (n) => `Disputa ${n} gare, vinte o perse`, n: (r) => 4 + r, tokens: 2 },
+  { id: 'boost', text: (n) => `Usa ${n} boost dal banco gettoni`, n: () => 2, tokens: 3 },
+  { id: 'sell', text: (n) => `Rottama ${n} pezzi inutili`, n: (r) => 4 + r * 2, tokens: 3 },
+  { id: 'parts', text: (n) => `Compra ${n} casse di ricambi`, n: (r) => 6 + r * 2, tokens: 3 },
+  { id: 'perfect', text: (n) => `Segna ${n} cambi perfetti in accelerazione`, n: (r) => 6 + r * 2, tokens: 4 },
+  { id: 'chain', text: (n) => `Fai ${n} catene da 5 unioni di fila`, n: (r) => 1 + Math.floor(r / 2), tokens: 4 },
 ];
 export const MISSION_BONUS = 6; // tokens for all three

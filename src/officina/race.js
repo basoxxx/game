@@ -105,6 +105,7 @@ function speedProfile(tr, P) {
   return vl;
 }
 
+export const STREAK_STEP = 0.025, STREAK_MAX = 5;
 // ───────── one racer on track
 class Racer {
   constructor(tr, P, { lane = 0, laps = 1, flying = false, ers = 0, ersDur = 3, ai = false, rnd = Math.random, skill = 'auto' } = {}) {
@@ -112,20 +113,23 @@ class Racer {
     this.vl = speedProfile(tr, P);
     this.total = tr.loop ? tr.n * laps : tr.len;
     this.s = 0; this.v = flying ? Math.min(this.vl[0], P.vtop * 0.85) : 0; this.t = 0; this.done = false; this.finishT = 0;
-    this.gear = 1; this.lag = 0; this.limiter = 0; this.shifts = []; // drag only
+    this.gear = 1; this.lag = 0; this.limiter = 0; this.shifts = []; this.streak = 0; this.bestStreak = 0; // drag only
     this.ers = ers; this.ersDur = ersDur; this.boostT = 0; this.lastShift = null;
   }
   get dragMode() { return !this.tr.loop; }
   gearTop(g) { return this.P.vtop * Math.pow(g / this.P.gears, 0.85); }
   rpm() { const g = this.gear, lo = g > 1 ? this.gearTop(g - 1) * 0.62 : 0, hi = this.gearTop(g); return Math.max(0, Math.min(1.05, (this.v - lo) / Math.max(1, hi - lo))); }
-  shift(kind) { // kind: 'perfect' | 'good' | 'early' | 'auto'
+  shift(kind, manual = false) { // kind: 'perfect' | 'good' | 'early' | 'auto'
     if (this.gear >= this.P.gears || this.lag > 0) return null;
     const r = this.rpm();
     let q = kind || (r >= 0.86 ? 'perfect' : r >= 0.7 ? 'good' : 'early');
     this.lag = { perfect: 0.05, good: 0.11, early: 0.26, auto: 0.1 }[q];
     this.gear++; this.lastShift = q; this.shifts.push(q);
+    // perfect-shift streak: consecutive perfect shifts add up to +12.5% acceleration (only for shifts the player presses himself, so skill simulations and the economy tools stay unchanged); anything else breaks it
+    if (manual && q === 'perfect') { this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak); } else this.streak = 0;
     return q;
   }
+  get streakMult() { return this.ai || !this.dragMode ? 1 : 1 + STREAK_STEP * Math.min(this.streak, STREAK_MAX); }
   boost() { if (this.ers <= 0 || this.boostT > 0 || this.done) return false; this.ers--; this.boostT = this.ersDur; return true; }
   vlimAt(s) { const n = this.tr.n, i = this.tr.loop ? Math.floor(((s % n) + n) % n) : Math.min(n - 1, Math.floor(s)); return this.vl[i]; }
   step(dt) {
@@ -134,7 +138,7 @@ class Racer {
     const P = this.P, bo = this.boostT > 0 ? 1 : 0;
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt);
     const vtop = P.vtop * (bo ? 1.07 : 1);
-    let a = P.acc * (bo ? 1.35 : 1) * Math.max(0, 1 - (this.v / vtop) ** 2);
+    let a = P.acc * this.streakMult * (bo ? 1.35 : 1) * Math.max(0, 1 - (this.v / vtop) ** 2);
     a = Math.min(a, P.launch);
     if (this.dragMode) {
       if (this.lag > 0) { this.lag -= dt; a = 0; }
@@ -179,7 +183,7 @@ export class RaceRun {
   // player input: 'shift' (drag) or 'boost' (circuits). Returns what happened, for the HUD.
   input(kind = 'action') {
     if (this.state !== 'race') return null;
-    if (this.type === 'drag' && (kind === 'shift' || kind === 'action')) return this.me.shift();
+    if (this.type === 'drag' && (kind === 'shift' || kind === 'action')) return this.me.shift(undefined, true);
     if (this.type !== 'drag' && (kind === 'boost' || kind === 'action')) return this.me.boost() ? 'boost' : null;
     return null;
   }
@@ -194,7 +198,7 @@ export class RaceRun {
     if (this.state === 'done') return;
     this.state = 'done';
     const a = this.me.done ? this.me.finishT : Infinity, b = this.rival.done ? this.rival.finishT : this.estimate(this.rival);
-    this.result = { win: a < b, me: a, rival: b, gap: a - b, shifts: this.me.shifts.slice() };
+    this.result = { win: a < b, me: a, rival: b, gap: a - b, shifts: this.me.shifts.slice(), perfects: this.me.shifts.filter((q) => q === 'perfect').length, bestStreak: this.me.bestStreak };
   }
   estimate(r) { return r.t + Math.max(0, r.total - r.s) / Math.max(1, r.v); }
   leader() { return this.me.s >= this.rival.s ? this.me : this.rival; }
