@@ -35,6 +35,10 @@ export default defineConfig({
   plugins: [swPlugin()],
   base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  build: { outDir: 'dist', assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 },
+  build: {
+    outDir: 'dist', assetsInlineLimit: 0, chunkSizeWarningLimit: 2400,
+    // rapier3d-compat embeds its wasm as base64 (~2.3 MB): keep it in its own long-cacheable chunk, loaded only by Derby.
+    rollupOptions: { output: { manualChunks(id) { if (id.includes('@dimforge/rapier3d-compat')) return 'rapier'; } } },
+  },
   server: { port: 5173, host: '127.0.0.1' },
 });

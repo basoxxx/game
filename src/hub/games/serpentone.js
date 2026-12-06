@@ -1,6 +1,6 @@
 // Baso Hub entry for Serpentone (snake arena). Light: metadata, a store read, lazy screen.
 import { spLoad } from '../../serpentone/store.js';
-import { dailySpec, MODES, ARENAS } from '../../serpentone/meta.js';
+import { dailySpec, MODE_NAMES, ARENA_NAMES } from '../../serpentone/meta-lite.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const go = (App, extra = {}) => App.go('serpentone', { from: 'launcher', ...extra });
@@ -16,12 +16,12 @@ export default {
   achievements: [{ id: 'w5', name: 'Boa', desc: 'Vinci 5 partite', wins: 5 }, { id: 'w25', name: 'Anaconda', desc: 'Vinci 25 partite', wins: 25 }],
   play: (App) => go(App),
   modes: [
-    { id: 'quick', icon: 'play', name: 'Gioca subito', desc: () => { const p = spLoad(); return `${MODES[p.mode]?.name || 'Classica'} · ${ARENAS[p.arena]?.name || 'Giardino'}`; }, go: (App) => go(App, { quick: 1 }), tag: 'Via!' },
+    { id: 'quick', icon: 'play', name: 'Gioca subito', desc: () => { const p = spLoad(); return `${MODE_NAMES[p.mode] || 'Classica'} · ${ARENA_NAMES[p.arena] || 'Giardino'}`; }, go: (App) => go(App, { quick: 1 }), tag: 'Via!' },
     { id: 'classica', icon: 'trophy', name: 'Classica', desc: '3 minuti contro 11 serpenti: chiudi in testa alla classifica.', go: (App) => go(App, { mode: 'classica', quick: 1 }) },
     { id: 'sopravvivenza', icon: 'shield', name: 'Sopravvivenza', desc: () => { const p = spLoad(); return p.bestSurvive ? `Una vita sola · record ${Math.floor(p.bestSurvive / 60)}:${String(p.bestSurvive % 60).padStart(2, '0')}` : 'Una vita sola, rivali sempre più numerose.'; }, go: (App) => go(App, { mode: 'sopravvivenza', quick: 1 }) },
     { id: 'battaglia', icon: 'burst', name: 'Battaglia reale', desc: 'L’arena si stringe, nessuna rinascita: resta l’ultimo.', go: (App) => go(App, { mode: 'battaglia', quick: 1 }) },
     { id: 'duo', icon: 'users', name: '2 giocatori', desc: 'Schermo diviso: tastiera, due controller o tablet.', go: (App) => go(App, { mode: 'duo' }) },
-    { id: 'daily', icon: 'calendar', name: 'Arena del giorno', desc: () => { const d = dailySpec(); return `${MODES[d.mode].name} · ${ARENAS[d.arena].name} · ${d.twist.name}`; }, get tag() { const p = spLoad(); return p.daily?.key === dailySpec().key && p.daily.done ? '' : 'Nuova'; }, go: (App) => go(App, { daily: 1 }) },
+    { id: 'daily', icon: 'calendar', name: 'Arena del giorno', desc: () => { const d = dailySpec(); return `${MODE_NAMES[d.mode]} · ${ARENA_NAMES[d.arena]} · ${d.twist.name}`; }, get tag() { const p = spLoad(); return p.daily?.key === dailySpec().key && p.daily.done ? '' : 'Nuova'; }, go: (App) => go(App, { daily: 1 }) },
     { id: 'look', icon: 'palette', name: 'Colori e cappelli', desc: () => `${fmt(spLoad().coins)} monete da spendere`, go: (App) => go(App, { tab: 'skin' }) },
   ],
   screens: { serpentone: () => import('../../screens/serpentone.js') },

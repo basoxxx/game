@@ -1,6 +1,6 @@
 // Baso Hub entry for Raffica (top-down twin-stick arena shooter). Light: metadata, a store read, lazy screen.
 import { rfLoad } from '../../raffica/store.js';
-import { dailySpec, MISSIONS, ARENA_INFO, WEAPONS, totalStars, missionOpen } from '../../raffica/meta.js';
+import { dailySpec, MISSION_HEAD as MISSIONS, ARENA_INFO, WEAPON_NAMES, totalStars, missionOpen } from '../../raffica/meta-lite.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const go = (App, extra = {}) => App.go('raffica', { from: 'launcher', ...extra });
@@ -20,7 +20,7 @@ export default {
     { id: 'quick', icon: 'play', name: 'Continua la campagna', desc: () => { const m = next(rfLoad()); return `Missione ${m.id} · ${m.name} · ${ARENA_INFO[m.arena].name}`; }, go: (App) => go(App, { quick: 1 }), tag: 'Via!' },
     { id: 'campagna', icon: 'flag', name: 'Campagna', desc: '18 missioni in 6 arene, 3 boss, 3 stelle per missione.', go: (App) => go(App, { mode: 'campagna' }) },
     { id: 'sopravvivenza', icon: 'shield', name: 'Sopravvivenza', desc: () => { const p = rfLoad(), b = Math.max(0, ...Object.values(p.best).map((x) => x.waves || 0)); return b ? `Ondate infinite · record ${b} ondate` : 'Ondate infinite: quanto resisti?'; }, go: (App) => go(App, { mode: 'sopravvivenza' }) },
-    { id: 'daily', icon: 'calendar', name: 'Sfida del giorno', desc: () => { const d = dailySpec(); return `${ARENA_INFO[d.arena].name} · ${WEAPONS[d.weapon].name} · ${d.twist.name}`; }, get tag() { const p = rfLoad(); return p.daily?.key === dailySpec().key && p.daily.done ? '' : 'Nuova'; }, go: (App) => go(App, { mode: 'daily' }) },
+    { id: 'daily', icon: 'calendar', name: 'Sfida del giorno', desc: () => { const d = dailySpec(); return `${ARENA_INFO[d.arena].name} · ${WEAPON_NAMES[d.weapon]} · ${d.twist.name}`; }, get tag() { const p = rfLoad(); return p.daily?.key === dailySpec().key && p.daily.done ? '' : 'Nuova'; }, go: (App) => go(App, { mode: 'daily' }) },
     { id: 'coop', icon: 'users', name: 'Co-op locale', desc: 'Da 2 a 4 sullo stesso schermo: tastiera, mouse, controller o robot alleati.', go: (App) => go(App, { mode: 'coop' }) },
     { id: 'online', icon: 'globe', name: 'Co-op online', desc: 'Da 2 a 4, ognuno sul suo dispositivo: crea una stanza o entra con un codice.', go: (App) => go(App, { mode: 'online' }) },
     { id: 'officina', icon: 'wrench', name: 'Officina e aspetto', desc: () => `${fmt(rfLoad().gettoni)} gettoni da spendere in potenziamenti e scocche`, go: (App) => go(App, { tab: 'officina' }) },

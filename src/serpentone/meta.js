@@ -1,26 +1,23 @@
 // Serpentone — light game data shared by the menu, the Baso Hub entry and the game (no three.js, no
 // DOM): modes, arenas, difficulty, AI personalities, skins / patterns / hats, missions, daily arena.
+import { rng, hashStr, dayKey, dailySpec, ARENA_NAMES, MODE_NAMES } from './meta-lite.js';
+export { rng, hashStr, dayKey, dailySpec, ARENA_NAMES, MODE_NAMES } from './meta-lite.js'; // light part, kept apart so the Baso Hub entry does not pull this whole file
 
-// small seeded PRNG (mulberry32): the daily arena and the tests are reproducible
-export function rng(seed) {
-  let a = (seed >>> 0) || 1;
-  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-export const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+
 
 export const MODES = {
-  classica: { name: 'Classica', icon: 'trophy', sub: '3 minuti: chiudi in testa alla classifica. Se vieni mangiato rinasci piccolo.', time: 180, rivals: 11, respawn: true },
-  sopravvivenza: { name: 'Sopravvivenza', icon: 'shield', sub: 'Una vita sola. Le rivali arrivano sempre più numerose e furbe: resisti.', time: 0, rivals: 7, respawn: false },
-  battaglia: { name: 'Battaglia reale', icon: 'burst', sub: '12 serpenti, nessuna rinascita, l’arena si stringe. Resta l’ultimo.', time: 0, rivals: 11, respawn: false, ring: true },
-  duo: { name: '2 giocatori', icon: 'users', sub: 'Schermo diviso sullo stesso dispositivo: tastiera, due controller o touch.', time: 180, rivals: 8, respawn: true, duo: true },
+  classica: { name: MODE_NAMES.classica, icon: 'trophy', sub: '3 minuti: chiudi in testa alla classifica. Se vieni mangiato rinasci piccolo.', time: 180, rivals: 11, respawn: true },
+  sopravvivenza: { name: MODE_NAMES.sopravvivenza, icon: 'shield', sub: 'Una vita sola. Le rivali arrivano sempre più numerose e furbe: resisti.', time: 0, rivals: 7, respawn: false },
+  battaglia: { name: MODE_NAMES.battaglia, icon: 'burst', sub: '12 serpenti, nessuna rinascita, l’arena si stringe. Resta l’ultimo.', time: 0, rivals: 11, respawn: false, ring: true },
+  duo: { name: MODE_NAMES.duo, icon: 'users', sub: 'Schermo diviso sullo stesso dispositivo: tastiera, due controller o touch.', time: 180, rivals: 8, respawn: true, duo: true },
 };
 
 // pal: food colours · ground: shader preset · sky: background · border: rim style
 export const ARENAS = {
-  giardino: { name: 'Giardino', sub: 'Prato all’inglese, siepi e fiori', sky: '#9fd8ff', fog: '#cfeeff', ground: 0, a: '#5fbf4a', b: '#4aa83c', c: '#2f7d2a', rim: '#3f8f33', glow: 0.15, sun: '#fff4dc', amb: 0.95, pal: ['#ff4d6d', '#ffd23f', '#ff8fd8', '#7cf5ff', '#ff9f1c', '#b388ff'] },
-  spiaggia: { name: 'Spiaggia', sub: 'Sabbia calda, conchiglie e onde', sky: '#7fd3ff', fog: '#d9f5ff', ground: 1, a: '#f3d9a4', b: '#e8c98a', c: '#d4ad6a', rim: '#8b5a2b', glow: 0.18, sun: '#fff1d0', amb: 1.0, pal: ['#ff5d8f', '#00c2d1', '#ffbe0b', '#fb5607', '#8338ec', '#3a86ff'] },
-  neon: { name: 'Città neon', sub: 'Notte, griglie luminose e insegne', sky: '#0b0620', fog: '#1c0b3a', ground: 2, a: '#120a2a', b: '#1b0f3d', c: '#ff2bd6', rim: '#00e5ff', glow: 0.9, sun: '#b79cff', amb: 0.55, night: true, pal: ['#ff2bd6', '#00e5ff', '#fff34f', '#7cff6b', '#ff7a1a', '#a46bff'] },
-  spazio: { name: 'Stazione spaziale', sub: 'Pannelli in orbita, stelle e pianeti', sky: '#02030a', fog: '#05081a', ground: 3, a: '#3a4352', b: '#2c3442', c: '#58d0ff', rim: '#ff9f1c', glow: 0.7, sun: '#dfe8ff', amb: 0.7, night: true, pal: ['#58d0ff', '#ffe66d', '#ff6b9a', '#9bff8a', '#c9a0ff', '#ffb36b'] },
+  giardino: { name: ARENA_NAMES.giardino, sub: 'Prato all’inglese, siepi e fiori', sky: '#9fd8ff', fog: '#cfeeff', ground: 0, a: '#5fbf4a', b: '#4aa83c', c: '#2f7d2a', rim: '#3f8f33', glow: 0.15, sun: '#fff4dc', amb: 0.95, pal: ['#ff4d6d', '#ffd23f', '#ff8fd8', '#7cf5ff', '#ff9f1c', '#b388ff'] },
+  spiaggia: { name: ARENA_NAMES.spiaggia, sub: 'Sabbia calda, conchiglie e onde', sky: '#7fd3ff', fog: '#d9f5ff', ground: 1, a: '#f3d9a4', b: '#e8c98a', c: '#d4ad6a', rim: '#8b5a2b', glow: 0.18, sun: '#fff1d0', amb: 1.0, pal: ['#ff5d8f', '#00c2d1', '#ffbe0b', '#fb5607', '#8338ec', '#3a86ff'] },
+  neon: { name: ARENA_NAMES.neon, sub: 'Notte, griglie luminose e insegne', sky: '#0b0620', fog: '#1c0b3a', ground: 2, a: '#120a2a', b: '#1b0f3d', c: '#ff2bd6', rim: '#00e5ff', glow: 0.9, sun: '#b79cff', amb: 0.55, night: true, pal: ['#ff2bd6', '#00e5ff', '#fff34f', '#7cff6b', '#ff7a1a', '#a46bff'] },
+  spazio: { name: ARENA_NAMES.spazio, sub: 'Pannelli in orbita, stelle e pianeti', sky: '#02030a', fog: '#05081a', ground: 3, a: '#3a4352', b: '#2c3442', c: '#58d0ff', rim: '#ff9f1c', glow: 0.7, sun: '#dfe8ff', amb: 0.7, night: true, pal: ['#58d0ff', '#ffe66d', '#ff6b9a', '#9bff8a', '#c9a0ff', '#ffb36b'] },
 };
 
 export const DIFFS = {
@@ -138,20 +135,6 @@ export function pickMissions(rand, mode, diff = 'normale') {
   return out;
 }
 
-// ---- daily arena: same seed, arena, mode and twist for everyone today
-const TWISTS = [
-  { id: 'festa', name: 'Festa del cibo', desc: 'il doppio del cibo nell’arena', food: 2 },
-  { id: 'giganti', name: 'Giganti', desc: 'tutti partono già lunghi', start: 120 },
-  { id: 'scatto', name: 'Scatto libero', desc: 'lo scatto non consuma lunghezza', freeBoost: true },
-  { id: 'poteri', name: 'Pioggia di poteri', desc: 'potenziamenti tre volte più frequenti', powers: 3 },
-  { id: 'mini', name: 'Arena mini', desc: 'arena più piccola, scontri continui', arena: 0.65 },
-];
-export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export function dailySpec(d = new Date()) {
-  const key = dayKey(d), r = rng(hashStr('serpentone:' + key));
-  const arenas = Object.keys(ARENAS), modes = ['classica', 'sopravvivenza', 'battaglia'];
-  return { key, seed: hashStr(key) & 0xffffff, arena: arenas[Math.floor(r() * arenas.length)], mode: modes[Math.floor(r() * modes.length)], diff: 'normale', twist: TWISTS[Math.floor(r() * TWISTS.length)], reward: 40 };
-}
 
 // coins from a match: length, kills, position, missions (no ads, no purchases: only playing)
 export function matchCoins(r) {

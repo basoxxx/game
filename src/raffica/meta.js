@@ -2,30 +2,22 @@
 // no three.js): weapons, gadgets, enemies, bosses, upgrade cards, perks, cosmetics, campaign missions,
 // modes, difficulty, the daily challenge, stars and gettoni payouts.
 // Fiction: a maintenance bot on the orbital greenhouse "Serra-9", where the machines went haywire (i Guasti).
+import { Rng, hashStr, dayKey, ARENA_INFO, ARENA_IDS, TWISTS, dailySpec, totalStars, missionOpen, MISSION_HEAD, WEAPON_NAMES, WEAPON_IDS } from './meta-lite.js';
+export { Rng, hashStr, dayKey, ARENA_INFO, ARENA_IDS, TWISTS, dailySpec, totalStars, missionOpen, MISSION_HEAD, WEAPON_NAMES, WEAPON_IDS } from './meta-lite.js'; // light part, kept apart so the Baso Hub entry does not pull this whole file
+
 
 // ---------- seeded helpers (mulberry32 with an explicit state, so snapshots can carry it)
-export class Rng {
-  constructor(seed = 1) { this.s = (seed >>> 0) || 0x9e3779b9; }
-  next() { this.s = (this.s + 0x6d2b79f5) >>> 0; let t = this.s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-  range(a, b) { return a + this.next() * (b - a); }
-  int(a, b) { return a + Math.floor(this.next() * (b - a + 1)); }
-  pick(arr) { return arr[Math.floor(this.next() * arr.length)]; }
-  chance(p) { return this.next() < p; }
-}
-export const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
-export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ---------- weapons (lv 1-3). rate = shots/s, dmg per projectile, spd units/s, life s
 export const WEAPONS = {
-  chiodi: { name: 'Sparachiodi', short: 'Chiodi', color: '#ffd23f', stars: 0, desc: 'Raffica rapida di chiodi: precisa e affidabile.', rate: [8, 9.5, 11], dmg: [10, 11, 12], spd: 30, life: 0.7, streams: [1, 2, 3], spread: 0.05, r: 0.22 },
-  spargi: { name: 'Spargitore', short: 'Spargi', color: '#ff7a2f', stars: 3, desc: 'Ventaglio di 7 pallini a corto raggio che respinge i nemici.', rate: [1.9, 2.2, 2.5], dmg: [8, 9, 10], spd: 24, life: 0.36, pellets: [7, 8, 10], cone: 0.75, knock: 7, r: 0.22 },
-  bulloni: { name: 'Lanciabulloni', short: 'Bulloni', color: '#ff4f8b', stars: 8, desc: 'Proiettili lenti che esplodono ad area.', rate: [1.5, 1.7, 2], dmg: [42, 50, 60], spd: 15, life: 1.1, aoe: [2.6, 3, 3.4], r: 0.34 },
-  sega: { name: 'Sega rimbalzina', short: 'Sega', color: '#3dffb0', stars: 14, desc: 'Dischi che rimbalzano 4 volte sui muri e attraversano i nemici.', rate: [2.6, 3, 3.4], dmg: [15, 18, 21], spd: 19, life: 2.4, bounce: [4, 5, 6], r: 0.42 },
-  arco: { name: 'Arco voltaico', short: 'Arco', color: '#7d8cff', stars: 20, desc: 'Fulmini che saltano da un nemico all’altro (3-5 salti).', rate: [3, 3.4, 3.8], dmg: [19, 21, 24], range: 9, chain: [3, 4, 5], hop: 4.6 },
-  laser: { name: 'Laser a filo', short: 'Laser', color: '#36e0ff', stars: 28, desc: 'Raggio continuo che si scalda tenendolo premuto e trapassa tutto.', dps: [34, 42, 52], ramp: 2.6, len: [15, 17, 19] },
-  droni: { name: 'Sciame di droni', short: 'Droni', color: '#c07bff', stars: 36, desc: 'Micro-missili a ricerca: non serve mirare.', rate: [4, 5, 6], dmg: [11, 12, 13], spd: 15, life: 2.2, turn: 7, r: 0.24 },
+  chiodi: { name: WEAPON_NAMES.chiodi, short: 'Chiodi', color: '#ffd23f', stars: 0, desc: 'Raffica rapida di chiodi: precisa e affidabile.', rate: [8, 9.5, 11], dmg: [10, 11, 12], spd: 30, life: 0.7, streams: [1, 2, 3], spread: 0.05, r: 0.22 },
+  spargi: { name: WEAPON_NAMES.spargi, short: 'Spargi', color: '#ff7a2f', stars: 3, desc: 'Ventaglio di 7 pallini a corto raggio che respinge i nemici.', rate: [1.9, 2.2, 2.5], dmg: [8, 9, 10], spd: 24, life: 0.36, pellets: [7, 8, 10], cone: 0.75, knock: 7, r: 0.22 },
+  bulloni: { name: WEAPON_NAMES.bulloni, short: 'Bulloni', color: '#ff4f8b', stars: 8, desc: 'Proiettili lenti che esplodono ad area.', rate: [1.5, 1.7, 2], dmg: [42, 50, 60], spd: 15, life: 1.1, aoe: [2.6, 3, 3.4], r: 0.34 },
+  sega: { name: WEAPON_NAMES.sega, short: 'Sega', color: '#3dffb0', stars: 14, desc: 'Dischi che rimbalzano 4 volte sui muri e attraversano i nemici.', rate: [2.6, 3, 3.4], dmg: [15, 18, 21], spd: 19, life: 2.4, bounce: [4, 5, 6], r: 0.42 },
+  arco: { name: WEAPON_NAMES.arco, short: 'Arco', color: '#7d8cff', stars: 20, desc: 'Fulmini che saltano da un nemico all’altro (3-5 salti).', rate: [3, 3.4, 3.8], dmg: [19, 21, 24], range: 9, chain: [3, 4, 5], hop: 4.6 },
+  laser: { name: WEAPON_NAMES.laser, short: 'Laser', color: '#36e0ff', stars: 28, desc: 'Raggio continuo che si scalda tenendolo premuto e trapassa tutto.', dps: [34, 42, 52], ramp: 2.6, len: [15, 17, 19] },
+  droni: { name: WEAPON_NAMES.droni, short: 'Droni', color: '#c07bff', stars: 36, desc: 'Micro-missili a ricerca: non serve mirare.', rate: [4, 5, 6], dmg: [11, 12, 13], spd: 15, life: 2.2, turn: 7, r: 0.24 },
 };
-export const WEAPON_IDS = Object.keys(WEAPONS);
 
 // ---------- gadgets (one on cooldown, E / RB / button)
 export const GADGETS = {
@@ -135,15 +127,6 @@ export const SHOTS = [
 export const SEAT_COLORS = ['#ff7a2f', '#36e0ff', '#a6ff4d', '#ff4fd8'];
 
 // ---------- arenas (names only here; geometry lives in levels.js)
-export const ARENA_INFO = {
-  serra: { name: 'Serra', sub: 'Aiuole aperte sotto la cupola', accent: '#7dff5a' },
-  magazzino: { name: 'Magazzino', sub: 'Casse per ripararsi e barili esplosivi', accent: '#ffb21f' },
-  reattore: { name: 'Reattore', sub: 'Un laser rotante spazza il centro', accent: '#36e0ff' },
-  condotti: { name: 'Condotti', sub: 'Corridoi, nastri trasportatori e presse', accent: '#ff4fd8' },
-  hangar: { name: 'Hangar', sub: 'Pozzi nel pavimento e portellone che risucchia', accent: '#7d8cff' },
-  nucleo: { name: 'Nucleo', sub: 'L’anello dei boss, con sfiati di plasma', accent: '#ff5b2e' },
-};
-export const ARENA_IDS = Object.keys(ARENA_INFO);
 
 // ---------- campaign: 18 missions (3 chapters, a boss at 6 / 12 / 18). pool = enemy types allowed,
 // lvl = difficulty level fed to the wave composer, par = seconds for the time star, hurt = damage for the
@@ -179,19 +162,7 @@ export const DIFFS = {
   normale: { name: 'Normale', hp: 1, dmg: 1, count: 1, gettoni: 1 },
   difficile: { name: 'Infernale', hp: 1.3, dmg: 1.35, count: 1.15, gettoni: 1.4 },
 };
-export const TWISTS = [
-  { id: 'rimbalzi', name: 'Solo rimbalzi', desc: 'ogni colpo rimbalza 3 volte sui muri, ma fa meno danni' },
-  { id: 'turbo', name: 'Doppia velocità', desc: 'tutto va più veloce, punti x1,5' },
-  { id: 'vetro', name: 'Cannone di vetro', desc: 'vita 40 ma danni raddoppiati, punti x2' },
-  { id: 'sciame', name: 'Sciame', desc: 'il doppio dei Guasti, con metà vita' },
-  { id: 'elite', name: 'Notte delle élite', desc: 'un’élite in ogni ondata, punti x1,5' },
-];
 
-export function dailySpec(d = new Date()) {
-  const key = dayKey(d), h = hashStr('raffica:' + key), r = new Rng(h);
-  const arenas = ARENA_IDS.filter((a) => a !== 'nucleo');
-  return { key, seed: h & 0xffffff, arena: arenas[Math.floor(r.next() * arenas.length)], weapon: WEAPON_IDS[Math.floor(r.next() * WEAPON_IDS.length)], twist: TWISTS[Math.floor(r.next() * TWISTS.length)], waves: 10, lvl: 4, reward: 50 };
-}
 
 // stars for a campaign result: win, damage within par, time within par
 export function missionStars(m, r) {
@@ -205,7 +176,6 @@ export function runGettoni(r) {
   if (r.mode === 'sopravvivenza') g += r.waves;
   return Math.max(1, Math.round(g * (DIFFS[r.diff]?.gettoni || 1)));
 }
-export const totalStars = (p) => Object.values(p.stars || {}).reduce((a, b) => a + (b || 0), 0);
 export const weaponOpen = (p, id) => totalStars(p) >= (WEAPONS[id]?.stars ?? 99);
 export function gadgetOpen(p, id) {
   const u = GADGETS[id]?.unlock; if (!u) return true;
@@ -214,5 +184,4 @@ export function gadgetOpen(p, id) {
   if (u.missions) return Object.values(p.stars || {}).filter((s) => s > 0).length >= u.missions;
   return false;
 }
-export const missionOpen = (p, i) => i === 0 || (p.stars?.[MISSIONS[i - 1].id] || 0) > 0;
 export const perkTierOpen = (p, tier) => totalStars(p) >= PERK_TIER_STARS[tier];
