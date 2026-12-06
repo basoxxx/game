@@ -90,15 +90,17 @@ const CSS = `
 .ktt-brk{right:calc(env(safe-area-inset-right) + 40px);bottom:calc(env(safe-area-inset-bottom) + 150px);width:64px;height:64px;background:rgba(229,20,95,.4);font-size:11px}
 .ktt-gas{right:calc(env(safe-area-inset-right) + 132px);bottom:calc(env(safe-area-inset-bottom) + 166px);width:56px;height:56px;font-size:10px}
 .ktt-gas.auto{background:rgba(47,215,127,.45)}
+.ktt.count .ktt-gas{animation:ktt-pulse .5s ease-in-out infinite alternate}.ktt-gas.on{background:rgba(255,201,40,.6)}
+@keyframes ktt-pulse{to{transform:scale(1.12);border-color:#ffe14a}}
 @media (max-height:460px){.ktt-drift{width:88px;height:88px}.ktt-item{width:66px;height:66px;right:118px;bottom:56px}.ktt-brk{width:54px;height:54px;bottom:120px}.ktt-gas{bottom:128px;right:112px}.ktt-base{width:132px;height:66px}}
 `;
 export class TouchControls {
   constructor(root, { auto = true, onPause } = {}) {
-    this.s = { steer: 0, thr: 0, brk: 0, drift: 0, item: 0 }; this.auto = auto;
+    this.s = { steer: 0, thr: 0, brk: 0, drift: 0, item: 0 }; this.auto = auto; this.gas = 0;
     if (!document.getElementById('ktt-css')) { const st = document.createElement('style'); st.id = 'ktt-css'; st.textContent = CSS; document.head.appendChild(st); }
     const el = this.el = document.createElement('div'); el.className = 'ktt';
     el.innerHTML = `<div class="ktt-zone"><div class="ktt-base"><div class="ktt-knob"></div></div></div>
-      <div class="ktt-b ktt-drift" data-k="drift">Derapa</div><div class="ktt-b ktt-item" data-k="item">Oggetto</div><div class="ktt-b ktt-brk" data-k="brk">Freno</div><div class="ktt-b ktt-gas ${auto ? 'auto' : ''}" ${auto ? 'aria-hidden="true"' : 'data-k="thr"'}>${auto ? 'Gas auto' : 'Gas'}</div>`;
+      <div class="ktt-b ktt-drift" data-k="drift">Derapa</div><div class="ktt-b ktt-item" data-k="item">Oggetto</div><div class="ktt-b ktt-brk" data-k="brk">Freno</div><div class="ktt-b ktt-gas ${auto ? 'auto' : ''}" data-k="thr">${auto ? 'Gas auto' : 'Gas'}</div>`;
     root.appendChild(el);
     const zone = el.querySelector('.ktt-zone'), base = el.querySelector('.ktt-base'), knob = el.querySelector('.ktt-knob');
     this.knob = knob; this.base = base;
@@ -110,14 +112,21 @@ export class TouchControls {
     zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
     for (const b of el.querySelectorAll('[data-k]')) {
       const k = b.dataset.k, ids = new Set();
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); ids.add(e.pointerId); try { b.setPointerCapture?.(e.pointerId); } catch {} this.s[k] = 1; b.classList.add('on'); try { navigator.vibrate?.(8); } catch {} });
-      const off = (e) => { ids.delete(e.pointerId); if (!ids.size) { this.s[k] = 0; b.classList.remove('on'); } };
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); ids.add(e.pointerId); try { b.setPointerCapture?.(e.pointerId); } catch {} if (k === 'thr') this.gas = 1; else this.s[k] = 1; b.classList.add('on'); try { navigator.vibrate?.(8); } catch {} });
+      const off = (e) => { ids.delete(e.pointerId); if (!ids.size) { if (k === 'thr') this.gas = 0; else this.s[k] = 0; b.classList.remove('on'); } };
       b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
     }
-    // auto gas (default, set in the Comandi tab): always on, the brake wins; otherwise hold GAS
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     this.onPause = onPause;
   }
-  update(racing) { if (this.auto) this.s.thr = 1; this.el.style.display = racing ? '' : 'none'; }
+  // auto gas (default, set in the Comandi tab): always on once the race starts, the brake wins;
+  // otherwise hold GAS. During the countdown GAS is always manual: hold it at the right moment for a
+  // rocket start (auto gas used to press it from the first frame, which always stalled the engine)
+  // (called every fixed step, before the inputs are read)
+  gasFor(count) {
+    this.s.thr = (this.auto && !count) || this.gas ? 1 : 0;
+    if (count !== this.count) { this.count = count; this.el.classList.toggle('count', count); }
+  }
+  update(racing) { this.el.style.display = racing ? '' : 'none'; }
   destroy() { this.el.remove(); }
 }

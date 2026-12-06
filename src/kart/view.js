@@ -7,6 +7,8 @@ import { charById, PAINTS } from './data.js';
 
 const LOD_D = 55; // m: beyond this a rival kart is drawn as its baked stand-in (split screen only)
 const TIER_COL = [null, '#4ad6ff', '#ffb02e', '#ff4dd2'];
+// spark mixes per drift tier: each tier its own hue with a hot white core, denser and bigger as it grows
+const TIER_MIX = [null, ['#4ad6ff', '#4ad6ff', '#c8f4ff'], ['#ffb02e', '#ff8a1f', '#fff0b0'], ['#ff4dd2', '#b45cff', '#ffd6f4']];
 const PCOL = ['#ff3b6b', '#3b82f6', '#2fd77f', '#ffc928'];
 
 // ───────── particles
@@ -202,7 +204,7 @@ export class KartView {
         const col = TIER_COL[k.dTier] || '#fff6d8';
         for (const sd of [-1, 1]) {
           const x = rearX + rx * sd * 0.8, z = rearZ + rz * sd * 0.8;
-          if (k.dTier > 0) for (let n = 0; n < 2; n++) this.fx.spawn(x, k.y + 0.15, z, -fx * 3 + (Math.random() - 0.5) * 5 + rx * sd * 2, 2 + Math.random() * 3, -fz * 3 + (Math.random() - 0.5) * 5 + rz * sd * 2, 0.28, 0.22 + k.dTier * 0.06, col, 14, 2);
+          if (k.dTier > 0) for (let n = 0; n < 1 + k.dTier; n++) this.fx.spawn(x, k.y + 0.15, z, -fx * 3 + (Math.random() - 0.5) * (4 + k.dTier) + rx * sd * 2, 2 + Math.random() * (2 + k.dTier), -fz * 3 + (Math.random() - 0.5) * (4 + k.dTier) + rz * sd * 2, 0.24 + k.dTier * 0.04, 0.2 + k.dTier * 0.07, TIER_MIX[k.dTier][n % 3] || col, 14, 2);
           if (Math.random() < 0.35) this.smoke.spawn(x, k.y + 0.2, z, (Math.random() - 0.5), 0.6, (Math.random() - 0.5), 0.5, 0.45, '#e8e8f0', -0.5, 1.5, 1.4);
         }
       }
@@ -259,6 +261,7 @@ export class KartView {
       case 'bump': this.burst(e.x, e.y, e.z, Math.round(5 + e.pow * 12), '#ffffff', 5, 0.3, 0.3, 10); break;
       case 'boost': if (k) this.burst(k.x - Math.sin(k.h) * 1.4, k.y + 0.6, k.z - Math.cos(k.h) * 1.4, e.tier ? 10 + e.tier * 8 : 14, e.tier ? TIER_COL[e.tier] : e.trick ? ['#ffd23f', '#ffffff'] : '#ff8a2a', 6, 0.4, 0.45); break;
       case 'land': if (k) for (let i = 0; i < 10; i++) this.smoke.spawn(k.x + (Math.random() - 0.5) * 2.4, k.y + 0.2, k.z + (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 4, 0.8, (Math.random() - 0.5) * 4, 0.6, 1.1, '#e8e4dc', 0, 2, 1.6); break;
+      case 'tier': if (k) { const c = TIER_MIX[e.tier] || ['#ffffff']; for (const sd of [-1, 1]) this.burst(k.x - Math.sin(k.h) * 1.2 - Math.cos(k.h) * sd * 0.8, k.y + 0.3, k.z - Math.cos(k.h) * 1.2 + Math.sin(k.h) * sd * 0.8, 8 + e.tier * 4, c, 5 + e.tier, 0.35, 0.3 + e.tier * 0.05, 10); } break;
       case 'trick': if (k) this.burst(k.x, k.y + 1.2, k.z, 16, ['#ffd23f', '#ffffff', '#49b6ff'], 5, 0.5, 0.4, 2); break;
       case 'balloon': if (k) this.burst(k.x, k.y + 2.8, k.z, 26, k.human >= 0 ? PCOL[k.human] : charById(k.char).color, 9, 0.6, 0.5, 6); break;
       case 'respawn': if (k) this.burst(k.x, k.y + 1, k.z, 16, '#ffffff', 4, 0.5, 0.5, -2); break;

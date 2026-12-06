@@ -118,6 +118,7 @@ export class KartGame {
   }
   tick() {
     const S = this.sim;
+    this.touch?.gasFor(S.state === 'count');
     this.players.forEach((p, i) => { const k = S.karts[p.kart]; if (!k.auto || S.state === 'count') this.inputs.read(i, k.input); });
     S.step(STEP);
     this.frames++;
@@ -143,14 +144,17 @@ export class KartGame {
     }
     switch (e.t) {
       case 'go': break;
-      case 'boost': if (e.start) H.msg(pi, 'Partenza a razzo!', 'good', 1.2); else if (e.tier) H.msg(pi, ['', 'Mini-turbo!', 'Super turbo!', 'Ultra turbo!'][e.tier], 't' + e.tier, 0.8); else if (e.trick) H.msg(pi, 'Acrobazia!', 'good', 0.8); this.view.kick(pi, 0.15); break;
+      case 'boost': if (e.start) { H.msg(pi, e.perfect ? 'Partenza perfetta!' : 'Partenza a razzo!', e.perfect ? 'good big' : 'good', 1.3); if (e.perfect) H.flash(pi, 'rgba(255,210,63,.35)'); } else if (e.tier) H.msg(pi, ['', 'Mini-turbo!', 'Super turbo!', 'Ultra turbo!'][e.tier], 't' + e.tier, 0.8); else if (e.trick) H.msg(pi, 'Acrobazia!', 'good', 0.8); this.view.kick(pi, 0.15); break;
       case 'slip': H.msg(pi, 'Scia!', 'good', 0.8); break;
       case 'stall': H.msg(pi, 'Motore ingolfato!', 'bad', 1.2); break;
       case 'hit': H.flash(pi, 'rgba(255,60,60,.45)'); this.view.kick(pi, e.kind === 'blast' ? 0.9 : 0.5); if (e.kind !== 'bump') H.msg(pi, e.kind === 'blast' ? 'Kaboom!' : 'Che botta!', 'bad', 0.9); try { navigator.vibrate?.(60); } catch {} break;
       case 'shield': H.msg(pi, 'Scudo!', 'good', 0.8); H.flash(pi, 'rgba(74,214,255,.4)'); break;
       case 'wall': this.view.kick(pi, e.pow * 0.5); break;
       case 'land': this.view.kick(pi, e.pow * 0.3); break;
-      case 'lap': H.msg(pi, e.final ? 'Ultimo giro!' : `Giro ${e.lap}`, e.final ? 'final' : '', 1.6); break;
+      case 'lap':
+        if (e.final) { H.finalLap(pi); this.sound.finalLap(); this.view.kick(pi, 0.12); }
+        else H.msg(pi, `Giro ${e.lap}`, '', 1.6);
+        break;
       case 'finish': H.msg(pi, `Arrivo! ${k.place}°`, k.place <= 3 ? 'good big' : 'big', 3); break;
       case 'respawn': H.msg(pi, 'Ti riporto in pista', '', 1); break;
       case 'steal': H.msg(pi, e.balloon ? 'Palloncino rubato!' : e.none ? 'Calamita!' : 'Oggetto rubato!', 'good', 1); break;

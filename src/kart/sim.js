@@ -12,6 +12,9 @@ const wrapA = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += T
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const DRIFT_TIERS = [0.85, 1.85, 2.9];
 const DRIFT_BOOST = [0, 0.75, 1.15, 1.6];
+// rocket start, in countdown seconds left when the gas went down (and stayed down until "Via!"):
+// [from, to] windows; earlier than `stall` floods the engine. The HUD gauge draws the same numbers.
+export const ROCKET = { good: [1.15, 0.05], perfect: [0.75, 0.3], stall: 2.1 };
 const SLIP_RANGE = 12, SLIP_CONE = 15 * Math.PI / 180, SLIP_NEED = 1.2, SLIP_BONUS = 1.06;
 const SURF = { road: 1, dirt: 0.8, grass: 0.55, sand: 0.58, snow: 0.6, choco: 0.55, lava: 0.5, void: 1, mud: 0.45, ice: 1, glow: 1 };
 
@@ -80,8 +83,10 @@ export class Sim {
       if (this.countT <= 0) {
         this.state = 'race'; this.ev({ t: 'go' });
         for (const k of this.karts) {
-          if (k.thrAt > 0.05 && k.thrAt < 1.15) { k.boostT = 1.1; k.fwd = k.st.top * 0.6; this.ev({ t: 'boost', k: k.i, start: true }); }
-          else if (k.thrAt > 2.1) { k.stallT = 0.9; this.ev({ t: 'stall', k: k.i }); }
+          // rocket start: gas held from inside the window (perfect in its heart); too early stalls
+          const perfect = k.thrAt >= ROCKET.perfect[1] && k.thrAt <= ROCKET.perfect[0];
+          if (k.thrAt > ROCKET.good[1] && k.thrAt < ROCKET.good[0]) { k.boostT = perfect ? 1.5 : 1.1; k.fwd = k.st.top * (perfect ? 0.7 : 0.6); this.ev({ t: 'boost', k: k.i, start: true, perfect }); }
+          else if (k.thrAt > ROCKET.stall) { k.stallT = 0.9; this.ev({ t: 'stall', k: k.i }); }
         }
       }
       return;
