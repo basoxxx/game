@@ -1,4 +1,4 @@
-// Rompicapo end-to-end: plays the six puzzles THROUGH THE UI in a real browser (clicks, taps,
+// Rompicapo end-to-end: plays the seven puzzles THROUGH THE UI in a real browser (clicks, taps,
 // swipes, keys, on-screen buttons) at 1440x900, 1024x768, 390x844 and 844x390, checks results,
 // coins, saves, the daily, themes and pause, and fails on any console error. Needs a running preview:
 //   npx vite preview --port 4681 --strictPort &   node tools/rompicapo-e2e.mjs [baseUrl] [outDir]
@@ -333,6 +333,63 @@ async function nonogrammi(page, tag, touch, daily = false) {
   const s2 = await store(page); ok(s2.nonogrammi.random >= 1, `${tag} nonogrammi: disegno a sorpresa risolto`);
   await page.click('[data-a="rp-quit"]'); await page.waitForSelector('.rp-menu');
 }
+
+// ------------------------------------------------------------------ Ponti
+async function ptPoint(page, i) { return page.evaluate((i) => window.__rompicapo.screenOf(i), i); }
+async function ptLink(page, a, b, touch) { const A = await ptPoint(page, a), B = await ptPoint(page, b); await tapAt(page, A.x, A.y, touch); await tapAt(page, B.x, B.y, touch); }
+async function ponti(page, tag, touch, daily = false) {
+  if (daily) { await tab(page, 'daily'); await page.click('[data-a="rp-daily"][data-g="ponti"]'); }
+  else { await tab(page, 'ponti'); await shot(page, `${tag}-ponti-menu`); await page.click('[data-a="rp-pt"]'); }
+  await game(page); await page.waitForTimeout(500);
+  const eng = (f, a) => page.evaluate(f, a);
+  await shot(page, `${tag}-ponti-play`);
+  ok(await eng(() => window.__rompicapo.eng.isl.length >= 8 && window.__rompicapo.eng.v.every((x) => x === 0)), `${tag} ponti: mappa generata, nessun ponte`);
+  const overflow = await eng(() => { const r = document.querySelector('.pt-board').getBoundingClientRect(); const s = document.querySelector('.rp-stage').getBoundingClientRect(); return r.right > s.right + 2 || r.bottom > s.bottom + 2 || r.left < s.left - 2; });
+  ok(!overflow, `${tag} ponti: la griglia sta nello schermo`);
+  const nm = await eng(() => window.__rompicapo.nextMove());
+  // tap-tap builds a bridge, again doubles it, again removes it
+  await ptLink(page, nm.a, nm.b, touch); ok(await eng((e) => window.__rompicapo.eng.v[e] === 1, nm.edge), `${tag} ponti: due tocchi costruiscono un ponte`);
+  await ptLink(page, nm.a, nm.b, touch); ok(await eng((e) => window.__rompicapo.eng.v[e] === 2, nm.edge), `${tag} ponti: il secondo lo raddoppia`);
+  await shot(page, `${tag}-ponti-double`);
+  await ptLink(page, nm.a, nm.b, touch); ok(await eng((e) => window.__rompicapo.eng.v[e] === 0, nm.edge), `${tag} ponti: il terzo lo toglie`);
+  if (!touch) {
+    // drag from one island to the other
+    const A = await ptPoint(page, nm.a), B = await ptPoint(page, nm.b);
+    await page.mouse.move(A.x, A.y); await page.mouse.down(); await page.mouse.move((A.x + B.x) / 2, (A.y + B.y) / 2); await page.mouse.move(B.x, B.y); await page.mouse.up();
+    ok(await eng((e) => window.__rompicapo.eng.v[e] === 1, nm.edge), `${tag} ponti: trascinando da un'isola all'altra`);
+    await page.click('[data-t="undo"]'); ok(await eng((e) => window.__rompicapo.eng.v[e] === 0, nm.edge), `${tag} ponti: annulla`);
+    // keyboard: arrow to pick an island, Space selects, Shift+arrow cycles the bridge to the neighbour
+    await eng((a) => { window.__rompicapo.cur = a; window.__rompicapo.render(); }, nm.a);
+    const dir = await eng(() => { const g = window.__rompicapo, e = g.eng, nx = g.nextMove(), A = e.isl[nx.a], B = e.isl[nx.b]; return A.r === B.r ? (B.c > A.c ? 'ArrowRight' : 'ArrowLeft') : (B.r > A.r ? 'ArrowDown' : 'ArrowUp'); });
+    await page.keyboard.press(`Shift+${dir}`); await page.waitForTimeout(100);
+    ok(await eng((e) => window.__rompicapo.eng.v[e] === 1, nm.edge), `${tag} ponti: Maiusc+freccia costruisce il ponte`);
+    await page.keyboard.press('z'); ok(await eng((e) => window.__rompicapo.eng.v[e] === 0, nm.edge), `${tag} ponti: tasto Z annulla`);
+    await page.keyboard.press(dir); await page.keyboard.press('Space'); await page.waitForTimeout(80);
+    ok(await eng(() => window.__rompicapo.sel >= 0), `${tag} ponti: tastiera, freccia e Spazio selezionano un'isola`);
+    await page.keyboard.press('Space'); await eng(() => { window.__rompicapo.sel = -1; window.__rompicapo.render(); });
+  }
+  // a wrong bridge turns into a hint that takes it away; a crossing is refused
+  const wr = await eng(() => { const g = window.__rompicapo, e = g.eng, bad = e.P.sol.findIndex((x, i) => x === 0 && !e.blocked(i)); if (bad < 0) return null; const ed = e.edges[bad]; return { bad, a: ed.a, b: ed.b }; });
+  if (wr) {
+    await ptLink(page, wr.a, wr.b, touch);
+    await page.click('[data-t="hint"]'); await page.waitForTimeout(150);
+    ok(await eng((b) => { const g = window.__rompicapo; return g.hints === 1 && g.hint?.kind === 'wrong' && g.hint.edge === b; }, wr.bad), `${tag} ponti: l'aiuto segnala il ponte sbagliato`);
+    await shot(page, `${tag}-ponti-hint`);
+    await page.click('[data-t="undo"]'); ok(await eng((b) => window.__rompicapo.eng.v[b] === 0, wr.bad), `${tag} ponti: ponte sbagliato tolto`);
+  } else ok(true, `${tag} ponti: (nessun ponte sbagliato possibile)`);
+  // solve it by tapping the solution through the UI
+  for (let n = 0; n < 400; n++) {
+    const m = await eng(() => window.__rompicapo.nextMove()); if (!m) break;
+    await ptLink(page, m.a, m.b, touch);
+  }
+  const fin = await eng(() => ({ solved: window.__rompicapo.eng.solved, done: window.__rompicapo.eng.nDone, n: window.__rompicapo.eng.isl.length }));
+  ok(fin.solved && fin.done === fin.n, `${tag} ponti: mappa risolta dai tocchi (${fin.done}/${fin.n} isole)`);
+  await results(page, 20000); await shot(page, `${tag}-ponti-results`);
+  const sv = await store(page);
+  ok(sv.ponti.won >= 1 && sv.ponti.played >= 1 && sv.ponti.hints >= 1, `${tag} ponti: vittoria e statistiche salvate`);
+  if (daily) ok(sv.daily?.done?.ponti, `${tag} ponti: sfida del giorno segnata`);
+  await page.click('[data-a="rp-quit"]'); await page.waitForSelector('.rp-menu');
+}
 async function themes(page, tag) {
   await tab(page, 'temi');
   const st = await store(page); const coins = st.coins;
@@ -347,7 +404,7 @@ for (const [w, h] of SIZES) {
   console.log(`\n== ${tag}`);
   const page = await newPage(w, h);
   await shot(page, `${tag}-home`);
-  ok(await page.locator('.rp-gcard').count() === 6, `${tag}: sei rompicapo in vetrina`);
+  ok(await page.locator('.rp-gcard').count() === 7, `${tag}: sette rompicapo in vetrina`);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1 || [...document.querySelectorAll('.rp-menu *')].some((e) => e.getBoundingClientRect().right > innerWidth + 2 && getComputedStyle(e).position !== 'fixed' && !e.closest('.rp-tabs')));
   ok(!overflow, `${tag}: niente sbordi orizzontali nel menu`);
   await sudoku(page, tag, touch);
@@ -356,6 +413,7 @@ for (const [w, h] of SIZES) {
   await mahjong(page, tag, touch, w === 1440 || w === 390);
   await campo(page, tag, touch, w === 1440 || w === 390);
   await nonogrammi(page, tag, touch, w === 1440 || w === 390);
+  await ponti(page, tag, touch, w === 1440 || w === 390);
   await themes(page, tag);
   // the new theme in a live puzzle
   if (w === 1440 || w === 390) { await page.click('[data-a="rp-quick"][data-g="unisci"]').catch(async () => { await tab(page, 'home'); await page.click('[data-a="rp-quick"][data-g="unisci"]'); }); await game(page); await page.waitForTimeout(500); await shot(page, `${tag}-unisci-tema`); await page.keyboard.press('Escape'); await page.click('[data-a="rp-quit"]'); }
@@ -369,8 +427,8 @@ for (const [w, h] of SIZES) {
   await page.goto(BASE); await page.waitForFunction(() => window.__apex?.App?.cur === 'launcher' || document.querySelector('.launcher, .hub-root, [data-a]'), null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   const ok1 = await page.evaluate(async () => { const { App } = window.__apex; App.go('rompicapo', { from: 'launcher', tab: 'daily' }); await new Promise((r) => setTimeout(r, 1200)); return App.cur === 'rompicapo' && !!document.querySelector('.rp-dlist'); });
-  ok(await page.evaluate(() => document.querySelectorAll('.rp-ditem').length) === 6, 'hub: sei sfide del giorno in elenco');
-  ok(ok1, 'hub: «Rompicapo del giorno» apre le sei sfide');
+  ok(await page.evaluate(() => document.querySelectorAll('.rp-ditem').length) === 7, 'hub: sette sfide del giorno in elenco');
+  ok(ok1, 'hub: «Rompicapo del giorno» apre le sette sfide');
   await page.screenshot({ path: `${OUT}hub-daily.png` });
   await ctx.close();
 }

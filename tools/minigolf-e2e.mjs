@@ -60,7 +60,7 @@ for (const [name, w, h] of VIEWS) {
   await p.click('[data-a=mg-round][data-c=giardino]');
   await p.waitForFunction(() => window.__minigolf?.state?.().phase, null, { timeout: 90000 });
   const st = await playHole(p, 'giardino-1', `${name}-game`);
-  await p.evaluate(() => window.__minigolf.step(2.5));
+  for (let i = 0; i < 40; i++) { const s = await p.evaluate(() => window.__minigolf.step(1)); if (s.phase === 'card') break; } // an ace or chip-in adds slow motion and an automatic replay before the card
   await shot(p, `${name}-card`);
   if (st.phase !== 'card' && !(await p.$('.mg-card'))) errors.push(`${name}: hole not finished (${JSON.stringify(st)})`);
   if (name === 'desktop') {

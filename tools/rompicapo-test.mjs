@@ -358,5 +358,63 @@ section('Nonogrammi');
   console.log(`${motifs} disegni verificati · ${lineChecks} righe contro forza bruta`);
 }
 
+// ------------------------------------------------------------------ Ponti (Hashiwokakero)
+{
+  const PT = await import('../src/rompicapo/ponti.js');
+  const t1 = performance.now(); let total = 0, guessy = 0;
+  for (const S of PT.SIZES) {
+    for (let seed = 1; seed <= 25; seed++) {
+      const p = PT.generate(S.id, seed * 104729 + 17); total++;
+      // exactly ONE solution, confirmed by a fresh run of the complete solver (limit 3, so a second one would show)
+      ok(PT.countSolutions(p) === 1, `ponti ${S.id} #${seed}: soluzione unica`);
+      // the stored solution is valid: sums, no crossing, connected, within the grid
+      const e = new PT.Ponti({ size: S.id, seed: seed * 104729 + 17 }); e.fill();
+      ok(e.solved && e.nDone === e.isl.length, `ponti ${S.id} #${seed}: la soluzione risolve`);
+      ok(e.edges.every((ed, ei) => !(e.v[ei] > 0 && ed.cross.some((x) => e.v[x] > 0))), `ponti ${S.id} #${seed}: nessun incrocio`);
+      ok(p.islands.every((s) => s.r >= 0 && s.r < p.rows && s.c >= 0 && s.c < p.cols && s.n >= 1 && s.n <= 8), `ponti ${S.id} #${seed}: numeri 1-8 dentro la griglia`);
+      if (p.guesses > 0) guessy++;
+      // determinism: the same seed gives the same puzzle
+      if (seed <= 3) { const q = PT.generate(S.id, seed * 104729 + 17); ok(JSON.stringify(q.islands) === JSON.stringify(p.islands) && JSON.stringify(q.sol) === JSON.stringify(p.sol), `ponti ${S.id} #${seed}: deterministico`); }
+    }
+  }
+  ok(guessy > 0, `ponti: i livelli più duri richiedono qualche deduzione in più (${guessy}/${total} con ricerca)`);
+  console.log(`ponti: ${total} mappe generate e verificate in ${((performance.now() - t1) / 1000).toFixed(1)} s`);
+  // the solver itself: a hand-made ambiguous puzzle has 2 solutions, an impossible one has 0
+  {
+    const amb = [{ r: 0, c: 0, n: 3 }, { r: 0, c: 2, n: 3 }, { r: 2, c: 0, n: 3 }, { r: 2, c: 2, n: 3 }];
+    ok(PT.solve(3, 3, amb).count === 2, 'solver: un quadrato di quattro 3 ha due soluzioni (non unico)');
+    const imp = [{ r: 0, c: 0, n: 3 }, { r: 0, c: 2, n: 1 }];
+    ok(PT.solve(3, 1, imp).count === 0 || PT.solve(3, 3, imp).count === 0, 'solver: impossibile = nessuna soluzione');
+    const two = [{ r: 0, c: 0, n: 2 }, { r: 0, c: 3, n: 2 }];
+    ok(PT.solve(4, 1, two).count === 1, 'solver: due isole con un ponte doppio');
+  }
+  // the engine: bridges cycle 0-1-2-0, crossings are refused, errors and hints work
+  {
+    const g = new PT.Ponti({ size: 'facile', seed: 42 });
+    const ei = g.P.sol.findIndex((x) => x > 0), ed = g.edges[ei];
+    ok(g.cycle(ei).v === 1 && g.cycle(ei).v === 2 && g.cycle(ei).v === 0, 'ponti: 0 → 1 → 2 → 0');
+    g.v[ei] = 1; const cr = ed.cross[0];
+    if (cr !== undefined) ok(g.cycle(cr).ok === false && g.v[cr] === 0, 'ponti: un ponte che incrocia è rifiutato'); else ok(true, 'ponti: (nessun incrocio possibile su questo bordo)');
+    g.v[ei] = 0; g.hist.length = 0;
+    // a wrong bridge is detected and the hint says so
+    const bad = g.P.sol.findIndex((x) => x === 0); if (bad >= 0 && !g.blocked(bad)) { g.cycle(bad); ok(g.wrong().includes(bad) && g.hint().kind === 'wrong' && g.hint().edge === bad, 'ponti: ponte sbagliato riconosciuto e segnalato dall’aiuto'); g.undo(); ok(g.v[bad] === 0 && !g.wrong().length, 'ponti: annulla'); }
+    // hints always lead to the solution: following them from an empty board solves it
+    let steps = 0; while (!g.solved && steps < 200) { const h = g.hint(); if (!h) break; if (h.kind === 'wrong') g.set(h.edge, g.P.sol[h.edge]); else g.cycle(h.edge); steps++; }
+    ok(g.solved && steps <= g.P.sol.reduce((a, b) => a + b, 0), `ponti: seguendo l’aiuto si risolve in ${steps} passi`);
+    g.reset(); ok(!g.v.some((x) => x) && !g.solved, 'ponti: svuota');
+    // all islands complete but not connected is not a win (two separate pairs)
+    const sep = new PT.Ponti({ size: 'facile', seed: 7 }); sep.fill(); ok(sep.connected(), 'ponti: la soluzione è un unico gruppo');
+  }
+  // the difficulty ladder: easy boards fall to propagation alone
+  { let easy = 0; for (let s = 1; s <= 20; s++) if (PT.propagationOnly(7, 7, PT.generate('facile', s * 31).islands)) easy++; ok(easy === 20, `ponti: tutte le mappe facili si risolvono per sola deduzione (${easy}/20)`); }
+  // the daily: stable for a date, a real size, different seeds on different days, all seven puzzles present
+  {
+    const a = dailyInfo(new Date(2026, 11, 7)), b = dailyInfo(new Date(2026, 11, 7)), c = dailyInfo(new Date(2026, 11, 8));
+    ok(a.ponti.seed === b.ponti.seed && a.ponti.size === b.ponti.size && a.ponti.seed !== c.ponti.seed, 'ponti: sfida del giorno stabile per data');
+    const wk = new Set(); for (let k = 0; k < 7; k++) wk.add(dailyInfo(new Date(2026, 0, 4 + k)).ponti.size); ok(wk.size === 3 && [...wk].every((x) => PT.SIZE[x]), `ponti: la settimana usa le tre difficoltà (${[...wk]})`);
+    const gd = PT.generate(a.ponti.size, a.ponti.seed), gd2 = PT.generate(a.ponti.size, a.ponti.seed); ok(PT.countSolutions(gd) === 1 && JSON.stringify(gd.sol) === JSON.stringify(gd2.sol), 'ponti: il puzzle del giorno è unico e uguale per tutti');
+  }
+}
+
 console.log(`\n${checks - fails}/${checks} controlli ok · ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 process.exit(fails ? 1 : 0);

@@ -22,7 +22,7 @@ const VPS = [
   { name: 'phone-portrait', vp: [390, 844], tier: 'low', touch: true, mobile: true },
   { name: 'phone-landscape', vp: [844, 390], tier: 'med', touch: true, mobile: true },
 ];
-const GAMES = (process.env.GAMES || 'astro,rimbalzo,corri,labirinto,disco,vola').split(',');
+const GAMES = (process.env.GAMES || 'astro,rimbalzo,corri,labirinto,disco,vola,torre').split(',');
 const only = process.env.ONLY;
 for (const C of VPS) {
   if (only && !only.split(',').includes(C.name)) continue;
@@ -53,7 +53,7 @@ for (const C of VPS) {
     await page.waitForTimeout(150);
   }
   for (const g of GAMES) {
-    const two = (C.name === 'tablet' && (g === 'astro' || g === 'vola')) || (C.name === 'phone-landscape' && (g === 'rimbalzo' || g === 'disco'));
+    const two = (C.name === 'tablet' && (g === 'astro' || g === 'vola')) || (C.name === 'desktop' && g === 'torre') || (C.name === 'phone-landscape' && (g === 'rimbalzo' || g === 'disco'));
     await page.evaluate(() => window.__apex.App.go('arcade', { page: 'home' }));
     await page.waitForSelector(`[data-a=ar-open][data-id=${g}]`);
     await page.click(`[data-a=ar-open][data-id=${g}]`);
@@ -76,7 +76,7 @@ for (const C of VPS) {
       const ms = performance.now() - t0;
       h.render();
       const s = h.sim;
-      return { ms: Math.round(ms), score: s.score, over: s.over, n: game === 'astro' ? s.enemies.length + s.ebullets.length : game === 'rimbalzo' ? s.left : game === 'corri' || game === 'vola' ? Math.round(s.dist) : game === 'disco' ? s.goals.join('-') : s.dotsLeft };
+      return { ms: Math.round(ms), score: s.score, over: s.over, n: game === 'astro' ? s.enemies.length + s.ebullets.length : game === 'rimbalzo' ? s.left : game === 'corri' || game === 'vola' ? Math.round(s.dist) : game === 'disco' ? s.goals.join('-') : game === 'torre' ? s.height : s.dotsLeft };
     }, g);
     console.log(C.name, g, JSON.stringify(info));
     if (!(info.score > 0)) issues.push(`${C.name} ${g}: no score after 14 s (${JSON.stringify(info)})`);
@@ -106,6 +106,11 @@ for (const C of VPS) {
         }
         s.auto = true; s.input.forEach((q) => { q.tx = q.ty = null; });
       }
+      if (a.game === 'torre') {
+        s.auto = false; const n0 = s.blocks.length; s.slab.x = s.top.x; key('Space', true); key('Space', false); h.step(1 / 60); out.key = s.blocks.length - n0; // the key drops the slab on the tower
+        if (a.touch) { s.slab.x = s.top.x; const n1 = s.blocks.length; touch('pointerdown', R.width / 2, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2, R.height / 2); out.tap = s.blocks.length - n1; }
+        s.auto = true;
+      }
       if (a.game === 'vola') {
         s.auto = false; s.o.god = true; for (let i = 0; i < 25; i++) h.step(1 / 60); const v0 = s.hero.vy; key('Space', true); key('Space', false); h.step(1 / 60); out.key = s.hero.vy - v0;
         if (a.touch) { for (let i = 0; i < 25; i++) h.step(1 / 60); const v1 = s.hero.vy; touch('pointerdown', R.width / 2, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2, R.height / 2); out.tap = s.hero.vy - v1; }
@@ -118,6 +123,7 @@ for (const C of VPS) {
     if (g === 'corri' && (inp.lane !== -1 || (C.touch && inp.swipe !== 1))) issues.push(`${C.name} corri input ${JSON.stringify(inp)}`);
     if (g === 'labirinto' && (inp.want !== '0,-1' || (C.touch && inp.swipe !== '-1,0'))) issues.push(`${C.name} labirinto input ${JSON.stringify(inp)}`);
     if (g === 'disco' && !(inp.key > 2 && inp.upAxis > 2 && (!C.touch || (inp.t0 && inp.t1 && inp.reach < 3)))) issues.push(`${C.name} disco input ${JSON.stringify(inp)}`);
+    if (g === 'torre' && (inp.key !== 1 || (C.touch && inp.tap !== 1))) issues.push(`${C.name} torre input ${JSON.stringify(inp)}`);
     if (g === 'vola' && (!(inp.key > 40) || (C.touch && !(inp.tap > 40)))) issues.push(`${C.name} vola input ${JSON.stringify(inp)}`);
     await page.evaluate(() => { const h = window.__arcade; for (let i = 0; i < 30; i++) h.step(1 / 60); h.render(); });
     await page.waitForTimeout(250);
@@ -136,7 +142,7 @@ for (const C of VPS) {
       return { over: h.over, turns: h.results.length, mode2: h.mode2 };
     });
     if (!end.over) issues.push(`${C.name} ${g}: game did not end ${JSON.stringify(end)}`);
-    if (two && (g === 'rimbalzo' || (g === 'vola' && end.mode2 === 'alt')) && end.turns !== 2) issues.push(`${C.name} ${g}: alternate turns ${JSON.stringify(end)}`);
+    if (two && (g === 'rimbalzo' || ((g === 'vola' || g === 'torre') && end.mode2 === 'alt')) && end.turns !== 2) issues.push(`${C.name} ${g}: alternate turns ${JSON.stringify(end)}`);
     await page.waitForSelector('.ar-res', { timeout: 8000 }).catch(() => issues.push(`${C.name} ${g}: no results`));
     await page.evaluate(() => window.__arcade?.render());
     await page.screenshot({ path: `${OUT}/${C.name}-${g}-results.png` });

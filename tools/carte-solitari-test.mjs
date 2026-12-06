@@ -12,7 +12,9 @@ import piramide from '../src/carte/games/solitari-piramide.js';
 import * as K from '../src/carte/games/solitari/klondike.js';
 import * as F from '../src/carte/games/solitari/freecell.js';
 import * as S from '../src/carte/games/solitari/spider.js';
+import golf from '../src/carte/games/solitari-golf.js';
 import * as P from '../src/carte/games/solitari/pyramid.js';
+import * as GO from '../src/carte/games/solitari/golf.js';
 import { dailyStart, dayKey } from '../src/carte/games/solitari/common.js';
 
 const QUICK = !!process.env.QUICK;
@@ -30,6 +32,7 @@ function allCards(g, s) {
   if (g.id === 'klondike') return [...s.t.flat(), ...s.f.flat(), ...s.st, ...s.wa];
   if (g.id === 'freecell') return [...s.t.flat(), ...s.f.flat(), ...s.c.filter(Boolean)];
   if (g.id === 'spider') return [...s.t.flat(), ...s.f.flat(), ...s.st];
+  if (g.id === 'golf') return [...s.t.flat(), ...s.st, ...s.wa];
   return [...s.p.filter(Boolean), ...s.st, ...s.wa, ...s.f];
 }
 const altRun = (a, b) => rank(a) === rank(b) + 1 && isRed(a) !== isRed(b);
@@ -91,6 +94,30 @@ t('piramide: carte libere e coppie da 13', () => {
     else { const o = m.to === 'waste' ? s.wa[s.wa.length - 1] : s.p[+m.to.slice(1)]; eq(rank(m.card) + rank(o), 13); }
   }
 });
+t('golf: distribuzione e adiacenza', () => {
+  const s = GO.deal(3, { wrap: false });
+  eq(s.t.map((c) => c.length), [5, 5, 5, 5, 5, 5, 5]); eq(s.wa.length, 1); eq(s.st.length, 16);
+  eq(sorted([...s.t.flat(), ...s.wa, ...s.st]), sorted(makeDeck('fr52')));
+  yes(GO.adjacent('7H', '8S', false) && GO.adjacent('7H', '6C', false) && !GO.adjacent('7H', '9S', false) && !GO.adjacent('7H', '7S', false));
+  yes(!GO.adjacent('13H', '1S', false) && GO.adjacent('13H', '1S', true) && !GO.adjacent('12H', '1S', true), 'Re-Asso solo nel circolare');
+  // a hand-made position: only the free card next to the waste top is playable
+  const h = { t: [['2H', '5S'], ['9C', '6D'], [], [], [], [], []], st: ['3C'], wa: ['7S'], wrap: false, score: 0, streak: 0 };
+  eq(GO.moves(h).map((m) => m.card), ['6D', '3C']); // 6D next to 7S, then the draw
+  GO.apply(h, GO.moves(h)[0]); eq(h.wa, ['7S', '6D']); eq(h.score, 5);
+  eq(GO.moves(h).map((m) => m.card), ['5S', '3C'], '5 è vicino al 6');
+  GO.apply(h, GO.moves(h)[0]); eq(h.streak, 2); eq(h.score, 15, 'serie: 5 + 10');
+  GO.apply(h, { card: '3C', act: 'draw' }); eq(h.streak, 0); eq(h.st, []); eq(GO.moves(h).map((m) => m.card), ['2H'], 'mazzo finito: resta il 2 sul 3');
+  GO.apply(h, GO.moves(h)[0]); yes(GO.dead(h) && !GO.won(h), 'colonne piene, mazzo finito: niente mosse');
+  yes(GO.won({ t: [[], []], st: [], wa: ['1S'] }));
+});
+t('golf: il risolutore vince le partite «solo vincibili» (classico e circolare)', () => {
+  for (const [v, wrap] of [['classico', false], ['circolare', true]]) {
+    const N = QUICK ? 5 : 20, nos = [];
+    for (let i = 0; i < N; i++) nos.push(golf.setup(i * 7919 + 5, { variant: v, partita: 'vincibile' }).no);
+    const [w] = solveThrough(golf, v, { partita: 'vincibile' }, nos, (s) => golf.engine.plan(s, 40000));
+    eq(w, N, `${v}: partite vinte`); void wrap;
+  }
+});
 t('solitario del giorno: uguale per tutti, cambia ogni giorno', () => {
   eq(dailyStart('klondike|d1', '2026-11-20'), dailyStart('klondike|d1', '2026-11-20'));
   yes(dailyStart('klondike|d1', '2026-11-20') !== dailyStart('klondike|d1', '2026-11-21'));
@@ -147,7 +174,7 @@ t('spider 1 seme: i suggerimenti vincono una partita intera', () => {
 
 // ---------------------------------------------------------------- undo, restart, new deal, resign
 t('annulla illimitato: rifà esattamente gli stati precedenti', () => {
-  for (const [g, v] of [[klondike, 'tre'], [freecell, null], [spider, 'due'], [piramide, null]]) {
+  for (const [g, v] of [[klondike, 'tre'], [freecell, null], [spider, 'due'], [piramide, null], [golf, 'circolare']]) {
     const M = newMatch(g, { ...cfgOf(g, v), seed: 4242 }); const r = rng(9), hist = [];
     for (let k = 0; k < 80 && !M.state.over; k++) {
       const L = legalFor(g, M).filter((m) => !m.act || m.act === 'draw' || m.act === 'recycle' || m.act === 'row');
@@ -170,7 +197,7 @@ t('rigioca, nuova partita, partita per numero, arrenditi', () => {
 
 // ---------------------------------------------------------------- random-play soak
 t('soak: partite a caso con controllo degli invarianti dopo ogni mossa', () => {
-  const cases = [[klondike, 'uno'], [klondike, 'tre'], [freecell, null], [spider, 'uno'], [spider, 'due'], [spider, 'quattro'], [piramide, null]];
+  const cases = [[klondike, 'uno'], [klondike, 'tre'], [freecell, null], [spider, 'uno'], [spider, 'due'], [spider, 'quattro'], [piramide, null], [golf, 'classico'], [golf, 'circolare']];
   let moves = 0;
   for (const [g, v] of cases) {
     for (let i = 0; i < (QUICK ? 6 : 25); i++) {
@@ -188,7 +215,7 @@ t('soak: partite a caso con controllo degli invarianti dopo ogni mossa', () => {
   console.log(`   ${moves} mosse controllate`);
 });
 t('stato serializzabile e mosse confrontabili', () => {
-  for (const g of [klondike, freecell, spider, piramide]) {
+  for (const g of [klondike, freecell, spider, piramide, golf]) {
     const s = g.setup(5, { variant: g.variants?.[0]?.id });
     eq(JSON.parse(JSON.stringify(s)), s);
     for (const m of g.legalMoves(s, 0)) yes(moveKey(m) === moveKey(JSON.parse(JSON.stringify(m))));

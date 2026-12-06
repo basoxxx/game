@@ -6,7 +6,7 @@ import { Stage } from './stage.js';
 import { osfx, vsfx, sfx as uisfx, music } from '../ui/audio.js';
 import { GAMES } from './meta.js';
 
-const VIEWS = { astro: () => import('./astro-view.js'), rimbalzo: () => import('./rimbalzo-view.js'), corri: () => import('./corri-view.js'), labirinto: () => import('./labirinto-view.js'), disco: () => import('./disco-view.js'), vola: () => import('./vola-view.js') };
+const VIEWS = { astro: () => import('./astro-view.js'), rimbalzo: () => import('./rimbalzo-view.js'), corri: () => import('./corri-view.js'), labirinto: () => import('./labirinto-view.js'), disco: () => import('./disco-view.js'), vola: () => import('./vola-view.js'), torre: () => import('./torre-view.js') };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const MAX_DT = 0.05, MAX_SUB = 5;
