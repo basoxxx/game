@@ -154,7 +154,7 @@ for (const C of CASES) {
         const card = await page.evaluate(() => ({ g: document.querySelectorAll('.fz-card.intro .fz-g').length, s: window.__festa.state() }));
         if (!card.g || card.s.mph !== 'intro' || card.s.counting || card.s.ready[0]) issues.push(`${C.name}: ${id} intro card ${JSON.stringify(card)}`);
         if (id === MINI_SHOT) await shot(page, `${C.name}-intro-${id}`);
-        await page.keyboard.down('Space'); await page.evaluate(() => window.__festa.step(1 / 60, false)); await page.keyboard.up('Space');
+        for (const k of ['Space', 'Enter']) { await page.keyboard.down(k); await page.evaluate(() => window.__festa.step(1 / 60, false)); await page.keyboard.up(k); }
         await page.evaluate(() => window.__festa.run(3.4));
         if ((await st(page)).mph !== 'play') issues.push(`${C.name}: ${id} did not start after the ready-up (${(await st(page)).mph})`);
         if (id === 'porte') { // the real keyboard path: G1 holds D (WASD zone) and its crowd moves right

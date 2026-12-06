@@ -124,14 +124,14 @@ export function rigori(stage, sim, ctx) {
     },
     tags: () => sim.s.map((s, i) => (i === sim.kp ? [sim.keeper.x, 3.6, sim.GY + 0.7] : [s.at, 3.4, sim.SY + 0.3])),
     tagText: (i) => (i === sim.kp ? '<em>in porta</em>' : { goal: '<em>Gol!</em>', save: '<em class="bad">parata</em>', wide: '<em class="bad">fuori</em>' }[sim.s[i].res] || ''),
-    top: () => `Rigore ${Math.min(sim.round + 1, sim.rounds)} di ${sim.rounds} · in porta G${sim.kp + 1}`,
+    top: () => `${Math.min(sim.round + 1, sim.rounds)}/${sim.rounds}`,
   };
 }
 
 // ───────── Assalto dei guasti
 export function assalto(stage, sim, ctx) {
-  const scene = partyScene(stage, { sky: '#1d2233', ground: '#151925', size: 30, sun: 1.3 });
-  const floor = mesh(new THREE.CylinderGeometry(sim.RA, sim.RA + 0.3, 0.4, 64), lambert('#3a4152'), 0, -0.2, 0, false); scene.add(floor);
+  const scene = partyScene(stage, { sky: '#3a4566', ground: '#2a3048', size: 30, sun: 1.6 });
+  const floor = mesh(new THREE.CylinderGeometry(sim.RA, sim.RA + 0.3, 0.4, 64), lambert('#7a849c'), 0, -0.2, 0, false); scene.add(floor);
   for (let k = 1; k <= 3; k++) { const r = mesh(new THREE.RingGeometry(sim.RA * k / 4 - 0.06, sim.RA * k / 4 + 0.06, 64), new THREE.MeshBasicMaterial({ color: '#4fd1ff', transparent: true, opacity: 0.25 }), 0, 0.02, 0, false); r.rotation.x = -Math.PI / 2; scene.add(r); }
   const rim = mesh(new THREE.TorusGeometry(sim.RA + 0.2, 0.35, 8, 72), new THREE.MeshBasicMaterial({ color: '#ff7a2b' }), 0, 0.2, 0, false); rim.rotation.x = Math.PI / 2; scene.add(rim);
   const emat = glowMaterial(), MAX = 80;

@@ -113,10 +113,12 @@ export function boardView(stage, B, ctx) {
       });
       figs.commit(0); fx.update(dt);
       const f = this.focus >= 0 ? pos[this.focus] : null;
-      const tx = f ? f.x * 0.6 : 0, tz = f ? f.z * 0.6 : 0, td = f ? 22 : volc ? 36 : 32;
+      const tx = f ? f.x * 0.6 : 0, tz = f ? f.z * 0.6 : 0, td = f ? 22 : volc ? (stage.portrait ? 40 : 44) : 32;
       const k = Math.min(1, dt * 2.5); cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k; cam.d += (td - cam.d) * k;
       const c = stage.camera, port = stage.portrait ? 1.55 : 1;
-      c.position.set(cam.x, cam.d * 0.95 * port, cam.z + cam.d * 0.62 * port); c.lookAt(cam.x, 0, cam.z - 1);
+      // the Vulcano eight is wide: on a portrait screen it is seen from its side, so its long axis runs up the screen
+      if (volc && stage.portrait) { c.position.set(cam.x + cam.d * 0.62 * port, cam.d * 0.95 * port, cam.z); c.lookAt(cam.x - 1, 0, cam.z); }
+      else { c.position.set(cam.x, cam.d * 0.95 * port, cam.z + cam.d * 0.62 * port); c.lookAt(cam.x, 0, cam.z - 1); }
     },
     burst(i, color) { const P = pos[i]; fx.burst(P.x, 1.5, P.z, color, 40, 6); },
     tags: () => pos.map((P) => [P.x, 3.6, P.z]),

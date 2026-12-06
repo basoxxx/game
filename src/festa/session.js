@@ -42,7 +42,7 @@ export function ctlGlyph(dev, kind) {
   }
   const d = devById(dev);
   if (KCROSS[dev]) return `<span class="fz-g"><kbd class="wide">${esc(d.act)}</kbd></span>`;
-  return `<span class="fz-g btn"><i>${dev === 'touch' ? 'Tasto' : 'A'}</i></span>`;
+  return `<span class="fz-g pbtn"><i>${dev === 'touch' ? 'Tasto' : 'A'}</i></span>`;
 }
 // item icons (board HUD, menus)
 const ITEM_SVG = {

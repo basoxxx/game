@@ -260,9 +260,11 @@ html.portrait .fz-card.final { right: auto; top: auto; left: 50%; bottom: calc(e
 .fz-g.kcross { display: inline-grid; grid-template-columns: repeat(3, 20px); grid-template-rows: 20px 20px; gap: 2px; }
 .fz-g.kcross kbd.u { grid-column: 2; }
 .fz-g.kcross kbd:nth-child(2) { grid-column: 1; grid-row: 2; }
+.fz-g.kcross kbd:nth-child(3) { grid-column: 2; grid-row: 2; }
+.fz-g.kcross kbd:nth-child(4) { grid-column: 3; grid-row: 2; }
 .fz-g.stick svg { width: 26px; height: 26px; }
 .fz-g.stick small { display: inline; margin: 0 0 0 2px; font-size: 11px; color: rgba(255,255,255,.65); }
-.fz-g.btn i { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; background: #2fd36b; color: #0b0d12; font: 900 12px/1 system-ui, sans-serif; font-style: normal; box-shadow: 0 2px 0 #1b8a43; }
+.fz-g.pbtn i { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; background: #2fd36b; color: #0b0d12; font: 900 12px/1 system-ui, sans-serif; font-style: normal; box-shadow: 0 2px 0 #1b8a43; }
 .fz-count.wait { font-size: 30px; font-style: normal; color: #fff; }
 .fz-card.intro .fz-btns { margin-top: 4px; }
 
