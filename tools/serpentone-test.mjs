@@ -173,5 +173,47 @@ const quiet = (o = {}) => new Sim({ seed: 7, rivals: 0, ...o });
   const c = setup(2.4); c.s.missions = [{ id: 'near', n: 1, coins: 5, text: 't', have: 0, done: false }]; run(c.s, 1.2);
   ok(c.s.missions[0].done, 'the "near" mission completes');
 }
+
+// --- Vulcano: an erupting vent shrinks whoever sits on it (never kills); a quiet vent does nothing; the AI steers around erupting vents
+{
+  const s = new Sim({ seed: 5, rivals: 0, arena: 'vulcano', missions: false }), p = s.players[0];
+  ok(s.zones.length >= 5 && s.zones.every((q) => q.kind === 'lava'), `vulcano has lava vents (${s.zones.length})`);
+  const q = s.zones[0]; for (let i = 0; i < s.fa.length; i++) if (s.fa[i]) s.killFood(i);
+  s.time = VENT_ON_T(q, s, 1); p.spawn(q.x, q.z, 0, 80); p.spawnT = 0; p.input.ta = null; p.m = 80;
+  s.refill = () => {};
+  const m0 = p.m; s.hazards(0.5);
+  ok(s.zoneLevel(q) === 1 && p.m < m0 - 2, `erupting vent shrinks (${m0} -> ${p.m.toFixed(1)})`);
+  ok(s.events.some((e) => e.t === 'burn'), 'burn event');
+  s.time = VENT_ON_T(q, s, 0); const m1 = p.m; s.hazards(0.5);
+  ok(s.zoneLevel(q) === 0 && p.m === m1, 'quiet vent is harmless');
+  p.m = 11; s.time = VENT_ON_T(q, s, 1); s.hazards(5);
+  ok(p.alive && p.m >= START_MASS * 0.9 - 1e-6, 'lava never kills outright (mass floor)');
+  const na = new Sim({ seed: 5, rivals: 0 }); ok(na.zones.length === 0, 'no hazards in other arenas');
+}
+function VENT_ON_T(q, s, on) { // a sim time at which vent q is erupting (1) or fully quiet (0)
+  for (let t = 0; t < 10; t += 0.05) { s.time = t; const l = s.zoneLevel(q); if (on ? l === 1 : l === 0) return t; }
+  return 0;
+}
+// --- Ghiaccio: ice patches cut the turn rate
+{
+  const turn = (arena) => {
+    const s = new Sim({ seed: 9, rivals: 0, arena, missions: false }), p = s.players[0];
+    for (let i = 0; i < s.fa.length; i++) if (s.fa[i]) s.killFood(i);
+    const q = s.zones[0]; if (q) p.spawn(q.x, q.z, 0, 20); else p.spawn(0, 0, 0, 20);
+    p.spawnT = 0; p.input.ta = Math.PI / 2; s.time = 0;
+    s.step(1 / 30); s.step(1 / 30); s.step(1 / 30);
+    return { a: p.a, slip: p.slip, s };
+  };
+  const g = turn('ghiaccio'), n = turn('giardino');
+  ok(g.s.zones.length >= 5 && g.s.zones.every((z) => z.kind === 'ice'), 'ghiaccio has ice patches');
+  ok(g.slip === true && g.a < n.a * 0.6, `ice cuts turn rate (${g.a.toFixed(3)} vs ${n.a.toFixed(3)})`);
+}
+// --- big food pile finder
+{
+  const s = quiet(); for (let i = 0; i < s.fa.length; i++) if (s.fa[i]) s.killFood(i);
+  ok(s.bigPile(40) === null, 'no pile when empty');
+  for (let k = 0; k < 30; k++) s.spawnFood(60 + (k % 5), -40 + Math.floor(k / 5), 3, 0xffffff);
+  const b = s.bigPile(40); ok(b && Math.abs(b.x - 62) < 8 && Math.abs(b.z + 38) < 8 && b.v >= 80, `finds the pile (${b && b.x.toFixed(0)},${b && b.z.toFixed(0)} v${b && b.v})`);
+}
 console.log(`${n - fails}/${n} ok`);
 process.exit(fails ? 1 : 0);

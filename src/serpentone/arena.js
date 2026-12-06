@@ -5,7 +5,7 @@ import { rng } from './meta.js';
 
 const GROUND_VS = `varying vec2 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const GROUND_FS = `
-uniform int uType; uniform vec3 uA, uB, uC, uRim, uOut; uniform float uR, uRing, uTime, uLight;
+uniform int uType; uniform vec3 uA, uB, uC, uRim, uOut; uniform float uR, uRing, uTime, uLight; uniform vec4 uZ[8];
 varying vec2 vW;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -35,6 +35,33 @@ void main(){
     vec2 G = abs(fract(p / 50.0) - 0.5); float big = smoothstep(0.49, 0.5, max(G.x, G.y));
     float pulse = 0.55 + 0.45 * sin(uTime * 1.6 - d * 0.06);
     col += uC * line * 0.32 * pulse + uRim * big * 0.7;
+  } else if (uType == 4) {
+    // volcano: black basalt, glowing cracks, vents (x, z, radius, level 0 quiet / .5 warning / 1 erupting)
+    col = mix(uA, uB, noise(p * 0.12)) * (0.78 + 0.45 * noise(p * 0.7)) * (0.9 + 0.2 * noise(p * 0.05));
+    float cr = smoothstep(0.035, 0.0, abs(noise(p * 0.085) - 0.5)) + smoothstep(0.03, 0.0, abs(noise(p * 0.21 + 9.0) - 0.5)) * 0.6;
+    col += uC * cr * (0.45 + 0.25 * sin(uTime * 1.3 + noise(p * 0.05) * 9.0));
+    for (int i = 0; i < 8; i++) {
+      vec4 z = uZ[i]; if (z.z <= 0.0) continue;
+      float dd = length(p - z.xy) / z.z; float lv = z.w;
+      float pulse = 0.65 + 0.35 * sin(uTime * (lv > 0.9 ? 14.0 : 6.0) + float(i));
+      vec3 core = mix(vec3(0.16, 0.03, 0.02), mix(vec3(1.0, 0.3, 0.04), vec3(1.0, 0.9, 0.4), 1.0 - dd), lv * pulse);
+      col = mix(col, core, smoothstep(1.0, 0.88, dd));
+      float halo = smoothstep(1.55, 1.0, dd) * smoothstep(0.95, 1.1, dd);
+      col += vec3(1.0, 0.35, 0.05) * halo * (0.25 + lv * 0.9 * pulse);
+    }
+  } else if (uType == 5) {
+    // ice floor: frosty plates, white scratches and the glossy slippery patches
+    col = mix(uA, uB, noise(p * 0.05)) * (0.92 + 0.12 * noise(p * 0.5));
+    float sc = smoothstep(0.02, 0.0, abs(noise(p * 0.11) - 0.5)) + smoothstep(0.015, 0.0, abs(noise(p * 0.3 + 4.0) - 0.5)) * 0.7;
+    col = mix(col, vec3(1.0), sc * 0.5);
+    for (int i = 0; i < 8; i++) {
+      vec4 z = uZ[i]; if (z.z <= 0.0) continue;
+      float dd = length(p - z.xy) / z.z;
+      vec3 sl = vec3(0.62, 0.9, 1.0) * (0.94 + 0.1 * sin((p.x + p.y) * 0.9 + uTime * 0.6));
+      col = mix(col, sl, 0.7 * smoothstep(1.0, 0.82, dd));
+      col += vec3(0.5, 0.8, 1.0) * smoothstep(0.1, 0.0, abs(dd - 0.97)) * 0.5;
+      col += vec3(1.0) * smoothstep(0.06, 0.0, abs(fract((p.x - p.y) * 0.12) - 0.5)) * 0.35 * smoothstep(0.95, 0.6, dd) * step(dd, 1.0);
+    }
   } else {
     // station deck: plates, seams, rivets, light strips
     vec2 cell = floor(p / 12.0), f = fract(p / 12.0);
@@ -76,11 +103,11 @@ export function buildArena(scene, cfg, R, tier, seed = 1) {
   const r = rng(seed * 7 + 3), low = tier === 'low';
   const out = { uTime: { value: 0 }, uRing: { value: 0 }, update: null, disposables: [] };
   const id = cfg.ground;
-  const extra = [60, 26, 60, 4][id];
+  const extra = [60, 26, 60, 4, 50, 50][id];
   const C = (h) => new THREE.Color(h);
-  const outCol = ['#2f6f2a', '#e8c98a', '#0a0718', '#1b2130'][id];
+  const outCol = ['#2f6f2a', '#e8c98a', '#0a0718', '#1b2130', '#170d0a', '#d4ecf8'][id];
   const gmat = new THREE.ShaderMaterial({
-    uniforms: { uType: { value: id }, uA: { value: C(cfg.a) }, uB: { value: C(cfg.b) }, uC: { value: C(cfg.c) }, uRim: { value: C(cfg.rim) }, uOut: { value: C(outCol) }, uR: { value: R }, uRing: out.uRing, uTime: out.uTime, uLight: { value: cfg.night ? 1 : 1.02 } },
+    uniforms: { uType: { value: id }, uA: { value: C(cfg.a) }, uB: { value: C(cfg.b) }, uC: { value: C(cfg.c) }, uRim: { value: C(cfg.rim) }, uOut: { value: C(outCol) }, uR: { value: R }, uRing: out.uRing, uTime: out.uTime, uLight: { value: cfg.night ? 1 : 1.02 }, uZ: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) } },
     vertexShader: GROUND_VS, fragmentShader: GROUND_FS,
   });
   const ground = new THREE.Mesh(new THREE.CircleGeometry(R + extra, low ? 96 : 192).rotateX(-Math.PI / 2), gmat);
@@ -100,7 +127,7 @@ export function buildArena(scene, cfg, R, tier, seed = 1) {
     }));
     sea.position.y = -0.05; sea.renderOrder = -3; scene.add(sea);
   } else if (id !== 3) {
-    const far = new THREE.Mesh(new THREE.RingGeometry(R + extra - 1, R + 1200, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: id === 0 ? '#2a6526' : '#07051a' }));
+    const far = new THREE.Mesh(new THREE.RingGeometry(R + extra - 1, R + 1200, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ['#2a6526', '', '#07051a', '', '#0d0605', '#c3e2f2'][id] }));
     far.position.y = -0.04; far.renderOrder = -3; scene.add(far);
   }
 
@@ -149,7 +176,7 @@ export function buildArena(scene, cfg, R, tier, seed = 1) {
           float on = step(0.55, h2(floor(g) + floor(vP.xz * 0.05))); vec3 wc = mix(vec3(1.0, 0.25, 0.85), vec3(0.2, 0.9, 1.0), h2(floor(g) * 1.7)); totalEmissiveRadiance += wc * win * on * 1.1; }`);
     };
     props.push(inst(new THREE.BoxGeometry(1, 1, 1), wm, towers, scene));
-  } else { // space station: a glowing barrier, modules floating around, stars and a planet
+  } else if (id === 3) { // space station: a glowing barrier, modules floating around, stars and a planet
     const rail = new THREE.Mesh(new THREE.TorusGeometry(R + 1.6, 0.5, 6, 256).rotateX(Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#9aa4b5', shininess: 80 })); rail.position.y = 1.1; scene.add(rail);
     const lamps = [];
     for (let i = 0; i < N / 3; i++) { const a = (i / (N / 3)) * Math.PI * 2; lamps.push({ x: Math.cos(a) * (R + 1.6), z: Math.sin(a) * (R + 1.6), y: 1.7, s: 0.35 }); }
@@ -169,8 +196,35 @@ export function buildArena(scene, cfg, R, tier, seed = 1) {
       }`,
     }));
     planet.position.set(-520, -260, -700); scene.add(planet);
+  } else if (id === 4) { // volcano: a lava tube round the rim, basalt boulders, cones with glowing craters
+    const tube = new THREE.Mesh(new THREE.TorusGeometry(R + 1.4, 0.45, 6, 256).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: cfg.c })); tube.position.y = 0.9; scene.add(tube);
+    const rocks = [];
+    for (let i = 0; i < (low ? 70 : 170); i++) { const a = r() * Math.PI * 2, d = R + 3 + r() * 70, s = 1.2 + r() * 3.6; rocks.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, y: s * 0.5, sx: s, sy: s * (0.7 + r() * 0.8), sz: s * (0.8 + r() * 0.5), ry: r() * 3, c: ['#2a2220', '#3b2f2b', '#1d1715', '#4a3a33'][i % 4] }); }
+    props.push(inst(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), rocks, scene));
+    const cones = [], craters = [];
+    for (let i = 0; i < (low ? 5 : 9); i++) { const a = (i / 9) * Math.PI * 2 + r() * 0.5, d = R + 90 + r() * 130, h = 50 + r() * 70, w = h * (1.1 + r() * 0.5); const x = Math.cos(a) * d, z = Math.sin(a) * d; cones.push({ x, z, y: h / 2, sx: w, sy: h, sz: w, c: ['#2b211e', '#3a2b26', '#241b19'][i % 3] }); craters.push({ x, z, y: h + 1, s: w * 0.2, c: '#ff6a1a' }); }
+    props.push(inst(new THREE.ConeGeometry(1, 1, 9, 1), new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), cones, scene));
+    props.push(inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff' }), craters, scene));
+    const em = [], ec = [];
+    for (let i = 0; i < (low ? 300 : 900); i++) { const a = r() * Math.PI * 2, d = r() * (R + 140); em.push(Math.cos(a) * d, 1 + r() * 40, Math.sin(a) * d); const k = r(); ec.push(1, 0.35 + k * 0.5, 0.05); }
+    const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(em, 3)); eg.setAttribute('color', new THREE.Float32BufferAttribute(ec, 3));
+    const embers = new THREE.Points(eg, new THREE.PointsMaterial({ size: 2.4, sizeAttenuation: false, vertexColors: true, fog: false, transparent: true, opacity: 0.8 })); embers.frustumCulled = false; scene.add(embers); out.embers = embers;
+  } else if (id === 5) { // ice floe: a frosted rim, ice blocks and crystals, snow mounds outside
+    const blocks = [];
+    for (let i = 0; i < N / 2; i++) { const a = (i / (N / 2)) * Math.PI * 2; blocks.push({ x: Math.cos(a) * (R + 1.8), z: Math.sin(a) * (R + 1.8), y: 0.9, sx: 1.6 + r() * 0.8, sy: 1.2 + r() * 1.4, sz: 1.6, ry: -a, c: ['#dff4ff', '#bfe6fb', '#f4fcff'][i % 3] }); }
+    props.push(inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshPhongMaterial({ color: '#ffffff', shininess: 120, specular: '#ffffff' }), blocks, scene));
+    const spikes = [], mounds = [];
+    for (let i = 0; i < (low ? 50 : 120); i++) { const a = r() * Math.PI * 2, d = R + 8 + r() * 80, h = 4 + r() * 18; spikes.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, y: h / 2, sx: h * 0.28, sy: h, sz: h * 0.28, rz: (r() - 0.5) * 0.25, c: ['#aee3ff', '#d7f3ff', '#8fd0f2'][i % 3] }); }
+    for (let i = 0; i < (low ? 30 : 70); i++) { const a = r() * Math.PI * 2, d = R + 10 + r() * 110, s = 3 + r() * 9; mounds.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, y: 0, sx: s, sy: s * 0.5, sz: s, c: '#f6fbff' }); }
+    props.push(inst(new THREE.ConeGeometry(1, 1, 5, 1), new THREE.MeshPhongMaterial({ color: '#ffffff', shininess: 100, flatShading: true, transparent: true, opacity: 0.88 }), spikes, scene));
+    props.push(inst(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshLambertMaterial({ color: '#ffffff' }), mounds, scene));
   }
   out.props = props;
+  // hazard zones (lava vents / ice patches) -> ground shader, every frame
+  out.setZones = (sim) => {
+    const Z = gmat.uniforms.uZ.value;
+    for (let i = 0; i < 8; i++) { const q = sim.zones[i]; if (q) Z[i].set(q.x, q.z, q.r, sim.zoneLevel(q)); else Z[i].set(0, 0, 0, 0); }
+  };
 
   // the storm wall of the battle royale: an animated open cylinder, scaled to the ring every frame
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 14, 160, 1, true), new THREE.ShaderMaterial({

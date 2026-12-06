@@ -21,6 +21,9 @@ export const ARENAS = {
   spiaggia: { name: 'Spiaggia', sub: 'Sabbia calda, conchiglie e onde', sky: '#7fd3ff', fog: '#d9f5ff', ground: 1, a: '#f3d9a4', b: '#e8c98a', c: '#d4ad6a', rim: '#8b5a2b', glow: 0.18, sun: '#fff1d0', amb: 1.0, pal: ['#ff5d8f', '#00c2d1', '#ffbe0b', '#fb5607', '#8338ec', '#3a86ff'] },
   neon: { name: 'Città neon', sub: 'Notte, griglie luminose e insegne', sky: '#0b0620', fog: '#1c0b3a', ground: 2, a: '#120a2a', b: '#1b0f3d', c: '#ff2bd6', rim: '#00e5ff', glow: 0.9, sun: '#b79cff', amb: 0.55, night: true, pal: ['#ff2bd6', '#00e5ff', '#fff34f', '#7cff6b', '#ff7a1a', '#a46bff'] },
   spazio: { name: 'Stazione spaziale', sub: 'Pannelli in orbita, stelle e pianeti', sky: '#02030a', fog: '#05081a', ground: 3, a: '#3a4352', b: '#2c3442', c: '#58d0ff', rim: '#ff9f1c', glow: 0.7, sun: '#dfe8ff', amb: 0.7, night: true, pal: ['#58d0ff', '#ffe66d', '#ff6b9a', '#9bff8a', '#c9a0ff', '#ffb36b'] },
+  // hazard: 'lava' = vents that erupt on a cycle and shrink whoever sits on them; 'ice' = patches where steering barely bites
+  vulcano: { name: 'Vulcano', sub: 'Roccia nera e bocche di lava che si risvegliano: ti fanno rimpicciolire', sky: '#2a0d08', fog: '#4a1a0e', ground: 4, a: '#2b2321', b: '#3a2d29', c: '#ff5a14', rim: '#ff7a1a', glow: 0.8, sun: '#ffb070', amb: 0.62, night: true, hazard: 'lava', pal: ['#ffb000', '#ff5a14', '#ffe28a', '#ff3d6e', '#7cf5ff', '#c6f432'] },
+  ghiaccio: { name: 'Ghiaccio', sub: 'Banchisa lucida con chiazze scivolose dove curvare è un’impresa', sky: '#b9e4ff', fog: '#e4f6ff', ground: 5, a: '#cfeeff', b: '#b4dff5', c: '#7fc6ee', rim: '#5aa8d8', glow: 0.3, sun: '#f2fbff', amb: 1.05, hazard: 'ice', pal: ['#ff4d6d', '#ffd23f', '#a46bff', '#ff8a1c', '#2ee6a6', '#3a86ff'] },
 };
 
 export const DIFFS = {
