@@ -9,7 +9,7 @@ import { trLoad, trSave } from '../territorio/store.js';
 import { MODES, MAPS, DIFFS, COLORS, VEHICLES, TRAILS, CONTROLS, PLAYER_COLORS, dailySpec } from '../territorio/meta.js';
 import '../territorio/territorio.css';
 
-const T = { playing: false, game: null, from: 'launcher', tab: 'gioca', daily: null, mp: false, quickDone: false };
+const T = { playing: false, game: null, from: 'launcher', tab: 'gioca', daily: null, mp: false, quickDone: false, room: null, roomOff: [], join: null, net: null, result: null };
 const fmt = (n) => Math.round(n).toLocaleString('it-IT');
 const pctS = (x) => `${(+x || 0).toFixed(1)}%`;
 const SP_MODES = ['classica', 'battaglia', 'squadre'];
@@ -94,6 +94,10 @@ function setupMP(p) {
     <section><h3>Modalità</h3><div class="tr-opts tr-opts4">${MP_MODES.map((id) => { const mm = MODES[id]; return `<div class="tr-opt ${m.mode === id ? 'on' : ''}" data-a="tr-mpmode" data-id="${id}" tabindex="0">${icon(mm.icon)}<b>${esc(mm.name)}</b><span>${esc(id === 'classica' ? 'Vince chi arriva per primo al 45% dell’arena. Una vita sola.' : mm.sub)}</span></div>`; }).join('')}</div></section>
     <section><h3>Arena</h3>${mapCards(m.map, 'tr-mpmap')}</section>
     <div class="tr-go"><div class="tr-rec">${icon('users')} ${n} giocatori · ${m.bots} rivali · ${esc(MODES[m.mode].name)}</div><button class="btn primary big" data-a="tr-mpplay">${icon('play')} Via!</button></div>
+    <section class="tr-online"><h3>Online</h3>
+      <p class="tr-note">Da 2 a 4 giocatori, ognuno sul suo dispositivo, nella stessa arena (${esc(MODES[m.mode].name)} · ${esc(MAPS[m.map].name)}, scelte qui sopra). Chi crea la stanza fa da host; i posti vuoti li riempiono i rivali del computer.</p>
+      <div class="tr-seg">${[[true, 'Rivali del computer'], [false, 'Solo giocatori']].map(([v, nm]) => `<button class="${(p.onlineCpu !== false) === v ? 'on' : ''}" data-a="tr-net-cpu" data-id="${v ? 1 : 0}">${nm}</button>`).join('')}</div>
+      <div class="tr-go2"><button class="btn" data-a="tr-net-join">${icon('right')} Entra con un codice</button><button class="btn primary" data-a="tr-net-host">${icon('globe')} Crea una stanza</button></div></section>
   </div>`;
 }
 function garage(p) {
@@ -137,11 +141,48 @@ function results(r, p) {
     ${r.missions?.length ? `<ul class="tr-res-miss">${r.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : '✗'}</i><span>${esc(m.text)}</span><em>${m.done ? `+${m.coins}` : `${Math.floor(m.have)}/${m.n}`}</em></li>`).join('')}</ul>` : ''}
     ${r.dailyBonus ? `<div class="tr-res-big">Bonus arena del giorno: <b>+${r.dailyBonus} monete</b></div>` : ''}
     ${r.teams ? `<div class="tr-res-teams">${r.teams.map((t) => `<div style="--c:${t.color}"><b>${esc(t.name)}</b><span>${pctS(t.pct)}</span></div>`).join('')}</div>` : `<ol class="tr-res-rank">${r.ranking.slice(0, 8).map((h, i) => `<li class="${h.player ? 'me' : ''}" style="--c:${h.color}"><span>${i + 1}</span><i></i><b>${esc(h.name)}</b><em>${h.out && r.mode === 'classica' && !h.player ? 'fuori' : pctS(h.pct)}</em></li>`).join('')}</ol>`}
-    <div class="tr-res-btns"><button class="btn primary" data-a="tr-again">${icon('replay')} Rivincita</button><button class="btn" data-a="tr-back">${icon('left')} Menu Territorio</button><button class="btn ghost" data-a="tr-hall">${icon('gamepad')} Baso Hub</button></div>
+    <div class="tr-res-btns">${r.online ? `${T.room?.isHost ? `<button class="btn primary" data-a="tr-net-again">${icon('replay')} Rivincita</button>` : '<span class="tr-wait">Aspetta la rivincita dell’host…</span>'}<button class="btn ghost" data-a="tr-net-leave">${icon('left')} Esci dalla stanza</button>` : `<button class="btn primary" data-a="tr-again">${icon('replay')} Rivincita</button><button class="btn" data-a="tr-back">${icon('left')} Menu Territorio</button><button class="btn ghost" data-a="tr-hall">${icon('gamepad')} Baso Hub</button>`}</div>
   </div></div>`;
 }
 
 function stopGame() { T.game?.destroy(); T.game = null; window.__territorio = null; }
+function closeRoom() { for (const f of T.roomOff) f(); T.roomOff = []; try { T.room?.close(); } catch (e) { console.warn(e); } T.room = null; }
+// ---- online: host-authoritative rooms (src/net/lobby.js, src/territorio/online.js)
+function onlineCfg(room) {
+  const p = trLoad(), seats = room.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat).slice(0, 4);
+  const mode = MODES[p.mp.mode] ? p.mp.mode : 'battaglia', map = MAPS[p.mp.map] ? p.mp.map : 'prato', cpu = p.onlineCpu !== false;
+  return { game: 'territorio', order: seats.map((s) => s.seat), names: seats.map((s, i) => String(s.name || '').slice(0, 14) || `Giocatore ${i + 1}`), mode, map, bots: cpu ? Math.max(2, 6 - seats.length) : 0, seed: (Date.now() & 0xffffff) + 11 };
+}
+function startOnline(room, cfg) {
+  const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1;
+  if (me < 0 || cfg.game !== 'territorio' || cfg.order.length < 2 || cfg.order.length > 4 || !MODES[cfg.mode] || !MAPS[cfg.map]) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Territorio.', 'bad'); closeRoom(); T.playing = false; App.refresh(); return; }
+  stopGame();
+  T.net = { room, host: room.isHost, me, order: cfg.order, cfg };
+  T.daily = null; T.mp = false; T.playing = true; T.result = null;
+  try { sfx.ok?.(); } catch {}
+  if (App.cur === 'territorio') App.refresh();
+}
+function playOnline(room, cfg) {
+  if (T.room !== room) {
+    closeRoom(); T.room = room;
+    T.roomOff.push(room.on('start', (c) => { if (T.room === room) startOnline(room, c); }));
+    T.roomOff.push(room.on('closed', (why) => {
+      if (T.room !== room) return;
+      T.room = null;
+      if (T.playing && T.net && !T.result) {
+        const ov = document.getElementById('tr-over');
+        if (ov) ov.innerHTML = `<div class="tr-pause" role="dialog" aria-label="Stanza chiusa"><h2>Partita interrotta</h2><p>${esc(why === 'host-left' ? 'Chi ha creato la stanza l’ha chiusa.' : why === 'lost' ? 'Collegamento perso.' : 'La stanza è stata chiusa.')}</p><button class="btn primary" data-a="tr-net-leave">${icon('left')} Menu di Territorio</button></div>`;
+      } else App.toast('Stanza chiusa', 'La stanza online non è più aperta.', 'bad');
+    }));
+  }
+  startOnline(room, cfg);
+}
+async function lobby(mode, extra = {}) {
+  const { openLobby } = await import('../net/lobby.js');
+  const p = trLoad(), m = MODES[p.mp.mode] || MODES.battaglia, a = MAPS[p.mp.map] || MAPS.prato;
+  openLobby({ game: 'territorio', title: 'Territorio online', sub: mode === 'host' ? `${m.name} · ${a.name} · da 2 a 4 giocatori${p.onlineCpu !== false ? ', i posti vuoti li gioca il computer' : ''}.` : 'Arena da 2 a 4, ognuno sul suo dispositivo.', max: 4, min: 2, fast: true, meta: { what: `${m.name} · ${a.name}` }, mode, ...extra,
+    startCfg: (room) => onlineCfg(room), onStart: (room, cfg) => playOnline(room, cfg) });
+}
 
 function saveResult(r) {
   const st = trLoad();
@@ -167,6 +208,7 @@ registerScreen({
     // the hub can preselect a mode / tab or start straight away (once: refresh renders with the same params)
     if (params?.tab) { T.tab = params.tab; delete params.tab; }
     if (params?.mode && MODES[params.mode] && !MODES[params.mode].mpOnly) { const p = trLoad(); p.mode = params.mode; trSave(p); T.tab = 'gioca'; delete params.mode; }
+    if (params?.join) { T.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); T.playing = false; T.net = null; T.tab = 'multi'; }
     if (params?.daily && !T.playing) { delete params.daily; T.daily = dailySpec(); T.mp = false; T.playing = true; }
     if (params?.quick && !T.playing && !T.quickDone) { T.quickDone = true; T.playing = true; T.daily = null; T.mp = false; }
     if (T.playing) return `<div class="tr-stage"><div class="tr-root" id="tr-root"><div class="tr-loading">Si traccia l’arena…</div></div><div class="tr-over" id="tr-over"></div></div>`;
@@ -178,6 +220,7 @@ registerScreen({
     </div>`;
   },
   async mount() {
+    if (T.join && !T.playing) { const j = T.join; T.join = null; lobby('join', { code: j.code, local: j.local }); return; }
     if (!T.playing) { requestAnimationFrame(() => document.querySelector('.tr-go .btn, .tr-tab.on')?.focus({ preventScroll: true })); return; }
     const root = document.getElementById('tr-root');
     const p = trLoad();
@@ -187,7 +230,12 @@ registerScreen({
     const s = getSettings(), D = T.daily;
     const col = COLORS.find((c) => c.id === p.color)?.color || '#ff4d6d';
     let opts;
-    if (T.mp) {
+    const NET = T.net;
+    if (NET && (!T.room || T.room.closed)) { T.playing = false; T.net = null; closeRoom(); App.toast('Stanza chiusa', 'La partita online non è più disponibile.', 'bad'); App.refresh(); return; }
+    if (NET) {
+      const c = NET.cfg;
+      opts = { mode: c.mode, map: c.map, diff: 'normale', bots: c.bots, seed: c.seed, net: NET, humans: c.order.map((_, i) => ({ name: c.names[i], color: PLAYER_COLORS[i], vehicle: i === NET.me ? p.vehicle : VEHICLES[i % VEHICLES.length].id, trail: i === NET.me ? p.trail : 'liscia', control: 'all' })) };
+    } else if (T.mp) {
       const m = p.mp;
       opts = { mode: m.mode, map: m.map, view: m.view, bots: m.bots, humans: Array.from({ length: m.n }, (_, i) => ({ name: `G${i + 1}`, color: m.colors[i] || PLAYER_COLORS[i], vehicle: i === 0 ? p.vehicle : VEHICLES[i % VEHICLES.length].id, trail: 'liscia', control: m.controls[i] || 'touch' })) };
     } else {
@@ -197,10 +245,11 @@ registerScreen({
       ...opts, tier: gfxTier(), volume: s.sound === false ? 0 : 0.6,
       onPause: (on) => {
         const ov = document.getElementById('tr-over'); if (!ov) return;
-        ov.innerHTML = on ? `<div class="tr-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2>${g.missions ? `<ul class="tr-res-miss">${g.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.text)}</span><em>+${m.coins}</em></li>`).join('')}</ul>` : ''}<button class="btn primary" data-a="tr-resume">${icon('play')} Riprendi</button><button class="btn" data-a="tr-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="tr-quit">${icon('left')} Esci</button></div>` : '';
+        ov.innerHTML = on && NET ? `<div class="tr-pause" role="dialog" aria-label="Menu"><h2>Partita online</h2><p>La partita continua anche con questo menu aperto.</p><button class="btn primary" data-a="tr-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="tr-net-leave">${icon('left')} Esci dalla stanza</button></div>` : on ? `<div class="tr-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2>${g.missions ? `<ul class="tr-res-miss">${g.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.text)}</span><em>+${m.coins}</em></li>`).join('')}</ul>` : ''}<button class="btn primary" data-a="tr-resume">${icon('play')} Riprendi</button><button class="btn" data-a="tr-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="tr-quit">${icon('left')} Esci</button></div>` : '';
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
       onEnd: (r) => {
+        T.result = r;
         const st = saveResult(r);
         const ov = document.getElementById('tr-over'); if (!ov || !T.playing) return;
         ov.innerHTML = results(r, st);
@@ -211,7 +260,7 @@ registerScreen({
     window.__territorio = g;
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="tr-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn mt16" data-a="tr-back">Indietro</button></div>`; }
   },
-  unmount() { stopGame(); T.playing = false; T.quickDone = false; },
+  unmount() { stopGame(); closeRoom(); T.playing = false; T.quickDone = false; T.net = null; T.result = null; },
   actions: {
     'tr-tab'(el) { T.tab = el.dataset.id; sfx.click?.(); App.refresh(); },
     'tr-mode'(el) { const p = trLoad(); p.mode = el.dataset.id; trSave(p); App.refresh(); },
@@ -245,6 +294,11 @@ registerScreen({
     'tr-again'() { stopGame(); App.refresh(); },
     'tr-quit'() { stopGame(); T.playing = false; App.refresh(); },
     'tr-back'() { stopGame(); T.playing = false; App.refresh(); },
+    'tr-net-cpu'(el) { const p = trLoad(); p.onlineCpu = el.dataset.id === '1'; trSave(p); App.refresh(); },
+    'tr-net-host'() { lobby('host'); },
+    'tr-net-join'() { lobby('choose', { canHost: false }); },
+    'tr-net-again'() { if (T.room?.isHost) T.room.start(onlineCfg(T.room)); },
+    'tr-net-leave'() { stopGame(); closeRoom(); T.playing = false; T.net = null; T.result = null; App.refresh(); },
     'tr-hall'() { stopGame(); T.playing = false; App.go('launcher'); },
   },
 });

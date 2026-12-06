@@ -96,7 +96,7 @@ export class Sim {
   // ---------- setup
   setup() {
     const o = this.o, names = [...AI_NAMES];
-    const np = this.mode.duo ? 2 : Math.max(1, Math.min(2, o.players || 1));
+    const np = this.mode.duo ? 2 : Math.max(1, Math.min(o.online ? 4 : 2, o.players || 1));
     const pl = o.playerLooks || [];
     for (let p = 0; p < np; p++) {
       const L = pl[p] || {};
@@ -166,9 +166,10 @@ export class Sim {
       c = this.pal[Math.floor(this.rand() * this.pal.length)];
     }
     this.fx[i] = x; this.fz[i] = z; this.fv[i] = v; this.fc[i] = c; this.fa[i] = 1; this.ft[i] = fresh; this.nFood++;
+    if (this.foodLog) this.foodLog.push([i, x, z, v, c, fresh]); // online host: the guests' mirrors replay these
     return i;
   }
-  killFood(i) { if (!this.fa[i]) return; this.fa[i] = 0; this.free.push(i); this.nFood--; }
+  killFood(i) { if (!this.fa[i]) return; this.fa[i] = 0; this.free.push(i); this.nFood--; if (this.foodLog) this.foodLog.push([i]); }
 
   // ---------- arena hazards: lava vents (Vulcano) and ice patches (Ghiaccio), laid out from their own seeded stream
   makeZones() {
@@ -473,7 +474,7 @@ export class Sim {
         } else s.outT = 0;
       }
     }
-    if (mode === 'sopravvivenza') {
+    if (mode === 'sopravvivenza' && this.o.rivals !== 0) {
       // more and smarter rivals as time goes by
       const want = Math.min(16, this.mode.rivals + Math.floor(this.time / 30));
       while (S.length - this.players.length < want) { const s = this.addRival(); this.place(s, this.rivalMass(false)); }

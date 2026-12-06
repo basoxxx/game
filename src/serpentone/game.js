@@ -12,6 +12,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Sim } from './sim.js';
+import { SpHost, SpGuest } from './online.js';
 import { ARENAS, MODES, POWERS, skinColors, patternColor, matchCoins, matchStars } from './meta.js';
 import { buildArena } from './arena.js';
 import { buildHead } from './looks.js';
@@ -96,6 +97,7 @@ export class SerpentoneGame {
   constructor(root, opts) {
     this.root = root;
     this.o = { mode: 'classica', arena: 'giardino', diff: 'normale', tier: 'high', volume: 0.5, touch: 'joy', daily: null, looks: [], seed: null, ...opts };
+    this.net = opts.net || null; // online: { room, host, me, order, names, looks, cpu }
     this.mode = MODES[this.o.mode] || MODES.classica;
     this.cfg = ARENAS[this.o.arena] || ARENAS.giardino;
     this.seed = this.o.seed ?? this.o.daily?.seed ?? ((Date.now() & 0xffffff) + 11);
@@ -107,7 +109,14 @@ export class SerpentoneGame {
 
   async start() {
     const o = this.o, root = this.root, duo = !!this.mode.duo;
-    this.sim = new Sim({ mode: o.mode, arena: o.arena, diff: o.diff, seed: this.seed, twist: o.daily?.twist || null, playerLooks: o.looks });
+    const N = this.net;
+    this.sim = new Sim(N
+      ? { mode: o.mode, arena: o.arena, diff: o.diff, seed: this.seed, online: true, players: N.names.length, rivals: N.cpu ? Math.max(0, (MODES[o.mode] || MODES.classica).rivals + 1 - N.names.length) : 0, missions: false, playerLooks: N.names.map((name, i) => ({ name, ...(N.looks?.[i] || {}) })) }
+      : { mode: o.mode, arena: o.arena, diff: o.diff, seed: this.seed, twist: o.daily?.twist || null, playerLooks: o.looks });
+    if (N) {
+      if (N.host) { this.NH = new SpHost(N.room, this.sim, { order: N.order }); this.NH.onAway = (i, away) => { this.addFeed(`<b>${esc(this.sim.snakes[i].name)}</b> ${away ? 'si è disconnesso: gioca il computer' : 'è tornato'}`); }; this.holdT = 0; }
+      else { this.NG = new SpGuest(N.room, this.sim, { me: N.me }); this.NG.onEnd = null; }
+    }
     root.innerHTML = `<canvas class="sp-cv"></canvas><div class="sp-hud ${duo ? 'duo' : 'solo'} bm-${this.bm} ${o.touchUI ? 'touch' : ''} ${o.touch === 'steer' ? 'steer' : ''}">
       <div class="sp-top" id="sp-top"><div class="sp-timer" id="sp-timer"></div><div class="sp-mode">${o.daily ? 'Arena del giorno · ' : ''}${esc(this.mode.name)} · ${esc(this.cfg.name)}</div></div>
       ${duo ? '' : '<ol class="sp-board" id="sp-board"></ol><ul class="sp-miss" id="sp-miss"></ul>'}
@@ -141,7 +150,7 @@ export class SerpentoneGame {
     this.buildFood();
     this.fx = new Particles(scene, tier === 'low' ? 600 : 1600);
     this.itemsVis = new Map(); this.iconTex = {};
-    this.views = this.sim.players.map((p, i) => ({ i, p, cam: new THREE.PerspectiveCamera(50, 1, 0.5, 2600), x: p.x, z: p.z, h: 30, rect: { x: 0, y: 0, w: 1, h: 1 } }));
+    this.views = (N ? [this.sim.players[N.me]] : this.sim.players).map((p, i) => ({ i, p, cam: new THREE.PerspectiveCamera(50, 1, 0.5, 2600), x: p.x, z: p.z, h: 30, rect: { x: 0, y: 0, w: 1, h: 1 } }));
     const vroot = this.$('sp-views');
     for (const v of this.views) {
       const el = document.createElement('div'); el.className = 'sp-view'; el.dataset.p = v.i;
@@ -370,7 +379,7 @@ export class SerpentoneGame {
     this.onCtx = (e) => e.preventDefault();
     cv.addEventListener('pointerdown', this.onPD); cv.addEventListener('pointermove', this.onPM); cv.addEventListener('contextmenu', this.onCtx);
     window.addEventListener('pointerup', this.onPU); window.addEventListener('pointercancel', this.onPU);
-    this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
+    this.onVis = () => { if (document.hidden && !this.paused && !this.over && !this.net) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.$('sp-pausebtn').addEventListener('click', () => this.togglePause());
     const bb = this.$('sp-boost');
@@ -489,7 +498,7 @@ export class SerpentoneGame {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
     if (this.hold) return; // tests drive step() / render() themselves
-    if (!this.paused) this.step(dt);
+    if (!this.paused || this.net) this.step(dt); // online: the match runs behind the pause menu
     else this.readInput();
     this.render();
     if (!this.paused) this.guard?.tick();
@@ -508,14 +517,18 @@ export class SerpentoneGame {
     this.clock += dt; this.uTime.value = this.clock; this.arena.uTime.value = this.clock;
     if (!this.over) {
       this.readInput();
-      if (this.count > 0) {
+      if (this.NG) { this.NG.sendInput(this.views[0].p.input, dt); this.NG.update(dt); if (this.NG.ready && this.count > 0 && this.sim.time > 0.5) this.count = 0; }
+      const hold = this.NH && this.count > 0 && !this.NH.ready();
+      if (hold) { const el = this.$('sp-count'); if (el.textContent !== 'Attendo gli altri…') el.textContent = 'Attendo gli altri…'; }
+      else if (this.count > 0) {
         const b = Math.ceil(this.count); this.count -= dt; const a = Math.ceil(this.count);
         const el = this.$('sp-count');
         if (a !== b || !el.textContent) { el.textContent = a > 0 ? a : 'Via!'; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); this.snd.beep(a <= 0); }
       } else {
         if (this.count > -1) { this.count -= dt; if (this.count <= -0.8) this.$('sp-count').textContent = ''; }
         for (const v of this.views) { if (v.p.boosting && !v.wasB) this.snd.whoosh(); v.wasB = v.p.boosting; }
-        this.sim.step(dt);
+        if (!this.NG) this.sim.step(dt);
+        if (this.NH) this.NH.update(dt);
       }
       this.events();
     }
@@ -544,11 +557,12 @@ export class SerpentoneGame {
   // ---------- simulation events → sound, particles, HUD
   events() {
     const sim = this.sim, E = sim.events;
+    if (this.NH) for (const e of E) this.NH.event(e);
     const near = (x, z) => this.views.some((v) => (v.x - x) ** 2 + (v.z - z) ** 2 < (v.h * 1.6) ** 2);
     for (const e of E) {
       if (e.t === 'eat') {
         const s = sim.snakes[e.s];
-        if (s.player >= 0) { this.snd.pop(); }
+        if (this.viewOf(s)) { this.snd.pop(); }
         if (near(e.x, e.z) && Math.random() < 0.5) { const c = hexRGB(e.c); for (let i = 0; i < 3; i++) this.fx.emit(e.x, 0.6, e.z, (Math.random() - 0.5) * 4, 3 + Math.random() * 3, (Math.random() - 0.5) * 4, c[0] + 0.3, c[1] + 0.3, c[2] + 0.3, 0.45, 0.45); }
       } else if (e.t === 'die') {
         const s = sim.snakes[e.s], by = e.by >= 0 ? sim.snakes[e.by] : null;
@@ -557,33 +571,34 @@ export class SerpentoneGame {
           for (let i = 0; i < 40; i++) { s.sample((i / 40) * s.L, q); const a = Math.random() * 6.28, sp = 3 + Math.random() * 6; this.fx.emit(q[0], s.r, q[1], Math.cos(a) * sp, 4 + Math.random() * 6, Math.sin(a) * sp, cols[(i % 6) * 3] + 0.3, cols[(i % 6) * 3 + 1] + 0.3, cols[(i % 6) * 3 + 2] + 0.3, 0.9 + s.r * 0.3, 0.9); }
           if (s.player < 0 && (!by || by.player < 0)) this.snd.far();
         }
-        if (s.player >= 0) {
-          const v = this.views[s.player]; v.shake = 1.2;
+        if (this.viewOf(s)) {
+          const v = this.viewOf(s); v.shake = 1.2;
           this.snd.lost(); this.slowmo(1.1);
           const why = e.why === 'wall' ? 'Hai toccato il bordo dell’arena!' : e.why === 'ring' ? 'Sei rimasto fuori dalla zona sicura!' : e.why === 'head' ? `Testata persa contro ${by?.name}!` : `Ti sei schiantato contro ${by?.name}!`;
           this.deadMsg(v, why);
         }
-        if (by && by.player >= 0 && by !== s) { this.snd.kill(); this.slowmo(0.6); this.views[by.player].shake = 0.6; this.pop(this.views[by.player], `${s.name} K.O.!`, true); }
+        if (by && this.viewOf(by) && by !== s) { this.snd.kill(); this.slowmo(0.6); this.viewOf(by).shake = 0.6; this.pop(this.viewOf(by), `${s.name} K.O.!`, true); }
         this.addFeed(by ? `<b style="color:#${by.color.toString(16).padStart(6, '0')}">${esc(by.name)}</b> ✕ <b style="color:#${s.color.toString(16).padStart(6, '0')}">${esc(s.name)}</b>` : `${esc(s.name)} ${e.why === 'ring' ? 'travolto dalla tempesta' : 'contro il muro'}`, s.player >= 0 || (by && by.player >= 0));
       } else if (e.t === 'power') {
         const s = sim.snakes[e.s];
-        if (s.player >= 0) { this.snd.power(); const P = POWERS[e.type]; this.pop(this.views[s.player], `${P.name}! ${P.desc}`, false, P.color); }
+        if (this.viewOf(s)) { this.snd.power(); const P = POWERS[e.type]; this.pop(this.viewOf(s), `${P.name}! ${P.desc}`, false, P.color); }
         if (near(e.x, e.z)) { tc.set(POWERS[e.type].color); for (let i = 0; i < 30; i++) { const a = Math.random() * 6.28; this.fx.emit(e.x, 2, e.z, Math.cos(a) * 8, 3 + Math.random() * 4, Math.sin(a) * 8, tc.r, tc.g, tc.b, 0.8, 0.7); } }
       } else if (e.t === 'burn') {
         const s = sim.snakes[e.s];
-        if (s.player >= 0) { this.snd.boom(); this.views[s.player].shake = Math.max(this.views[s.player].shake || 0, 0.35); this.pop(this.views[s.player], 'Lava! Rimpicciolisci', false, '#ff7a1a'); }
+        if (this.viewOf(s)) { const vw = this.viewOf(s); this.snd.boom(); vw.shake = Math.max(vw.shake || 0, 0.35); this.pop(vw, 'Lava! Rimpicciolisci', false, '#ff7a1a'); }
         if (near(e.x, e.z)) for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.fx.emit(e.x, 0.8, e.z, Math.cos(a) * 3, 5 + Math.random() * 5, Math.sin(a) * 3, 1, 0.45, 0.08, 0.7, 0.7); }
       } else if (e.t === 'near') {
-        const v = this.views[sim.snakes[e.s].player]; if (v) { this.pop(v, 'Sfiorata!', false, '#ffe14d'); this.snd.coin(); }
+        const v = this.viewOf(sim.snakes[e.s]); if (v) { this.pop(v, 'Sfiorata!', false, '#ffe14d'); this.snd.coin(); }
       } else if (e.t === 'mission') {
         this.snd.coin(); this.toast(`Missione: ${e.m.text} · +${e.m.coins}`); this.renderMissions();
       } else if (e.t === 'spawn') {
         const s = sim.snakes[e.s];
-        if (s.player >= 0) { const v = this.views[s.player]; v.x = s.x; v.z = s.z; v.el.querySelector('.sp-dead').classList.remove('on'); }
+        const sv = this.viewOf(s); if (sv) { sv.x = s.x; sv.z = s.z; sv.el.querySelector('.sp-dead').classList.remove('on'); }
       } else if (e.t === 'end') this.finish();
     }
     E.length = 0;
   }
+  viewOf(s) { return this.views.find((v) => v.p === s) || null; }
   deadMsg(v, why) {
     const el = v.el.querySelector('.sp-dead');
     const again = this.sim.mode.respawn;
@@ -654,7 +669,7 @@ export class SerpentoneGame {
       const top = rk.slice(0, this.root.querySelector('.sp-hud').classList.contains('compact') ? 4 : 6);
       const p = this.views[0].p;
       if (!top.includes(p)) top.push(p);
-      bd.innerHTML = top.map((s) => `<li class="${s.player >= 0 ? 'me' : ''} ${s.alive ? '' : 'out'}" style="--c:#${s.color.toString(16).padStart(6, '0')}"><span class="n">${rk.indexOf(s) + 1}</span><i></i><b>${esc(s.name)}</b><span class="p">${s.alive ? fmt(s.m) : sim.mode.ring ? 'fuori' : '…'}</span></li>`).join('');
+      bd.innerHTML = top.map((s) => `<li class="${this.viewOf(s) ? 'me' : ''} ${s.alive ? '' : 'out'}" style="--c:#${s.color.toString(16).padStart(6, '0')}"><span class="n">${rk.indexOf(s) + 1}</span><i></i><b>${esc(s.name)}</b><span class="p">${s.alive ? fmt(s.m) : sim.mode.ring ? 'fuori' : '…'}</span></li>`).join('');
     }
     this.drawMini();
     if (this.sim.missions.some((m) => !m.done && m.have !== m._shown)) { for (const m of this.sim.missions) m._shown = m.have; }
@@ -672,7 +687,7 @@ export class SerpentoneGame {
       g.strokeStyle = '#' + s.color.toString(16).padStart(6, '0'); g.lineWidth = Math.max(2, s.r * k * 2.2); g.lineCap = 'round'; g.beginPath();
       for (let i = 0; i <= 8; i++) { s.sample((i / 8) * s.L, q); const x = S / 2 + q[0] * k, y = S / 2 + q[1] * k; i ? g.lineTo(x, y) : g.moveTo(x, y); }
       g.stroke();
-      if (s.player >= 0) { g.fillStyle = '#fff'; g.beginPath(); g.arc(S / 2 + s.x * k, S / 2 + s.z * k, 5, 0, 7); g.fill(); }
+      if (this.viewOf(s)) { g.fillStyle = '#fff'; g.beginPath(); g.arc(S / 2 + s.x * k, S / 2 + s.z * k, 5, 0, 7); g.fill(); }
     }
     g.fillStyle = '#ffe14d'; for (const it of sim.items) g.fillRect(S / 2 + it.x * k - 2, S / 2 + it.z * k - 2, 4, 4);
   }
@@ -688,9 +703,9 @@ export class SerpentoneGame {
         tv.set(s.x, s.r * 1.6, s.z - s.r * 1.5).project(v.cam);
         if (tv.z > 1 || Math.abs(tv.x) > 1.05 || Math.abs(tv.y) > 1.05) continue;
         let el = v.labels[n]; if (!el) { el = v.labels[n] = document.createElement('div'); el.className = 'sp-lab'; box.appendChild(el); }
-        const txt = (s === lead ? '♛ ' : '') + (s.player >= 0 ? (this.views.length > 1 ? `G${s.player + 1}` : 'Tu') : s.name);
+        const txt = (s === lead ? '♛ ' : '') + (this.viewOf(s) ? (this.views.length > 1 ? `G${s.player + 1}` : 'Tu') : s.name);
         if (el._t !== txt) { el.textContent = txt; el._t = txt; }
-        el.classList.toggle('me', s.player >= 0);
+        el.classList.toggle('me', !!this.viewOf(s));
         el.style.transform = `translate(${((tv.x + 1) / 2) * w}px, ${((1 - tv.y) / 2) * h}px) translate(-50%, -100%)`; el.style.display = '';
         n++;
       }
@@ -701,11 +716,12 @@ export class SerpentoneGame {
   finish() {
     if (this.over) return;
     this.over = true; this.root.classList.remove('dz-root');
-    const sim = this.sim, R = sim.result, p = R.players[0];
+    const sim = this.sim, R = sim.result, p = R.players[this.net ? this.net.me : 0];
+    if (this.NH) this.NH.end(R);
     const r = {
       mode: sim.modeId, arena: this.o.arena, diff: this.o.diff, daily: this.o.daily?.key || null, why: R.why,
       pos: p.pos, of: R.of, len: p.len, best: p.best, kills: p.kills, eaten: p.eaten, deaths: p.deaths, time: Math.floor(sim.modeId === 'sopravvivenza' ? sim.time : p.aliveT),
-      missions: sim.missions.map((m) => ({ ...m })), ranking: R.ranking.slice(0, 12), players: R.players,
+      missions: sim.missions.map((m) => ({ ...m })), ranking: R.ranking.slice(0, 12).map((h) => (this.net ? { ...h, player: h.id === this.net.me ? 0 : -1 } : h)), players: R.players, online: !!this.net,
     };
     r.stars = matchStars(r); r.coins = matchCoins(r);
     const win = sim.modeId === 'sopravvivenza' ? r.stars >= 2 : p.pos === 1;
@@ -714,6 +730,7 @@ export class SerpentoneGame {
   }
   destroy() {
     cancelAnimationFrame(this.raf);
+    this.NH?.dispose(); this.NG?.dispose();
     window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true);
     window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
     document.removeEventListener('visibilitychange', this.onVis);

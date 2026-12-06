@@ -229,6 +229,12 @@
 .mge-qrsvg { width: 200px; max-width: 70vw; margin: 0 auto; background: #fff; border-radius: 10px; padding: 6px; }
 .mge-qrsvg svg { width: 100%; height: auto; display: block; }
 
+/* online */
+.mg-online .mg-seg { flex-wrap: wrap; border-radius: 16px; max-width: 100%; }
+.mg-online .mg-card-btns { margin-top: 6px; }
+.mg-wait { align-self: center; color: var(--text2); font-size: 14px; padding: 0 8px; }
+.mg-players span.me b { text-decoration: underline; }
+
 /* flyover skip, ace / chip-in banner, scorecard records */
 .mg-skip { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 3; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(8,10,20,.62); color: #fff; font: 700 14px var(--display, inherit); cursor: pointer; backdrop-filter: blur(6px); animation: mgIn .35s both; }
 .mg-skip kbd { font: 700 11px ui-monospace, monospace; padding: 1px 6px; margin-left: 6px; border-radius: 5px; background: rgba(255,255,255,.18); }

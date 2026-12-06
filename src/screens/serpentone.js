@@ -10,7 +10,8 @@ import { spLoad, spSave } from '../serpentone/store.js';
 import { MODES, ARENAS, DIFFS, SKINS, PATTERNS, HATS, POWERS, dailySpec, skinColors, patternColor } from '../serpentone/meta.js';
 import '../serpentone/serpentone.css';
 
-const V = { playing: false, game: null, from: 'launcher', daily: null, tab: 'skin', quickDone: false };
+const V = { playing: false, game: null, from: 'launcher', daily: null, tab: 'skin', quickDone: false, room: null, roomOff: [], join: null, net: null, result: null };
+const NET_SKINS = ['lime', 'fragola', 'oceano', 'uva'];
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const touchUI = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -70,6 +71,10 @@ function setup(p) {
       ${dailyCard(p)}
       <section><h3>Modalità</h3><div class="sp-opts">${Object.entries(MODES).map(([id, m]) => `<div class="sp-opt ${p.mode === id ? 'on' : ''}" data-a="sp-mode" data-id="${id}" tabindex="0">${icon(m.icon)}<b>${esc(m.name)}</b><span>${esc(m.sub)}</span>${p.best[`${id}:${p.arena}`] ? `<em>Record ${fmt(p.best[`${id}:${p.arena}`])}</em>` : ''}</div>`).join('')}</div></section>
       <section><h3>Arena</h3><div class="sp-opts sp-arenas">${Object.entries(ARENAS).map(([id, a]) => `<div class="sp-opt sp-arena ${p.arena === id ? 'on' : ''}" data-a="sp-arena" data-id="${id}" tabindex="0" style="--sky:${a.sky};--g:${a.a};--g2:${a.b};--c:${a.c};--rim:${a.rim}"><i class="sp-pic sp-pic-${a.ground}"></i><b>${esc(a.name)}</b><span>${esc(a.sub)}</span></div>`).join('')}</div></section>
+      <section class="sp-online"><h3>Online</h3>
+        <p class="muted">Da 2 a 4 giocatori, ognuno sul suo dispositivo, nella stessa arena (${esc(MODES[duo ? 'classica' : p.mode].name)} · ${esc(ARENAS[p.arena].name)}). Chi crea la stanza fa da host; i posti vuoti li riempiono le rivali del computer.</p>
+        <div class="sp-seg">${[[true, 'Rivali del computer'], [false, 'Solo giocatori']].map(([v, n]) => `<button class="${(p.onlineCpu !== false) === v ? 'on' : ''}" data-a="sp-net-cpu" data-id="${v ? 1 : 0}">${n}</button>`).join('')}</div>
+        <div class="sp-go2"><button class="btn" data-a="sp-net-join">${icon('right')} Entra con un codice</button><button class="btn primary" data-a="sp-net-host">${icon('globe')} Crea una stanza</button></div></section>
       <section class="sp-row2">
         <div>
           <h3>Rivali</h3><div class="sp-seg">${Object.entries(DIFFS).map(([id, d]) => `<button class="${p.diff === id ? 'on' : ''}" data-a="sp-diff" data-id="${id}">${d.name}</button>`).join('')}</div>
@@ -118,12 +123,48 @@ function results(r, p) {
     ${r.missions?.length ? `<ul class="sp-res-miss">${r.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : '✗'}</i><span>${esc(m.text)}</span><em>${m.done ? `+${m.coins}` : ''}</em></li>`).join('')}</ul>` : ''}
     ${r.dailyBonus ? `<div class="sp-res-big">Bonus arena del giorno: <b>+${r.dailyBonus} monete</b></div>` : ''}
     <ol class="sp-res-rank">${r.ranking.slice(0, 8).map((h, i) => `<li class="${h.player >= 0 ? 'me' : ''}" style="--c:${h.color}"><span>${i + 1}</span><i></i><b>${esc(h.name)}</b><em>${h.alive ? fmt(h.len) : r.mode === 'battaglia' ? 'fuori' : '—'}</em></li>`).join('')}</ol>
-    <div class="sp-res-btns"><button class="btn primary" data-a="sp-again">${icon('replay')} Rivincita</button><button class="btn" data-a="sp-back">${icon('left')} Menu Serpentone</button><button class="btn ghost" data-a="sp-hall">${icon('gamepad')} Baso Hub</button></div>
+    <div class="sp-res-btns">${r.online ? `${V.room?.isHost ? `<button class="btn primary" data-a="sp-net-again">${icon('replay')} Rivincita</button>` : '<span class="sp-wait">Aspetta la rivincita dell’host…</span>'}<button class="btn ghost" data-a="sp-net-leave">${icon('left')} Esci dalla stanza</button>` : `<button class="btn primary" data-a="sp-again">${icon('replay')} Rivincita</button><button class="btn" data-a="sp-back">${icon('left')} Menu Serpentone</button><button class="btn ghost" data-a="sp-hall">${icon('gamepad')} Baso Hub</button>`}</div>
     <div class="sp-wallet-s">${icon('coin')} ${fmt(p.coins)} monete: spendile in colori, motivi e cappelli.</div>
   </div></div>`;
 }
 
 function stopGame() { V.game?.destroy(); V.game = null; window.__serpentone = null; }
+function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; try { V.room?.close(); } catch (e) { console.warn(e); } V.room = null; }
+// ---- online: host-authoritative rooms (src/net/lobby.js, src/serpentone/online.js)
+function onlineCfg(room) {
+  const p = spLoad(), seats = room.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat).slice(0, 4);
+  return { game: 'serpentone', order: seats.map((s) => s.seat), names: seats.map((s, i) => String(s.name || '').slice(0, 14) || `Giocatore ${i + 1}`), mode: p.mode === 'duo' ? 'classica' : p.mode, arena: p.arena, diff: p.diff, cpu: p.onlineCpu !== false, seed: (Date.now() & 0xffffff) + 11 };
+}
+function startOnline(room, cfg) {
+  const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1;
+  if (me < 0 || cfg.game !== 'serpentone' || cfg.order.length < 2 || cfg.order.length > 4 || !MODES[cfg.mode] || cfg.mode === 'duo' || !ARENAS[cfg.arena]) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Serpentone.', 'bad'); closeRoom(); V.playing = false; App.refresh(); return; }
+  stopGame();
+  V.net = { room, host: room.isHost, me, order: cfg.order, names: cfg.names, cpu: !!cfg.cpu, looks: cfg.order.map((_, i) => ({ skin: NET_SKINS[i], pattern: 'strisce', hat: 'nessuno' })), cfg };
+  V.daily = null; V.playing = true; V.result = null;
+  try { sfx.ok?.(); } catch {}
+  if (App.cur === 'serpentone') App.refresh();
+}
+function playOnline(room, cfg) {
+  if (V.room !== room) {
+    closeRoom(); V.room = room;
+    V.roomOff.push(room.on('start', (c) => { if (V.room === room) startOnline(room, c); }));
+    V.roomOff.push(room.on('closed', (why) => {
+      if (V.room !== room) return;
+      V.room = null;
+      if (V.playing && V.net && !V.result) {
+        const ov = document.getElementById('sp-over');
+        if (ov) ov.innerHTML = `<div class="sp-pause" role="dialog" aria-label="Stanza chiusa"><h2>Partita interrotta</h2><p>${esc(why === 'host-left' ? 'Chi ha creato la stanza l’ha chiusa.' : why === 'lost' ? 'Collegamento perso.' : 'La stanza è stata chiusa.')}</p><button class="btn primary" data-a="sp-net-leave">${icon('left')} Menu di Serpentone</button></div>`;
+      } else App.toast('Stanza chiusa', 'La stanza online non è più aperta.', 'bad');
+    }));
+  }
+  startOnline(room, cfg);
+}
+async function lobby(mode, extra = {}) {
+  const { openLobby } = await import('../net/lobby.js');
+  const p = spLoad(), m = MODES[p.mode === 'duo' ? 'classica' : p.mode], a = ARENAS[p.arena];
+  openLobby({ game: 'serpentone', title: 'Serpentone online', sub: mode === 'host' ? `${m.name} · ${a.name} · da 2 a 4 giocatori${p.onlineCpu !== false ? ', i posti vuoti li gioca il computer' : ''}.` : 'Arena da 2 a 4, ognuno sul suo dispositivo.', max: 4, min: 2, fast: true, meta: { what: `${m.name} · ${a.name}` }, mode, ...extra,
+    startCfg: (room) => onlineCfg(room), onStart: (room, cfg) => playOnline(room, cfg) });
+}
 
 registerScreen({
   id: 'serpentone', full: true,
@@ -131,12 +172,14 @@ registerScreen({
     if (params?.from) V.from = params.from; else if (params?.to === 'serpentone') V.from = 'launcher';
     if (params?.mode && MODES[params.mode]) { const p = spLoad(); p.mode = params.mode; spSave(p); delete params.mode; }
     if (params?.tab) { V.tab = params.tab; delete params.tab; V.scrollLook = true; }
+    if (params?.join) { V.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); V.playing = false; V.net = null; }
     if (params?.daily && !V.playing) { delete params.daily; V.daily = dailySpec(); V.playing = true; }
     if (params?.quick && !V.playing && !V.quickDone) { V.quickDone = true; V.playing = true; V.daily = null; }
     if (V.playing) return `<div class="sp-stage-full"><div class="sp-root" id="sp-root"><div class="sp-loading">I serpenti escono dalla tana…</div></div><div class="sp-over" id="sp-over"></div></div>`;
     return setup(spLoad());
   },
   async mount() {
+    if (V.join && !V.playing) { const j = V.join; V.join = null; lobby('join', { code: j.code, local: j.local }); return; }
     if (!V.playing) {
       requestAnimationFrame(() => {
         if (V.scrollLook) { V.scrollLook = false; document.querySelector('.sp-look')?.scrollIntoView({ block: 'center' }); }
@@ -149,19 +192,21 @@ registerScreen({
     try { music.setMood?.('voragine'); } catch {}
     const { SerpentoneGame } = await import('../serpentone/game.js');
     if (!V.playing || !root.isConnected) return;
-    const s = getSettings(), D = V.daily;
-    const mode = D ? D.mode : p.mode;
+    const s = getSettings(), D = V.daily, NET = V.net;
+    if (NET && (!V.room || V.room.closed)) { V.playing = false; V.net = null; closeRoom(); App.toast('Stanza chiusa', 'La partita online non è più disponibile.', 'bad'); App.refresh(); return; }
+    const mode = NET ? NET.cfg.mode : D ? D.mode : p.mode;
     const g = V.game = new SerpentoneGame(root, {
-      mode, arena: D ? D.arena : p.arena, diff: D ? D.diff : p.diff, daily: D, tier: gfxTier(), touch: p.touch, boost: p.boost, touchUI: touchUI(),
+      mode, arena: NET ? NET.cfg.arena : D ? D.arena : p.arena, diff: NET ? NET.cfg.diff : D ? D.diff : p.diff, daily: D, net: NET, seed: NET ? NET.cfg.seed : undefined, tier: gfxTier(), touch: p.touch, boost: p.boost, touchUI: touchUI(),
       volume: s.sound === false ? 0 : 0.6,
       looks: [{ skin: p.skin, pattern: p.pattern, hat: p.hat }, { skin: p.skin2 === p.skin ? SKINS.find((k) => k.id !== p.skin && p.owned.skin.includes(k.id))?.id || 'fragola' : p.skin2, pattern: p.pattern, hat: 'nessuno' }],
       onPause: (on) => {
         const ov = document.getElementById('sp-over'); if (!ov) return;
-        ov.innerHTML = on ? `<div class="sp-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2>${g.sim?.missions?.length ? `<ul class="sp-res-miss">${g.sim.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.text)}</span><em>+${m.coins}</em></li>`).join('')}</ul>` : ''}<button class="btn primary" data-a="sp-resume">${icon('play')} Riprendi</button><button class="btn" data-a="sp-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="sp-quit">${icon('left')} Esci</button></div>` : '';
+        ov.innerHTML = on && NET ? `<div class="sp-pause" role="dialog" aria-label="Menu"><h2>Partita online</h2><p>La partita continua anche con questo menu aperto.</p><button class="btn primary" data-a="sp-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="sp-net-leave">${icon('left')} Esci dalla stanza</button></div>` : on ? `<div class="sp-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2>${g.sim?.missions?.length ? `<ul class="sp-res-miss">${g.sim.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.text)}</span><em>+${m.coins}</em></li>`).join('')}</ul>` : ''}<button class="btn primary" data-a="sp-resume">${icon('play')} Riprendi</button><button class="btn" data-a="sp-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="sp-quit">${icon('left')} Esci</button></div>` : '';
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
       onEnd: (r) => {
         const st = spLoad();
+        V.result = r;
         const key = r.daily ? `daily:${r.daily}` : `${r.mode}:${r.arena}`;
         const score = r.mode === 'sopravvivenza' ? r.time : r.best;
         r.record = score > (st.best[key] || 0);
@@ -186,7 +231,7 @@ registerScreen({
     window.__serpentone = g;
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="sp-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn mt16" data-a="sp-back">Indietro</button></div>`; }
   },
-  unmount() { stopGame(); V.playing = false; V.quickDone = false; },
+  unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.net = null; V.result = null; },
   actions: {
     'sp-mode'(el) { const p = spLoad(); p.mode = el.dataset.id; spSave(p); App.refresh(); },
     'sp-arena'(el) { const p = spLoad(); p.arena = el.dataset.id; spSave(p); App.refresh(); },
@@ -208,6 +253,11 @@ registerScreen({
     'sp-again'() { stopGame(); App.refresh(); },
     'sp-quit'() { stopGame(); V.playing = false; App.refresh(); },
     'sp-back'() { stopGame(); V.playing = false; App.refresh(); },
+    'sp-net-cpu'(el) { const p = spLoad(); p.onlineCpu = el.dataset.id === '1'; spSave(p); App.refresh(); },
+    'sp-net-host'() { lobby('host'); },
+    'sp-net-join'() { lobby('choose', { canHost: false }); },
+    'sp-net-again'() { if (V.room?.isHost) V.room.start(onlineCfg(V.room)); },
+    'sp-net-leave'() { stopGame(); closeRoom(); V.playing = false; V.net = null; V.result = null; App.refresh(); },
     'sp-hall'() { stopGame(); V.playing = false; App.go('launcher'); },
   },
 });
