@@ -7,12 +7,12 @@ import { sfx, music } from '../ui/audio.js';
 import { getSettings } from '../engine/state.js';
 import { gfxTier } from '../ui/quality.js';
 import { bsLoad, bsSave, bsStars, bsNext, coinsFor } from '../bastione/store.js';
-import { LEVELS, levelById, endlessLevel, dailyLevel, dailyInfo } from '../bastione/levels.js';
-import { TOWERS, ENEMIES, HEROES, heroById, HERO_MAX, heroCost, SPELLS, WORLDS, DIFFS, diffById, TREE, BRANCHES, treeCost, catchUp } from '../bastione/data.js';
-import { TOWER_ICON, ENEMY_ICON, HERO_ICON, SPELL_ICON, ABILITY_ICON, ICON_COIN, ICON_GEM } from '../bastione/icons.js';
+import { LEVELS, levelById, endlessLevel, dailyLevel, dailyInfo, makeWaves } from '../bastione/levels.js';
+import { TOWERS, ENEMIES, HEROES, heroById, HERO_MAX, heroCost, SPELLS, WORLDS, DIFFS, diffById, TREE, BRANCHES, treeCost, catchUp, FOG_CUT, investCost } from '../bastione/data.js';
+import { TOWER_ICON, ENEMY_ICON, HERO_ICON, SPELL_ICON, ABILITY_ICON, ICON_COIN, ICON_GEM, ICON_FOG } from '../bastione/icons.js';
 import '../bastione/bastione.css';
 
-const V = { playing: false, game: null, from: 'launcher', tab: 'campagna', run: null, result: null, endMap: null };
+const V = { playing: false, game: null, from: 'launcher', tab: 'campagna', run: null, result: null, endMap: null, alm: 'nemici' };
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const N = LEVELS.length;
 const starRow = (n, max = 3) => `<span class="bs-stars">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
@@ -96,19 +96,115 @@ function heroesTab(p) {
       : `<button class="btn ${p.gems >= H.gems ? 'primary' : ''}" data-a="bs-hero-buy" data-id="${H.id}">Sblocca · ${gem(H.gems)}</button>`}
     </section>`;
   }).join('')}</div>
-  <h3 class="bs-h">Incantesimi</h3><div class="bs-spellcards">${SPELLS.map((s) => { const own = p.spells.includes(s.id); return `<section class="bs-card bs-spellcard ${own ? '' : 'locked'}"><div class="bs-face sm">${SPELL_ICON[s.id]}</div><div><b>${esc(s.name)}</b><p>${esc(s.desc)} Ricarica ${s.cd}s · tasto ${s.key}.</p></div>${own ? `<em>${icon('check')}</em>` : `<button class="btn ${p.gems >= s.gems ? 'primary' : ''}" data-a="bs-spell-buy" data-id="${s.id}">Sblocca · ${gem(s.gems)}</button>`}</section>`; }).join('')}</div>`;
+  <h3 class="bs-h">Incantesimi</h3><div class="bs-spellcards">${SPELLS.map((s) => { const own = p.spells.includes(s.id); if (s.fog) return `<section class="bs-card bs-spellcard"><div class="bs-face sm">${SPELL_ICON[s.id]}</div><div><b>${esc(s.name)}</b><p>${esc(s.desc)} Ricarica ${s.cd}s · tasto ${s.key}. Sempre pronta sulle mappe con la nebbia (Palude Nebbiosa).</p></div><em>${icon('check')}</em></section>`; return `<section class="bs-card bs-spellcard ${own ? '' : 'locked'}"><div class="bs-face sm">${SPELL_ICON[s.id]}</div><div><b>${esc(s.name)}</b><p>${esc(s.desc)} Ricarica ${s.cd}s · tasto ${s.key}.</p></div>${own ? `<em>${icon('check')}</em>` : `<button class="btn ${p.gems >= s.gems ? 'primary' : ''}" data-a="bs-spell-buy" data-id="${s.id}">Sblocca · ${gem(s.gems)}</button>`}</section>`; }).join('')}</div>`;
+}
+// ───────── almanac: the enemies met (stats, weaknesses, counters) and the towers
+const DT_NAME = { phys: 'fisico', magic: 'magico', true: 'puro' };
+// what a tower is worth against an enemy type at its third level, per coin spent: [score, reason]
+function towerVs(t, E) { const [v, why] = towerVal(t, E); return [v / investCost(t, 2), why]; }
+function towerVal(t, E) {
+  if (t.mine) return [0, ''];
+  if (E.fly && !t.air) return [0, ''];
+  const st = t.tiers[2];
+  if (t.barracks) {
+    let v = st.men * st.dmg * st.rate * 1.4 * (1 - E.armor * 0.7), why = 'sbarra la strada';
+    if (E.speed >= 2.2) { v *= 1.8; why = 'ferma i velocisti'; }
+    if (E.jump) { v *= 0.35; why = ''; }
+    if (E.stomp || E.boss) { v *= 0.3; why = ''; }
+    return [v, why];
+  }
+  const dm = st.dtype === 'phys' ? 1 - E.armor * (1 - (st.pierce || 0)) : st.dtype === 'magic' ? 1 - E.mres : 1;
+  let v = st.dmg * st.rate * dm * (st.chain ? 1.6 : 1) + (st.poison ? st.poison.dps : 0);
+  let why = st.dtype === 'true' ? 'ignora armatura e magia' : st.dtype === 'magic' && E.armor >= 0.3 ? 'la magia passa l’armatura' : st.pierce && E.armor >= 0.3 ? 'perfora l’armatura' : st.dtype === 'phys' && E.mres >= 0.4 ? 'colpi fisici contro la magia' : '';
+  if (st.splash && !E.boss) { v *= 1 + st.splash * 0.35; if (E.hp <= 160 && !why) why = 'colpisce i gruppi'; }
+  if (st.splash && (E.split || E.summon)) { v *= 1.5; if (!E.boss) why = 'ad area sui piccoli'; }
+  if (st.slow && (E.speed >= 2.2 || E.jump)) { v *= 4; why = E.jump ? 'rallentato salta più corto' : 'rallenta i velocisti'; }
+  if (E.regen && (st.poison || st.burn)) { v *= 2.2; why = 'blocca la rigenerazione'; }
+  if (E.heal && t.target === 'strong') { v *= 1.8; why = 'mira al più forte'; }
+  if (E.shroud && st.chain) { v *= 1.8; why = 'il lampo illumina la nebbia'; }
+  if (E.boss && (t.id === 'cecchino' || t.id === 'veleno')) v *= 1.3;
+  if (E.fly && !why) why = 'colpisce in volo';
+  if (!why) why = 'tanti danni per quel che costa';
+  return [v, why];
+}
+const countersOf = (E) => TOWERS.map((t) => [t, ...towerVs(t, E)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+function weaknesses(E) {
+  const w = [];
+  if (E.armor >= 0.5) w.push('Armatura pesante: i colpi fisici fanno poco, meglio magia e veleno.');
+  else if (E.armor >= 0.2) w.push(`Un po’ corazzato: assorbe il ${Math.round(E.armor * 100)}% dei colpi fisici.`);
+  if (E.mres >= 0.4) w.push('Resiste alla magia: meglio frecce, cannoni e cecchini.');
+  if (!E.armor && !E.mres && !E.boss) w.push('Nessuna difesa: va giù con qualsiasi torre.');
+  if (E.fly) w.push('Vola: lo colpiscono solo Balestra, Gelo, Tesla e Cecchino. Passa sopra Caserme e nebbia.');
+  if (E.speed >= 2.2) w.push('Velocissimo: rallentalo con il Gelo o fermalo con una Caserma.');
+  if (E.split) w.push(`Quando cade si divide in ${E.split.n} ${ENEMIES[E.split.type].name}: il danno ad area li pulisce.`);
+  if (E.heal) w.push('Cura i rossi vicini: abbattilo per primo.');
+  if (E.jump) w.push('Salta oltre i difensori ogni pochi secondi; rallentato salta più corto, congelato non salta.');
+  if (E.regen) w.push('Si rigenera se resta 1,5 s senza colpi: veleno e fuoco lo impediscono.');
+  if (E.stomp) w.push('Calpesta i difensori vicini: tienilo lontano dalle Caserme.');
+  if (E.summon) w.push(`Evoca ${ENEMIES[E.summon.type].name} mentre avanza.`);
+  if (E.shroud) w.push('Avvolto da una nebbia che lo segue: disperdila con la Folata o con i lampi della Tesla.');
+  if (E.lives > 1) w.push(`Se raggiunge il Bastione costa ${E.lives} vite.`);
+  return w;
+}
+// the first campaign level where each enemy type shows up (waves, bosses, splits, summons)
+let FIRST = null;
+function firstSeen() {
+  if (FIRST) return FIRST;
+  FIRST = {};
+  for (const L of LEVELS) {
+    const types = new Set((L.waveList || makeWaves(L)).flat().map((g) => g.type));
+    if (L.boss) types.add(L.boss);
+    for (const t of [...types]) { const E = ENEMIES[t]; if (E.split) types.add(E.split.type); if (E.summon) types.add(E.summon.type); }
+    for (const t of types) if (!FIRST[t]) FIRST[t] = L;
+  }
+  return FIRST;
+}
+function almanacTab(p) {
+  const sub = V.alm === 'torri' ? 'torri' : 'nemici';
+  const keys = Object.keys(ENEMIES), seenN = keys.filter((k) => p.seen[k]).length;
+  const head = `<div class="bs-alm-h"><div class="bs-diff" role="tablist" aria-label="Almanacco">${[['nemici', `Nemici · ${seenN}/${keys.length}`], ['torri', `Torri · ${TOWERS.length}`]].map(([id, n]) => `<button role="tab" aria-selected="${sub === id}" class="${sub === id ? 'on' : ''}" data-a="bs-alm" data-id="${id}">${n}</button>`).join('')}</div>
+    <p>${sub === 'nemici' ? 'I rossi che hai già incontrato: statistiche, punti deboli e le torri che li fermano meglio. Gli altri restano un mistero finché non li vedi in campo.' : 'Ogni torre ha 3 livelli e 2 specializzazioni. Valori di base, prima dei potenziamenti.'}</p></div>`;
+  if (sub === 'torri') return head + towersPage(p);
+  const F = firstSeen();
+  return head + `<div class="bs-alm">${keys.map((k) => {
+    const E = ENEMIES[k], seen = p.seen[k], L = F[k];
+    if (!seen) return `<section class="bs-card bs-alm-e unseen"><div class="bs-alm-top"><span class="bs-face sm">${ENEMY_ICON[k]}</span><div><b>???</b><small>${L ? `Lo incontrerai nel mondo ${L.world + 1}${E.boss ? ' (capo)' : ''}.` : 'Non ancora incontrato.'}</small></div></div></section>`;
+    const stats = [['Vita', fmt(E.hp)], ['Velocità', `${E.speed.toFixed(1)} m/s`], ['Armatura', `${Math.round(E.armor * 100)}%`], ['Res. magica', `${Math.round(E.mres * 100)}%`], ['Oro', fmt(E.gold)], ['Vite', E.lives]];
+    const cs = countersOf(E);
+    return `<section class="bs-card bs-alm-e ${E.boss ? 'boss' : ''}" style="--c:${E.color}"><div class="bs-alm-top"><span class="bs-face sm">${ENEMY_ICON[k]}</span><div><b>${esc(E.name)}</b><small>${E.boss ? 'Capo · ' : ''}${E.fly ? 'Volante · ' : ''}${L ? `dal livello ${L.id}` : ''}</small></div></div>
+      <p>${esc(E.desc)}</p>
+      <ul class="bs-alm-st">${stats.map(([a, b]) => `<li><span>${a}</span><b>${b}</b></li>`).join('')}</ul>
+      <div class="bs-alm-k">Punti deboli</div><ul class="bs-alm-w">${weaknesses(E).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+      <div class="bs-alm-k">Torri consigliate</div><div class="bs-alm-c">${cs.map(([t, , why]) => `<span title="${esc(t.name)}">${TOWER_ICON[t.id]}<b>${esc(t.name)}</b>${why ? `<small>${esc(why)}</small>` : ''}</span>`).join('')}</div>
+    </section>`;
+  }).join('')}</div>`;
+}
+function towersPage(p) {
+  const st = (o) => [o.men ? `${o.men} difensori da ${o.hp} vita, ${o.dmg} danni` : o.dmg != null ? `${fmt(o.dmg)} danni` : '', o.rate && !o.men ? `${o.rate}/s` : '', o.range ? `${o.range} m` : '', o.splash ? `area ${o.splash} m` : '', o.poison ? `veleno ${o.poison.dps}/s` : '', o.slow ? `rallenta ${Math.round(o.slow.f * 100)}%` : '', o.chain ? `salta su ${o.chain.n}` : '', o.gold ? `+${o.gold} oro ogni ${o.every}s` : ''].filter(Boolean).join(' · ');
+  const fogNote = { tesla: 'Nebbia: il lampo illumina il banco colpito per 2 s.', mortaio: 'Nebbia: le fiamme del Napalm la diradano.', balestra: 'Nebbia: i nemici incendiati dalle Frecce di fuoco si vedono.', caserma: 'Nebbia: i difensori combattono corpo a corpo, la nebbia non li disturba.' };
+  return `<div class="bs-guide">${TOWERS.map((t, i) => {
+    const good = Object.keys(ENEMIES).filter((k) => countersOf(ENEMIES[k]).some(([x]) => x === t));
+    const s0 = t.tiers[0];
+    return `<section class="bs-card bs-gt" style="--c:${t.color}"><div class="bs-gt-h"><span class="bs-face sm">${TOWER_ICON[t.id]}</span><div><b>${esc(t.name)}</b><small>${esc(t.short)} · tasto ${i + 1}</small></div></div>
+      <div class="bs-gt-tags">${s0.dtype ? `<span>Danno ${DT_NAME[s0.dtype]}</span>` : ''}${t.air ? '<span>Contraerea</span>' : t.mine ? '' : '<span>Solo a terra</span>'}${s0.range && !t.barracks ? `<span>Nella nebbia ${(s0.range * FOG_CUT).toFixed(1)} m</span>` : ''}</div>
+      <ol>${t.tiers.map((x, k) => `<li><span>Liv. ${k + 1}</span><b>${st(x)}</b><em>${coin(x.cost)}</em></li>`).join('')}</ol>
+      <div class="bs-gspec">${t.spec.map((x) => `<div><b>${esc(x.name)}</b><small>${esc(x.desc)}</small><em>${coin(x.cost)}</em></div>`).join('')}</div>
+      ${fogNote[t.id] ? `<p class="bs-gt-n">${ICON_FOG}<span>${esc(fogNote[t.id])}</span></p>` : ''}
+      ${good.length ? `<div class="bs-alm-k">Ottima contro</div><div class="bs-gt-good">${good.map((k) => (p.seen[k] ? `<span title="${esc(ENEMIES[k].name)}">${ENEMY_ICON[k]}</span>` : '<span class="unseen" title="Non ancora incontrato">?</span>')).join('')}</div>` : ''}
+    </section>`;
+  }).join('')}</div>`;
 }
 function guideTab(p) {
-  const st = (o) => [o.dmg != null && !o.men ? `${fmt(o.dmg)} danni` : '', o.rate ? `${o.rate}/s` : '', o.range ? `${o.range} m` : '', o.men ? `${o.men}×${o.hp} vita` : '', o.gold ? `+${o.gold} oro/${o.every}s` : ''].filter(Boolean).join(' · ');
-  return `<h3 class="bs-h">Torri · 3 livelli e 2 specializzazioni ciascuna</h3><div class="bs-guide">${TOWERS.map((t, i) => `<section class="bs-card bs-gt" style="--c:${t.color}"><div class="bs-gt-h"><span class="bs-face sm">${TOWER_ICON[t.id]}</span><div><b>${esc(t.name)}</b><small>${esc(t.short)} · tasto ${i + 1}${t.air ? ' · contraerea' : ''}</small></div></div>
-      <ol>${t.tiers.map((x, k) => `<li><span>Liv. ${k + 1}</span><b>${st(x)}</b><em>${coin(x.cost)}</em></li>`).join('')}</ol>
-      <div class="bs-gspec">${t.spec.map((s) => `<div><b>${esc(s.name)}</b><small>${esc(s.desc)}</small><em>${coin(s.cost)}</em></div>`).join('')}</div></section>`).join('')}</div>
-    <h3 class="bs-h">Nemici</h3><div class="bs-bestiary">${Object.entries(ENEMIES).filter(([k]) => k !== 'mini').map(([k, E]) => { const seen = p.seen[k]; return `<div class="bs-card bs-foe ${seen ? '' : 'unseen'}"><span class="bs-face sm">${ENEMY_ICON[k]}</span><div><b>${seen ? esc(E.name) : '???'}</b><small>${seen ? esc(E.desc) : 'Non ancora incontrato.'}</small>${seen ? `<em>${E.fly ? 'Volante · ' : ''}${E.armor ? `armatura ${Math.round(E.armor * 100)}% · ` : ''}${E.mres ? `resistenza magica ${Math.round(E.mres * 100)}% · ` : ''}${E.lives} ${E.lives > 1 ? 'vite' : 'vita'}</em>` : ''}</div></div>`; }).join('')}</div>
+  return `<h3 class="bs-h">Come si gioca</h3><div class="bs-card bs-how">
+      <div><b>Ondate</b><span>Prima della battaglia costruisci con calma. Tra un’ondata e l’altra, all’ingresso della strada compare un cerchio con il conto alla rovescia e i nemici in arrivo: toccalo (o premi <span class="kbd">N</span>) per chiamare subito l’ondata. Più presto la chiami, più oro ricevi.</span></div>
+      <div><b>Nebbia</b><span>Nella Palude Nebbiosa i banchi di nebbia accecano le torri: si spara dentro o fuori da un banco solo al ${Math.round(FOG_CUT * 100)}% della gittata. I volanti passano sopra, i nemici in fiamme si vedono. La Folata di vento (<span class="kbd">R</span>), il fuoco a terra e i lampi della Tesla la diradano per un po’.</span></div>
+      <div><b>Stelle</b><span>★ vinci · ★★ con almeno 10 vite · ★★★ perdendo al massimo 2 vite. Le stelle nuove valgono gemme; le monete premiano ogni partita.</span></div>
+      <div><b>Almanacco</b><span>Nemici incontrati, punti deboli e torri consigliate: li trovi nella scheda Almanacco.</span></div>
+    </div>
     <h3 class="bs-h">Comandi</h3><div class="bs-card bs-how">
       <div><b>Tocco / mouse</b><span>Tocca una piazzola per costruire, una torre per potenziarla o venderla. Trascina per spostare la vista, pizzica o usa la rotella per lo zoom. Tocca il sentiero per mandare l’eroe.</span></div>
-      <div><b>Tastiera</b><span><span class="kbd">1</span>–<span class="kbd">9</span> torri · <span class="kbd">Tab</span> scorri le piazzole · <span class="kbd">U</span> potenzia · <span class="kbd">V</span> vendi · <span class="kbd">T</span> bersaglio · <span class="kbd">N</span> prossima ondata · <span class="kbd">Spazio</span> pausa · <span class="kbd">F</span> velocità · <span class="kbd">H</span> eroe · <span class="kbd">Z</span> <span class="kbd">X</span> abilità · <span class="kbd">Q</span> <span class="kbd">W</span> <span class="kbd">E</span> incantesimi · frecce e <span class="kbd">+</span> <span class="kbd">-</span> per la vista</span></div>
+      <div><b>Tastiera</b><span><span class="kbd">1</span>–<span class="kbd">9</span> torri · <span class="kbd">Tab</span> scorri le piazzole · <span class="kbd">U</span> potenzia · <span class="kbd">V</span> vendi · <span class="kbd">T</span> bersaglio · <span class="kbd">N</span> prossima ondata · <span class="kbd">Spazio</span> pausa · <span class="kbd">F</span> velocità · <span class="kbd">H</span> eroe · <span class="kbd">Z</span> <span class="kbd">X</span> abilità · <span class="kbd">Q</span> <span class="kbd">W</span> <span class="kbd">E</span> <span class="kbd">R</span> incantesimi · frecce e <span class="kbd">+</span> <span class="kbd">-</span> per la vista</span></div>
       <div><b>Controller</b><span>Levetta sinistra: cursore · A: azione · B: annulla · X: prossima ondata · Y: eroe · LB/RB: incantesimi · grilletti: zoom · levetta destra: vista · Start: menu · Select: velocità</span></div>
-      <div><b>Stelle</b><span>★ vinci · ★★ con almeno 10 vite · ★★★ perdendo al massimo 2 vite. Le stelle nuove valgono gemme; le monete premiano ogni partita.</span></div>
     </div>`;
 }
 function optTab(p) {
@@ -127,7 +223,8 @@ const TABS = [
   { id: 'modalita', name: 'Modalità', icon: 'star', render: modesTab },
   { id: 'potenziamenti', name: 'Potenziamenti', icon: 'wrench', render: treeTab },
   { id: 'eroi', name: 'Eroi', icon: 'shield', render: heroesTab },
-  { id: 'guida', name: 'Guida', icon: 'book', render: guideTab },
+  { id: 'almanacco', name: 'Almanacco', icon: 'book', render: almanacTab },
+  { id: 'guida', name: 'Guida', icon: 'help', render: guideTab },
   { id: 'opzioni', name: 'Opzioni', icon: 'sliders', render: optTab },
 ];
 function menu(p) {
@@ -232,6 +329,7 @@ registerScreen({
   unmount() { stopGame(); V.playing = false; V.quickDone = false; },
   actions: {
     'bs-tab'(el) { V.tab = el.dataset.id; sfx.click?.(); App.refresh(); },
+    'bs-alm'(el) { V.alm = el.dataset.id; sfx.select?.(); App.refresh(); },
     'bs-play'(el) { stopGame(); startLevel(el.dataset.id); },
     'bs-diff'(el) { const p = bsLoad(); p.diff = el.dataset.id; bsSave(p); sfx.select?.(); App.refresh(); },
     'bs-daily'() { startDaily(); },

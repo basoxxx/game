@@ -46,9 +46,15 @@ async function playOut(page, maxS = 1500) {
   const page = await newPage(1440, 900);
   await page.goto(BASE + '?game=bastione'); await page.waitForSelector('.bs-menu'); await page.waitForTimeout(900);
   ok((await page.locator('.bs-hero-card h2').textContent()) === 'Il ponte del mulino', 'menu shows level 1');
-  ok(await page.locator('.bs-node').count() === 24, '24 level nodes on the map');
+  ok(await page.locator('.bs-node').count() === 30, '30 level nodes on the map (5 worlds)');
   await shot(page, '1440x900-menu');
-  for (const t of ['modalita', 'potenziamenti', 'eroi', 'guida', 'opzioni']) { await page.click(`[data-a=bs-tab][data-id=${t}]`); await page.waitForTimeout(700); if (t === 'eroi' || t === 'modalita') await shot(page, `1440x900-tab-${t}`); }
+  for (const t of ['modalita', 'potenziamenti', 'eroi', 'almanacco', 'guida', 'opzioni']) { await page.click(`[data-a=bs-tab][data-id=${t}]`); await page.waitForTimeout(700); if (t === 'eroi' || t === 'modalita' || t === 'almanacco') await shot(page, `1440x900-tab-${t}`); }
+  // almanac on a fresh save: nothing seen yet → every enemy is a mystery; the towers page lists all 9
+  await page.click('[data-a=bs-tab][data-id=almanacco]'); await page.waitForTimeout(300);
+  ok(await page.locator('.bs-alm-e.unseen').count() === await page.locator('.bs-alm-e').count(), 'almanac: unseen enemies are hidden');
+  await page.click('[data-a=bs-alm][data-id=torri]'); await page.waitForTimeout(300);
+  ok(await page.locator('.bs-gt').count() === 9, 'almanac: towers page lists the 9 towers');
+  await page.click('[data-a=bs-alm][data-id=nemici]');
   await page.click('[data-a=bs-tab][data-id=campagna]');
   await page.click('.bs-hero-card .btn.primary');
   await waitGame(page);
@@ -130,6 +136,54 @@ for (const [w, h, mobile, lvl] of [[1440, 900, false, 18], [1024, 768, true, 12]
   ok(r.win || r.wave >= 4, `${w}x${h} level ${lvl}: ${r.win ? `won ★${r.stars}` : `lost at wave ${r.wave}`} (lives ${r.lives})`);
   await page.waitForTimeout(600);
   await shot(page, `${w}x${h}-results`);
+  await page.close();
+}
+// ── 2b. world 5 (Palude Nebbiosa): fog, the Folata spell, the early-call rings, the new enemies in the almanac
+{
+  const swamp = { ...late, stars: Object.fromEntries(Array.from({ length: 29 }, (_, i) => [i + 1, 3])), seen: { ...late.seen, rospo: 1, melma: 1 } };
+  const page = await newPage(1440, 900, false, swamp);
+  await page.goto(BASE + '?game=bastione'); await page.waitForSelector('.bs-menu'); await page.waitForTimeout(700);
+  ok((await page.locator('.bs-hero-card h2').textContent()) === 'Trono della Strega', 'menu: level 30 is next');
+  await page.click('[data-a=bs-tab][data-id=almanacco]'); await page.waitForTimeout(400);
+  const alm = await page.evaluate(() => [...document.querySelectorAll('.bs-alm-e:not(.unseen) b')].map((b) => b.textContent));
+  ok(alm.includes('Saltarospo') && alm.includes('Melmoso') && !alm.includes('Strega delle Nebbie'), `almanac shows the swamp enemies met (${alm.length} seen)`);
+  ok(await page.locator('.bs-alm-e:not(.unseen) .bs-alm-c span').count() >= alm.length * 2, 'almanac: counter towers for every seen enemy');
+  await shot(page, '1440x900-almanacco-palude');
+  await page.click('[data-a=bs-tab][data-id=campagna]');
+  await page.evaluate(() => window.__bastione.play(27)); await waitGame(page); await page.waitForTimeout(1000);
+  const f0 = await page.evaluate(() => { const S = window.__bastione.game.sim; return { fog: S.fog.length, spells: S.spells.map((s) => s.def.id).join(), rings: document.querySelectorAll('.bs-entry').length }; });
+  ok(f0.fog === 3 && f0.spells.includes('vento'), `level 27: ${f0.fog} fog patches, spells ${f0.spells}`);
+  ok(f0.rings === 1, 'early-call ring shown at the road entry before the first wave');
+  // a tower in the fog shoots at 60%: compare the range ring with the tower's stat
+  const fogTower = await page.evaluate(() => { const g = window.__bastione.game, S = g.sim; const sl = S.slots.find((q) => S.fogAt(q.x, q.z)); if (!sl) return null; S.build(sl.i, 'balestra'); S.step(1 / 60); g.openSlot(sl.i); return { scale: g.range.scale.x, range: S.stat(S.slots[sl.i].tower).range, fogRow: !!document.querySelector('#bs-pop .bs-st')?.textContent.includes('nebbia') }; });
+  ok(!fogTower || (Math.abs(fogTower.scale - fogTower.range * 0.6) < 0.01 && fogTower.fogRow), `a tower in the fog shows its cut range (${fogTower ? `${fogTower.scale.toFixed(2)} of ${fogTower.range}` : 'no fog spot'})`);
+  await page.evaluate(() => window.__bastione.game.deselect());
+  await page.click('.bs-entry'); await page.waitForTimeout(200);
+  ok(await page.evaluate(() => window.__bastione.game.sim.state === 'play'), 'tapping the entry ring starts the wave');
+  // play on, then between waves call early: gold bonus
+  await page.evaluate(() => { window.__bastione.autoplay(true); window.__bastione.step(1 / 30, 30 * 70); });
+  const early = await page.evaluate(() => { const g = window.__bastione.game, S = g.sim; for (let i = 0; i < 30 * 60 && !(S.canCallWave() && S.earlyBonus() >= 10); i++) window.__bastione.step(1 / 30); const b = S.earlyBonus(), g0 = S.gold, w = S.wave; g.callWave(); return { b, dg: S.gold - g0, w0: w, w1: S.wave }; });
+  ok(early.w1 === early.w0 + 1 && early.dg === early.b && early.b > 0, `early call: wave ${early.w0}→${early.w1}, +${early.dg} gold`);
+  // the Folata clears a fog patch
+  const v = await page.evaluate(() => { const g = window.__bastione.game, S = g.sim, f = S.fog[0]; S.spells.find((s) => s.def.id === 'vento').cd = 0; g.armKey('R'); g.tap(f.x, f.z); return { rev: f.rev, cd: S.spells.find((s) => s.def.id === 'vento').cd }; });
+  ok(v.rev > 10 && v.cd > 0, `Folata (R) clears the fog for ${v.rev.toFixed(0)} s`);
+  await page.evaluate(() => window.__bastione.step(1 / 30, 30 * 2)); await page.waitForTimeout(1500);
+  await shot(page, '1440x900-palude-play');
+  const { r } = await playOut(page, 2400);
+  ok(r.win, `level 27 played out: ${r.win ? `won ★${r.stars}` : `lost at wave ${r.wave}`} (lives ${r.lives})`);
+  await page.close();
+}
+// boss of world 5: the shroud follows the Strega
+{
+  const page = await newPage(390, 844, true, { ...late, stars: Object.fromEntries(Array.from({ length: 29 }, (_, i) => [i + 1, 3])) });
+  await page.goto(BASE + '?game=bastione'); await page.waitForSelector('.bs-menu'); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__bastione.play(30)); await waitGame(page); await page.waitForTimeout(800);
+  const b = await page.evaluate(() => { const g = window.__bastione.game, S = g.sim; g.autoplay(true); for (let i = 0; i < 30 * 1500 && !S.enemies.some((e) => e.def.boss) && !S.over(); i++) window.__bastione.step(1 / 30); const e = S.enemies.find((x) => x.def.boss); window.__bastione.step(1 / 30, 30 * 4); const f = S.fog.find((x) => x.follow); return { boss: e?.type, follows: !!f && Math.hypot(f.x - e.x, f.z - e.z) < 0.5, fogged: e?.fogged || (f?.rev > 0) }; });
+  ok(b.boss === 'strega' && b.follows, `level 30: ${b.boss} arrives wrapped in her fog (follows ${b.follows})`);
+  await page.waitForTimeout(1500);
+  await shot(page, '390x844-strega');
+  const { r } = await playOut(page, 2400);
+  ok(r.win || r.wave >= 10, `level 30 (390x844): ${r.win ? `won ★${r.stars}` : `lost at wave ${r.wave}`}`);
   await page.close();
 }
 // ── 3. touch: the first tap on a tower previews range + stats, the second tap (or "Costruisci") pays; selling right after building is free
