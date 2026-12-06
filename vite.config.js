@@ -19,7 +19,7 @@ function swPlugin() {
       const links = [...html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)].map((m) => m[1]);
       const shell = ['./', 'index.html', ...links];
       const fonts = emitted.filter((f) => /\.woff2$/.test(f) && /latin-(?!ext)/.test(f));
-      const covers = existsSync(join(outDir, 'covers')) ? readdirSync(join(outDir, 'covers')).map((f) => 'covers/' + f) : [];
+      const covers = existsSync(join(outDir, 'covers')) ? readdirSync(join(outDir, 'covers')).filter((f) => /-480\.webp$/.test(f)).map((f) => 'covers/' + f) : [];
       const hashed = emitted.filter((f) => f !== 'index.html');
       const id = createHash('sha1').update(html).update(hashed.filter((f) => /\.(js|css)$/.test(f)).sort().join()).digest('hex').slice(0, 10);
       const out = readFileSync(sw, 'utf8').replace('__BUILD_ID__', id)

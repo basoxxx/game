@@ -17,6 +17,12 @@ export const MISSION_HEAD = [
   { id: 10, name: 'Il deposito', sky: 'smeraldo' },
   { id: 11, name: 'Caccia all’asso', sky: 'viola' },
   { id: 12, name: 'Leviatano', sky: 'viola' },
+  { id: 13, name: 'Campo minato', sky: 'brace' },
+  { id: 14, name: 'Le gemelle', sky: 'ghiaccio' },
+  { id: 15, name: 'Tempesta di sassi', sky: 'oro' },
+  { id: 16, name: 'Assedio alla Polaris', sky: 'smeraldo' },
+  { id: 17, name: 'Silenzio radio', sky: 'viola' },
+  { id: 18, name: 'Doppia corazzata', sky: 'viola' },
 ];
 export class Rng {
   constructor(seed = 1) { this.s = (seed >>> 0) || 0x9e3779b9; }

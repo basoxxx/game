@@ -128,7 +128,7 @@ export const SEAT_COLORS = ['#ff7a2f', '#36e0ff', '#a6ff4d', '#ff4fd8'];
 
 // ---------- arenas (names only here; geometry lives in levels.js)
 
-// ---------- campaign: 18 missions (3 chapters, a boss at 6 / 12 / 18). pool = enemy types allowed,
+// ---------- campaign: 24 missions (3 chapters + the Straordinari, a boss at 6 / 12 / 18 / 24). pool = enemy types allowed,
 // lvl = difficulty level fed to the wave composer, par = seconds for the time star, hurt = damage for the
 // damage star
 export const MISSIONS = [
@@ -150,10 +150,17 @@ export const MISSIONS = [
   { id: 16, arena: 'hangar', name: 'Depressurizzazione', waves: 12, lvl: 10, pool: ENEMY_IDS, par: 380, hurt: 120, tip: 'Usa il portellone: spinge via anche i Guasti.' },
   { id: 17, arena: 'hangar', name: 'Ultima linea', waves: 11, lvl: 10, pool: ENEMY_IDS, par: 400, hurt: 120, tip: 'Le élite arrivano più spesso: tieni pronto il gadget.' },
   { id: 18, arena: 'nucleo', name: 'Il Custode', waves: 6, lvl: 11, pool: ['rotella', 'sputa', 'botto', 'cecchino', 'saldatore'], boss: 'custode', par: 380, hurt: 120, tip: 'Il Custode si teletrasporta e crea copie: la vera ha la corona.' },
+  // ---- Straordinari (19-24): si aprono dopo la campagna. twist = variante fissa, weapon = arma obbligata, weapons = casse limitate, bosses = boss uno dopo l'altro
+  { id: 19, arena: 'serra', name: 'Solo rimbalzi', extra: true, waves: 9, lvl: 6, twist: 'rimbalzi', weapon: 'sega', weapons: ['sega', 'chiodi'], pool: ['rotella', 'sputa', 'ariete', 'botto', 'scudato'], par: 300, hurt: 90, tip: 'Hai solo la Sega: ogni colpo rimbalza sui muri. Fai sponda per colpire chi si ripara.' },
+  { id: 20, arena: 'magazzino', name: 'Notte delle élite', extra: true, waves: 8, lvl: 5, twist: 'elite', pool: ['rotella', 'sputa', 'ariete', 'botto', 'saldatore'], par: 330, hurt: 100, tip: 'Un’élite in ogni ondata, veloce, corazzata o a scissione: sfrutta i barili.' },
+  { id: 21, arena: 'reattore', name: 'Cannone di vetro', extra: true, waves: 9, lvl: 6, twist: 'vetro', pool: ['rotella', 'sputa', 'scudato', 'cecchino', 'botto'], par: 320, hurt: 25, tip: 'Hai 40 di vita ma fai danni doppi: non farti toccare, nemmeno dal laser.' },
+  { id: 22, arena: 'condotti', name: 'Sciame nei condotti', extra: true, waves: 10, lvl: 9, twist: 'sciame', pool: ['rotella', 'botto', 'ariete', 'scudato', 'saldatore', 'nido'], par: 360, hurt: 110, tip: 'Il doppio dei Guasti con metà vita: armi ad area e corridoi stretti.' },
+  { id: 23, arena: 'hangar', name: 'Turbo hangar', extra: true, waves: 10, lvl: 10, twist: 'turbo', pool: ENEMY_IDS, par: 340, hurt: 120, tip: 'Tutto va più veloce, tu compreso: attento ai pozzi e al portellone.' },
+  { id: 24, arena: 'nucleo', name: 'Doppio boss', extra: true, waves: 7, lvl: 11, boss: 'custode', bosses: ['trebbia', 'custode'], pool: ['rotella', 'sputa', 'botto', 'cecchino', 'saldatore'], par: 420, hurt: 140, tip: 'La Trebbia e subito dopo il Custode, senza pause: tieni da parte il gadget per il secondo.' },
 ];
 
 export const MODES = {
-  campagna: { name: 'Campagna', icon: 'flag', sub: '18 missioni in 6 arene, 3 boss e 3 stelle per missione.' },
+  campagna: { name: 'Campagna', icon: 'flag', sub: '24 missioni in 6 arene, 3 boss e 3 stelle per missione, più sei sfide straordinarie.' },
   sopravvivenza: { name: 'Sopravvivenza', icon: 'shield', sub: 'Ondate infinite: quanto resisti? Record per arena.' },
   giornaliera: { name: 'Sfida del giorno', icon: 'calendar', sub: 'Stessa arena, arma e variante per tutti, oggi.' },
 };

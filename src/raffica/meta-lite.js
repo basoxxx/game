@@ -20,6 +20,12 @@ export const MISSION_HEAD = [
   { id: 16, arena: 'hangar', name: 'Depressurizzazione' },
   { id: 17, arena: 'hangar', name: 'Ultima linea' },
   { id: 18, arena: 'nucleo', name: 'Il Custode' },
+  { id: 19, arena: 'serra', name: 'Solo rimbalzi' },
+  { id: 20, arena: 'magazzino', name: 'Notte delle élite' },
+  { id: 21, arena: 'reattore', name: 'Cannone di vetro' },
+  { id: 22, arena: 'condotti', name: 'Sciame nei condotti' },
+  { id: 23, arena: 'hangar', name: 'Turbo hangar' },
+  { id: 24, arena: 'nucleo', name: 'Doppio boss' },
 ];
 export const WEAPON_NAMES = {chiodi: 'Sparachiodi', spargi: 'Spargitore', bulloni: 'Lanciabulloni', sega: 'Sega rimbalzina', arco: 'Arco voltaico', laser: 'Laser a filo', droni: 'Sciame di droni' };
 export const WEAPON_IDS = Object.keys(WEAPON_NAMES);

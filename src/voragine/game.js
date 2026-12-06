@@ -93,12 +93,13 @@ function groundTexture(city, renderer) {
     g.fillStyle = col.walk; g.fillRect(P(b.x0), P(b.z0), BLOCK * k, BLOCK * k);
     // kerb line
     g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 0.18 * k; g.strokeRect(P(b.x0) + 1, P(b.z0) + 1, BLOCK * k - 2, BLOCK * k - 2);
-    const inner = b.type === 'park' || b.type === 'res' ? col.grass : b.type === 'plaza' || b.type === 'landmark' || b.type === 'rink' ? col.tile : b.type === 'parking' || b.type === 'yard' ? col.asph : b.type === 'dock' ? col.water : col.conc;
+    const sea = b.type === 'dock' || b.type === 'pier';
+    const inner = b.type === 'park' || b.type === 'res' ? col.grass : b.type === 'beach' ? col.sand : b.type === 'plaza' || b.type === 'landmark' || b.type === 'rink' ? col.tile : b.type === 'parking' || b.type === 'yard' ? col.asph : sea ? col.water : col.conc;
     g.fillStyle = inner; g.fillRect(P(b.x0 + 2.4), P(b.z0 + 2.4), (BLOCK - 4.8) * k, (BLOCK - 4.8) * k);
     // soft occlusion where the pavement meets the inner lot
     const grd = (x0, y0, x1, y1) => { const gg = g.createLinearGradient(P(x0), P(y0), P(x1), P(y1)); gg.addColorStop(0, 'rgba(0,0,0,.16)'); gg.addColorStop(1, 'rgba(0,0,0,0)'); return gg; };
     const i0 = b.x0 + 2.4, i1 = b.x0 + BLOCK - 2.4, j0 = b.z0 + 2.4, j1 = b.z0 + BLOCK - 2.4;
-    if (b.type !== 'dock') {
+    if (!sea) {
       g.fillStyle = grd(i0, j0, i0, j0 + 1.2); g.fillRect(P(i0), P(j0), (i1 - i0) * k, 1.2 * k);
       g.fillStyle = grd(i0, j0, i0 + 1.2, j0); g.fillRect(P(i0), P(j0), 1.2 * k, (j1 - j0) * k);
     }
@@ -108,7 +109,10 @@ function groundTexture(city, renderer) {
     if (b.type === 'yard') { g.strokeStyle = 'rgba(255,214,0,.55)'; g.lineWidth = 0.2 * k; for (const z of [-5.8, 0, 5.8]) { g.beginPath(); g.moveTo(P(b.x0 + 3), P(b.z0 + BLOCK / 2 + z)); g.lineTo(P(b.x0 + BLOCK - 3), P(b.z0 + BLOCK / 2 + z)); g.stroke(); } }
     if (b.type === 'res') { g.fillStyle = 'rgba(0,0,0,.07)'; for (let i = -1; i <= 1; i++) g.fillRect(P(b.x0 + BLOCK / 2 + i * 9 - 0.7), P(b.z0 + 2.4), 1.4 * k, (BLOCK - 4.8) * k); }
     if (b.type === 'rink') { g.fillStyle = '#cfe9f7'; const x = b.x0 + 4.5, z = b.z0 + 6, w = BLOCK - 9, h = BLOCK - 12; g.fillRect(P(x), P(z), w * k, h * k); g.strokeStyle = '#ffffff'; g.lineWidth = 0.5 * k; g.strokeRect(P(x), P(z), w * k, h * k); g.strokeStyle = 'rgba(80,140,200,.35)'; g.lineWidth = 0.12 * k; for (let i = 0; i < 18; i++) { g.beginPath(); g.ellipse(P(b.x0 + BLOCK / 2), P(b.z0 + BLOCK / 2), (3 + i * 0.5) * k, (2 + i * 0.32) * k, 0, 0, Math.PI * 2); g.stroke(); } }
-    if (b.type === 'dock') { g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 0.12 * k; for (let i = 0; i < 26; i++) { const x = b.x0 + 3 + ((i * 7.3) % (BLOCK - 7)), z = b.z0 + 3 + ((i * 4.1) % (BLOCK - 7)); g.beginPath(); g.moveTo(P(x), P(z)); g.quadraticCurveTo(P(x + 1), P(z - 0.4), P(x + 2), P(z)); g.stroke(); } g.strokeStyle = '#6b6258'; g.lineWidth = 0.5 * k; g.strokeRect(P(b.x0 + 2.4), P(b.z0 + 2.4), (BLOCK - 4.8) * k, (BLOCK - 4.8) * k); }
+    if (b.type === 'beach') { g.fillStyle = 'rgba(160,125,60,.16)'; for (let i = 0; i < 40; i++) g.fillRect(P(b.x0 + 3 + ((i * 5.7 + (i * i) % 9) % (BLOCK - 7))), P(b.z0 + 3 + ((i * 3.3) % (BLOCK - 7))), 0.5 * k, 0.25 * k); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(P(b.x0 + 2.4), P(b.z0 + BLOCK - 3.6), (BLOCK - 4.8) * k, 1.2 * k); }
+    if (b.type === 'tanks' || b.type === 'factory') { g.strokeStyle = 'rgba(242,210,74,.5)'; g.lineWidth = 0.22 * k; g.strokeRect(P(b.x0 + 3.2), P(b.z0 + 3.2), (BLOCK - 6.4) * k, (BLOCK - 6.4) * k); g.fillStyle = 'rgba(0,0,0,.08)'; for (let i = 0; i < 14; i++) g.fillRect(P(b.x0 + 4 + ((i * 6.1) % (BLOCK - 9))), P(b.z0 + 4 + ((i * 4.7) % (BLOCK - 9))), 2.5 * k, 1.4 * k); }
+    if (b.type === 'pier') { g.fillStyle = '#8a6a48'; g.fillRect(P(b.x0 + BLOCK / 2 - 2), P(b.z0), 4 * k, BLOCK * k); g.fillRect(P(b.x0 + BLOCK / 2 - 6), P(b.z0 + BLOCK - 6), 12 * k, 4 * k); g.strokeStyle = 'rgba(40,25,10,.4)'; g.lineWidth = 0.08 * k; for (let t = 0; t < BLOCK; t += 1) { g.beginPath(); g.moveTo(P(b.x0 + BLOCK / 2 - 2), P(b.z0 + t)); g.lineTo(P(b.x0 + BLOCK / 2 + 2), P(b.z0 + t)); g.stroke(); } }
+    if (sea) { g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 0.12 * k; for (let i = 0; i < 26; i++) { const x = b.x0 + 3 + ((i * 7.3) % (BLOCK - 7)), z = b.z0 + 3 + ((i * 4.1) % (BLOCK - 7)); g.beginPath(); g.moveTo(P(x), P(z)); g.quadraticCurveTo(P(x + 1), P(z - 0.4), P(x + 2), P(z)); g.stroke(); } g.strokeStyle = '#6b6258'; g.lineWidth = 0.5 * k; g.strokeRect(P(b.x0 + 2.4), P(b.z0 + 2.4), (BLOCK - 4.8) * k, (BLOCK - 4.8) * k); }
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.generateMipmaps = true;
@@ -285,7 +289,7 @@ export class VoragineGame {
     const stencilOut = { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.KeepStencilOp, stencilFail: THREE.KeepStencilOp };
     const gmat = new THREE.MeshLambertMaterial({ map: gt.tex, ...stencilOut });
     if (tier !== 'low') {
-      const det = this.tex('../tex/asphalt_02_diff_1k.jpg', false);
+      const det = this.tex('../tex/asphalt_02_diff_1k.webp', false);
       gmat.onBeforeCompile = (sh) => {
         sh.uniforms.uDet = { value: det };
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position.xz;');
@@ -546,7 +550,7 @@ export class VoragineGame {
     shade.position.y = 0.045;
     g.add(mask, well, bottom, shade, rim, glow, band);
     this.scene.add(g);
-    const lab = document.createElement('div'); lab.className = 'vg-lab' + (player ? ' me' : ''); lab.style.setProperty('--c', color); lab.innerHTML = `<b>${name}</b>`;
+    const lab = document.createElement('div'); lab.className = 'vg-lab' + (player ? ' me' : ''); lab.style.setProperty('--c', color); lab.innerHTML = player ? `<b>${name}</b>` : `<i class="vg-arr">➤</i><b>${name}</b>`;
     this.$('vg-labels').appendChild(lab);
     const h = { name, color, rainbow, hue, player: !!player, x, z, vx: 0, vz: 0, pts: 0, r: R0, alive: true, out: false, respawn: 0, g, well, bottom, rim, glow, band, shade, lab, kills: 0, eaten: 0, ai: { t: 0, tx: x, tz: z, wob: this.rand() * 10 }, lvl: 0, depth: 0, pw: null, pulse: 0 };
     this.applyHoleSize(h);
@@ -956,7 +960,7 @@ export class VoragineGame {
     if (short) { this.slow = { t: 0.5, ob }; this.shake = Math.min(1.4, this.shake + 0.5); this.puff(ob.x, ob.z, Math.min(ob.r * 1.1, 16), '#c9bca6'); return; }
     this.slow = { t: 1.7, ob };
     const el = this.$('vg-slow'), tt = this.$('vg-slow-t');
-    if (tt) tt.textContent = ob.k.id === 'landmark' || ob.k.id === 'ship' || ob.k.id === 'bell' ? 'Colossale!' : ob.k.id === 'tower' ? 'Grattacielo giù!' : ob.k.id === 'crane' ? 'Gru inghiottita!' : 'Boccone enorme!';
+    if (tt) tt.textContent = ob.k.id === 'landmark' || ob.k.id === 'ship' || ob.k.id === 'bell' || ob.k.id === 'lighthouse' || ob.k.id === 'chimney' ? 'Colossale!' : ob.k.id === 'tower' ? 'Grattacielo giù!' : ob.k.id === 'crane' ? 'Gru inghiottita!' : 'Boccone enorme!';
     el?.classList.remove('on'); void el?.offsetWidth; el?.classList.add('on');
     this.shake = Math.min(1.4, this.shake + 0.9);
     this.puff(ob.x, ob.z, Math.min(ob.r * 1.3, 18), '#c9bca6');
@@ -1045,6 +1049,8 @@ export class VoragineGame {
     const me = this.me, r = me.r;
     const portrait = this.cam.aspect < 0.9 ? 1.35 : 1;
     const zoom = this.slow ? 0.93 : 1;
+    this.punch = Math.max(0, (this.punch || 0) - dt * 1.5);
+    const pk = this.punch * this.punch * (3 - 2 * this.punch); // eased: a quick pull-back that settles
     const H = (21 + r * 3.3) * portrait * zoom;
     let sx = 0, sz = 0, sy = 0;
     if (this.shake > 0) {
@@ -1056,7 +1062,8 @@ export class VoragineGame {
     this.camT = this.camT || new THREE.Vector3(me.x, 0, me.z);
     this.camT.x += (me.x - this.camT.x) * k; this.camT.z += (me.z - this.camT.z) * k;
     this.camH = snap ? H : this.camH + (H - this.camH) * (1 - Math.exp(-dt * (this.slow ? 3 : 2)));
-    this.cam.position.set(this.camT.x + sx, this.camH + sy, this.camT.z + this.camH * 0.62 + sz);
+    const CH = this.camH * (1 + pk * 0.16);
+    this.cam.position.set(this.camT.x + sx, CH + sy, this.camT.z + CH * 0.62 + sz);
     this.cam.lookAt(this.camT.x + sx * 0.5, 0, this.camT.z - r * 0.15 + sz * 0.5);
     // shadows follow the action
     const sh = this.sun.shadow.camera, ext = 40 + this.camH * 1.3;
@@ -1082,7 +1089,9 @@ export class VoragineGame {
       for (const R of this._rects) if (px > R.l && px < R.r && py > R.t && py < R.b) py = R.t > hgt / 2 ? R.t : R.b;
       const d = Math.hypot(h.x - this.me.x, h.z - this.me.z);
       if (d > 140) { h.lab.style.opacity = 0; continue; }
-      h.lab.classList.add('edge'); h.lab.classList.toggle('danger', h.r > this.me.r * 1.2); h.lab.classList.toggle('prey', this.me.r > h.r * 1.2);
+      const big = h.r > this.me.r * 1.2, small = this.me.r > h.r * 1.2;
+      h.lab.classList.add('edge'); h.lab.classList.toggle('danger', big); h.lab.classList.toggle('prey', small); h.lab.classList.toggle('even', !big && !small);
+      const arr = h.lab.firstChild; if (arr && arr.classList?.contains('vg-arr')) arr.style.transform = `rotate(${Math.atan2(-y, x)}rad)`;
       h.lab.style.opacity = 0.9; h.lab.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
     }
   }
@@ -1120,6 +1129,8 @@ export class VoragineGame {
         this.sfx.level(); this.toast(`Livello ${lvl}! Ora puoi inghiottire: ${KINDS[MILESTONES[lvl - 1]].label}`);
         // celebration: confetti from the rim and a few fireworks above the hole
         this.confetti(me.x, me.z, me.r);
+        // size-up punch: a short zoom-out and a double ring shockwave from the rim
+        this.punch = 1; this.shockwave(me.x, me.z, me.r * 1.05, '#ffffff'); this.later(0.14, () => this.shockwave(this.me.x, this.me.z, this.me.r * 1.05, this.me.color));
         const cols = ['#ffc928', '#ff3d7f', '#2ee6a6', '#1e90ff'];
         for (let i = 0; i < 3; i++) this.later(0.15 + i * 0.22, () => { const a = this.rand() * Math.PI * 2; this.firework(this.me.x + Math.cos(a) * this.me.r * 1.2, 12 + this.me.r * 1.6 + this.rand() * 6, this.me.z + Math.sin(a) * this.me.r * 1.2 - this.me.r * 0.5, cols[(i + lvl) % cols.length], 60, 9 + this.me.r * 0.3); });
       }

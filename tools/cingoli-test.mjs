@@ -175,7 +175,7 @@ const script = (seed) => { const r = rng(seed); return () => [{ mx: r() * 2 - 1,
 
 // ───────── rooms
 {
-  ok(ROOM_COUNT === 30 && LAYOUTS.length >= 12, '30 campaign rooms from 12 layouts');
+  ok(ROOM_COUNT === 40 && LAYOUTS.length >= 18 && ARENAS.length === 8, '40 campaign rooms from 18 layouts, 8 arenas');
   const pars = [], counts = [];
   for (let r = 1; r <= ROOM_COUNT; r++) {
     const room = campaignRoom(r), c = room.cells;

@@ -56,6 +56,7 @@ const fwd = (name, oneShot = false) => (...a) => call((m) => m[name](...a), oneS
 export const sfx = lazyObj('sfx', true);
 export const vsfx = lazyObj('vsfx', true);
 export const osfx = lazyObj('osfx', true);
+export const rsfx = lazyObj('rsfx', true);
 export const tsfx = lazyObj('tsfx', true);
 export const csfx = lazyObj('csfx', true);
 export const music = lazyObj('music', false);

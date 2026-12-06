@@ -51,7 +51,7 @@ for (const C of VPS) {
   await page.screenshot({ path: `${OUT}/${tag}-menu.png` });
   await overflow('menu');
   const roomsShown = await page.$$eval('.cg-room', (e) => e.length);
-  if (roomsShown !== 30) issues.push(`${tag}: ${roomsShown} rooms in the map, expected 30`);
+  if (roomsShown !== 40) issues.push(`${tag}: ${roomsShown} rooms in the map, expected 40`);
   const locked = await page.$$eval('.cg-room.locked', (e) => e.length);
   if (locked < 10) issues.push(`${tag}: expected locked rooms in the map (${locked})`);
   await page.click('[data-a=cg-room][data-id="5"]');

@@ -31,7 +31,7 @@ await page.evaluate((balloon) => {
     <div style="position:absolute;left:84px;top:96px;font-family:var(--qz-font);color:#fff">
       <div style="font-size:26px;letter-spacing:.32em;font-weight:800;color:var(--qz-acc);text-transform:uppercase">Baso Hub · Quiz</div>
       <div style="font-size:150px;line-height:.86;font-weight:900;font-style:italic;text-transform:uppercase;text-shadow:0 10px 30px rgba(0,0,0,.4)">Quiz<br><span style="color:var(--qz-acc)">e Parole</span></div>
-      <div style="margin-top:22px;font-size:30px;font-weight:700;letter-spacing:.04em;color:#cfd6ff">1.300+ domande · Parolina · Impiccato · Anagrammi</div>
+      <div style="margin-top:22px;font-size:30px;font-weight:700;letter-spacing:.04em;color:#cfd6ff">1.700+ domande · Parolina · Impiccato · Anagrammi</div>
     </div>
     <div class="qz-stage" style="position:absolute;left:96px;top:470px;width:760px;padding:22px 26px;border-radius:26px;background:rgba(20,26,58,.92);border:2px solid rgba(255,255,255,.16);box-shadow:0 30px 70px rgba(0,0,0,.5);transform:rotate(-2.5deg)">
       <div class="qz-qhead"><span class="qz-catpill" style="--c:#ff3b3b">🏁 Motori e Formula</span><span class="qz-stars">★★<i>★</i></span><span class="qz-num">3/10</span></div>

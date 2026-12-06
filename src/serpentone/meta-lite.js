@@ -1,7 +1,7 @@
 // Serpentone — the tiny pure part of meta.js (seeded PRNG, day key, daily arena, mode/arena names) so the Baso Hub
 // entry stays light. meta.js re-exports everything from here and builds MODES / ARENAS on these names: results are identical.
 export const MODE_NAMES = { classica: 'Classica', sopravvivenza: 'Sopravvivenza', battaglia: 'Battaglia reale', duo: '2 giocatori' };
-export const ARENA_NAMES = { giardino: 'Giardino', spiaggia: 'Spiaggia', neon: 'Città neon', spazio: 'Stazione spaziale' };
+export const ARENA_NAMES = { giardino: 'Giardino', spiaggia: 'Spiaggia', neon: 'Città neon', spazio: 'Stazione spaziale', vulcano: 'Vulcano', ghiaccio: 'Ghiaccio' };
 // small seeded PRNG (mulberry32): the daily arena and the tests are reproducible
 export function rng(seed) {
   let a = (seed >>> 0) || 1;

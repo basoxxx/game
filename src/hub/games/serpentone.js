@@ -8,7 +8,7 @@ const go = (App, extra = {}) => App.go('serpentone', { from: 'launcher', ...extr
 export default {
   id: 'serpentone', order: 40, category: 'Arcade', section: 'Serpentone', title: 'Serpentone', genre: 'Arcade · serpenti', accent: '#7ddc1f',
   desc: 'Serpenti cartoon in arene colorate: mangia le palline luminose, allungati e fai schiantare le rivali contro il tuo corpo.',
-  stat: () => { const p = spLoad(); return p.games ? `Record ${fmt(p.bestLen)} · ${p.wins} vittorie · ${fmt(p.coins)} monete` : '4 arene, 4 modalità, cappelli e colori da sbloccare'; },
+  stat: () => { const p = spLoad(); return p.games ? `Record ${fmt(p.bestLen)} · ${p.wins} vittorie · ${fmt(p.coins)} monete` : '6 arene, 4 modalità, cappelli e colori da sbloccare'; },
   cover: 'covers/serpentone.webp',
   art: () => `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="#2f7d2a"/><path d="M30 130 C 80 60, 140 160, 190 90 S 270 60, 280 100" stroke="#7ddc1f" stroke-width="26" fill="none" stroke-linecap="round"/><path d="M30 130 C 80 60, 140 160, 190 90 S 270 60, 280 100" stroke="#c6f432" stroke-width="26" fill="none" stroke-linecap="round" stroke-dasharray="10 18"/><circle cx="284" cy="98" r="18" fill="#7ddc1f"/><circle cx="290" cy="90" r="6" fill="#fff"/><circle cx="292" cy="90" r="3" fill="#111"/></svg>`,
   tags: ['arcade','serpenti','arena'], players: { local: [1, 2] },

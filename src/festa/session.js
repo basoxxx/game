@@ -11,7 +11,7 @@ import { VIEWS, boardView, podiumView } from './views/index.js';
 import { MINI, cpuSkill } from './mini/index.js';
 import { SLOT_COLORS } from './mini/base.js';
 import { PartyInput, TouchZones, devById } from './input.js';
-import { newBoard, boardRoll, boardMove, boardAfterMini, boardFinal, MINI_COINS, newTourney, tourneyAfter, boardSnapshot, boardRestore } from './party.js';
+import { newBoard, boardRoll, boardMove, boardAfterMini, boardFinal, MINI_COINS, newTourney, tourneyAfter, boardSnapshot, boardRestore, ITEMS, MAX_ITEMS, canBuy, canUse, boardShop, boardUseItem, cpuShopPick, cpuItemPick, STAR_COST } from './party.js';
 import { blankInput } from './util.js';
 import { charById } from './roster.js';
 import { feLoad, feSave, noteMini, feSaveBoard, feClearBoard } from './store.js';
@@ -24,8 +24,34 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const S = (f) => { try { f(); } catch {} };
 const DT = 1 / 60;
 const ord = (n) => `${n}°`;
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // the action button's label on the phones, per minigame
-const ALABEL = { tiro: 'Tira!', kart: 'Turbo', palloncini: 'Spara', autoscontro: 'Spinta', serpenti: 'Scatto', territorio: 'Spruzzo', bastione: 'Azione', golf: 'Tiro', ingorgo: 'Prendi', officina: 'Prendi', riflessi: 'Ora!', ritmo: 'Batti' };
+const ALABEL = { tiro: 'Tira!', kart: 'Turbo', palloncini: 'Spara', autoscontro: 'Spinta', serpenti: 'Scatto', territorio: 'Spruzzo', bastione: 'Azione', golf: 'Tiro', ingorgo: 'Prendi', officina: 'Prendi', riflessi: 'Ora!', ritmo: 'Batti', bombe: 'Scatto', rigori: 'Tira / tuffo', assalto: 'Onda' };
+// the «come si gioca» card waits for every human to press A (or this many seconds), then counts 3-2-1
+const READY_MAX = 12;
+// control glyphs per device: the four movement keys of each keyboard zone (up, left, down, right)
+const KCROSS = { kb1: ['W', 'A', 'S', 'D'], kb2: ['↑', '←', '↓', '→'], kb3: ['I', 'J', 'K', 'L'], kb4: ['8', '4', '5', '6'] };
+const SVG_STICK = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="3" opacity=".5"/><circle cx="20" cy="20" r="9" fill="currentColor"/><path d="M20 1v5M20 34v5M1 20h5M34 20h5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+const SVG_PHONE = '<svg viewBox="0 0 28 40" aria-hidden="true"><rect x="2" y="2" width="24" height="36" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="10" cy="25" r="4" fill="currentColor"/><circle cx="19" cy="17" r="3" fill="currentColor"/></svg>';
+export function ctlGlyph(dev, kind) {
+  if (kind === 'move') {
+    const K = KCROSS[dev];
+    if (K) return `<span class="fz-g kcross"><kbd class="u">${K[0]}</kbd><kbd>${K[1]}</kbd><kbd>${K[2]}</kbd><kbd>${K[3]}</kbd></span>`;
+    if (dev.startsWith('net')) return `<span class="fz-g stick">${SVG_PHONE}<small>levetta</small></span>`;
+    return `<span class="fz-g stick">${SVG_STICK}${dev === 'touch' ? '<small>levetta</small>' : ''}</span>`;
+  }
+  const d = devById(dev);
+  if (KCROSS[dev]) return `<span class="fz-g"><kbd class="wide">${esc(d.act)}</kbd></span>`;
+  return `<span class="fz-g pbtn"><i>${dev === 'touch' ? 'Tasto' : 'A'}</i></span>`;
+}
+// item icons (board HUD, menus)
+const ITEM_SVG = {
+  dado2: '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="20" height="20" rx="4" fill="#fff" stroke="#333" stroke-width="2"/><rect x="17" y="13" width="20" height="20" rx="4" fill="#ffd23f" stroke="#333" stroke-width="2"/><circle cx="9" cy="15" r="2" fill="#333"/><circle cx="17" cy="23" r="2" fill="#333"/><circle cx="23" cy="19" r="2" fill="#333"/><circle cx="31" cy="27" r="2" fill="#333"/><circle cx="27" cy="23" r="2" fill="#333"/></svg>',
+  ladro: '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M10 34V16a3 3 0 0 1 6 0v-6a3 3 0 0 1 6 0v4a3 3 0 0 1 6 0v4a3 3 0 0 1 6 0v8c0 5-4 8-9 8z" fill="#7a4cff" stroke="#2a1a55" stroke-width="2"/><circle cx="10" cy="9" r="6" fill="#ffd23f" stroke="#a87b00" stroke-width="2"/></svg>',
+  stella: '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="15" fill="none" stroke="#2ec4ff" stroke-width="3" stroke-dasharray="5 4"/><path d="M20 8l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#ffd23f" stroke="#a87b00" stroke-width="1.5"/></svg>',
+  blocco: '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="20" width="4" height="16" fill="#ccc"/><rect x="29" y="20" width="4" height="16" fill="#ccc"/><rect x="3" y="12" width="34" height="9" rx="2" fill="#ff4d6d"/><path d="M9 12l6 9M17 12l6 9M25 12l6 9" stroke="#fff" stroke-width="3"/></svg>',
+};
+const itemIcon = (id) => `<i class="fz-ico">${ITEM_SVG[id] || ''}</i>`;
 
 export class FestaSession {
   constructor(root, cfg, hooks = {}) {
@@ -57,7 +83,7 @@ export class FestaSession {
     if (this.mode === 'board') {
       const R = c.resume && boardRestore(c.resume.B);
       if (R && R.n === this.n) { this.B = R; this.seed = c.resume.seed ?? this.seed; this.miniCount = c.resume.miniCount || 0; this.earned = c.resume.earned || 0; }
-      else this.B = newBoard({ n: this.n, rounds: c.rounds, seed: this.seed, names: this.players.map((p) => p.name), minis: c.minis });
+      else this.B = newBoard({ n: this.n, rounds: c.rounds, seed: this.seed, names: this.players.map((p) => p.name), minis: c.minis, map: c.board });
       this.enterBoard();
     }
     else if (this.mode === 'torneo') { this.T = newTourney({ n: this.n, target: c.target, seed: this.seed, minis: c.minis }); this.announce(this.T.next, () => this.startMini(this.T.next)); }
@@ -81,7 +107,11 @@ export class FestaSession {
     if (this.ph === 'mini') this.miniStep(dt);
     else {
       // menus between minigames: any human action button continues / rolls
-      for (const i of this.humans) { this.input.read(i, this.inp[i]); if (this.inp[i].ap) this.onA(i); }
+      for (const i of this.humans) {
+        this.input.read(i, this.inp[i]);
+        if (this.menu?.owner === i) { const d = this.navTap(i, this.inp[i], dt); if (d >= 0) this.menuMove(d === 0 || d === 3 ? -1 : 1); }
+        if (this.inp[i].ap) this.onA(i);
+      }
     }
     if (this.view) { this.view.update(dt); this.tags(); }
     if (render) this.stage.render(dt); else this.stage.uTime.value += dt;
@@ -90,18 +120,31 @@ export class FestaSession {
   after(t, f) { this.timers.push({ t, f }); }
   press(i) { this.input.virt[i].a = true; this.step(DT, false); this.input.virt[i].a = false; this.step(DT, false); }
   next() { const w = this.wait; if (w) { this.wait = null; w(); } }
+  // stick / arrows as single steps for the menus (held = repeat): 0 up, 1 right, 2 down, 3 left, -1 none
+  navTap(i, inp, dt) {
+    const s = ((this.nav ||= {})[i] ||= { d: -1, t: 0 });
+    const ax = Math.abs(inp.x), ay = Math.abs(inp.y), d = Math.max(ax, ay) > 0.55 ? (ax > ay ? (inp.x > 0 ? 1 : 3) : (inp.y > 0 ? 2 : 0)) : -1;
+    if (d < 0) { s.d = -1; return -1; }
+    if (d !== s.d) { s.d = d; s.t = 0.35; return d; }
+    s.t -= dt; if (s.t <= 0) { s.t = 0.2; return d; }
+    return -1;
+  }
   onA(i) {
+    if (this.menu) { if (this.menu.owner === i) this.menuPick(this.menu.k); return; }
+    if (this.busy) return; // an item or the shop is being shown: the next menu comes by itself
     if (this.ph === 'board' && this.B.phase === 'roll' && this.B.turn === i && !this.rolling) { this.doRoll(); return; }
     if (this.wait) { S(() => sfx.select()); this.next(); }
   }
-  action(a) {
+  action(a, b) {
     if (a === 'pause') this.togglePause();
     else if (a === 'resume') this.togglePause(false);
     else if (a === 'quit') this.hooks.onExit?.('menu');
     else if (a === 'hub') this.hooks.onExit?.('hub');
     else if (a === 'next') this.next();
     else if (a === 'again') this.hooks.onExit?.('again');
-    else if (a === 'roll') { if (this.ph === 'board' && this.B.phase === 'roll' && !this.players[this.B.turn].cpu) this.doRoll(); }
+    else if (a === 'roll') { if (this.ph === 'board' && this.B.phase === 'roll' && !this.players[this.B.turn].cpu) { this.menu = null; this.doRoll(); } }
+    else if (a === 'opt') { if (this.menu) this.menuPick(+b.dataset.k); }
+    else if (a === 'ready') this.readyAll();
   }
   togglePause(on = !this.paused) {
     if (this.ph === 'end') return;
@@ -139,32 +182,99 @@ export class FestaSession {
   }
   boardHud() {
     const B = this.B;
-    this.hud.innerHTML = `<div class="fz-btop"><b>Turno ${Math.min(B.round, B.rounds)} / ${B.rounds}</b><span>${B.round >= B.rounds ? 'Ultimo turno!' : 'Stella: 20 monete'}</span></div>
-      <div class="fz-bcards n${this.n}">${B.players.map((p, i) => `<div class="fz-bc ${B.turn === i && B.phase !== 'mini' ? 'on' : ''}" style="--c:${this.players[i].sc}"><b>${esc(this.players[i].name)}</b><span><i class="st">★</i> ${p.stars}</span><span><i class="co">●</i> ${p.coins}</span></div>`).join('')}</div>
+    this.hud.innerHTML = `<div class="fz-btop"><b>Turno ${Math.min(B.round, B.rounds)} / ${B.rounds}</b><span>${B.round >= B.rounds ? 'Ultimo turno!' : `Stella: ${STAR_COST} monete`}</span></div>
+      <div class="fz-bcards n${this.n}">${B.players.map((p, i) => `<div class="fz-bc ${B.turn === i && B.phase !== 'mini' ? 'on' : ''}" style="--c:${this.players[i].sc}"><b>${esc(this.players[i].name)}</b><span><i class="st">★</i> ${p.stars}</span><span><i class="co">●</i> ${p.coins}</span>${p.items?.length ? `<span class="its">${p.items.map(itemIcon).join('')}</span>` : ''}</div>`).join('')}</div>
       <div class="fz-msg" id="fz-msg">${esc(B.last?.text || 'Si parte! Chi arriva alla stella con 20 monete la compra.')}</div>`;
   }
   // the board is saved at every quiet point (a turn about to roll, a minigame about to start): «Esci» keeps it
   saveBoard() {
     const c = this.cfg, B = this.B; if (!B || !['roll', 'mini'].includes(B.phase)) return;
-    feSaveBoard({ cfg: { mode: 'board', n: this.n, seats: c.seats.slice(0, this.n), rounds: c.rounds, diff: c.diff, flat: c.flat, minis: c.minis }, B: boardSnapshot(B), seed: this.seed, miniCount: this.miniCount || 0, earned: this.earned });
+    feSaveBoard({ cfg: { mode: 'board', n: this.n, seats: c.seats.slice(0, this.n), rounds: c.rounds, diff: c.diff, flat: c.flat, minis: c.minis, board: B.map }, B: boardSnapshot(B), seed: this.seed, miniCount: this.miniCount || 0, earned: this.earned });
   }
   boardTurn() {
     const B = this.B;
     this.saveBoard();
     if (B.phase === 'roll') {
       const p = this.players[B.turn]; this.bview.focus = B.turn; this.boardHud();
-      if (p.cpu) { this.card(`<div class="fz-dice">?</div><p><b style="color:${p.sc}">${esc(p.name)}</b> tira il dado…</p>`, 'mini'); this.after(0.9, () => this.doRoll()); }
-      else this.card(`<div class="fz-dice">?</div><p><b style="color:${p.sc}">${esc(p.name)}</b>, tocca a te!</p><div class="fz-btns"><button class="btn primary big" data-fz="roll">Tira il dado</button></div><small>${esc(devById(p.dev).act)} · tasto azione</small>`, 'mini');
-    } else if (B.phase === 'mini') { this.bview.focus = -1; this.boardHud(); this.announce(B.mini, () => this.startMini(B.mini)); }
+      if (p.cpu) {
+        const it = cpuItemPick(B);
+        if (it) { this.card(`<div class="fz-ico big">${ITEM_SVG[it]}</div><p><b style="color:${p.sc}">${esc(p.name)}</b> usa: ${esc(ITEMS[it].name)}</p>`, 'mini'); this.after(0.9, () => this.useItem(it)); }
+        else { this.card(`<div class="fz-dice">?</div><p><b style="color:${p.sc}">${esc(p.name)}</b> tira il dado…</p>`, 'mini'); this.after(0.9, () => this.doRoll()); }
+      } else {
+        const its = [...new Set(B.players[B.turn].items)];
+        const opts = [{ id: 'roll', label: B.double ? 'Tira i due dadi' : 'Tira il dado', main: true }, ...(B.used ? [] : its.map((id) => ({ id: `item:${id}`, label: `Usa: ${ITEMS[id].name}`, sub: ITEMS[id].desc, icon: id, dis: !canUse(B, id) })))];
+        this.openMenu(B.turn, 'roll', opts);
+      }
+    } else if (B.phase === 'shop') this.shopTurn();
+    else if (B.phase === 'mini') { this.bview.focus = -1; this.boardHud(); this.announce(B.mini, () => this.startMini(B.mini)); }
     else if (B.phase === 'final') { boardFinal(B); this.finale(); }
   }
+  // ── choice menus on the board (items before rolling, the shop): stick / arrows move, A / click confirms
+  openMenu(owner, kind, opts) {
+    const k = Math.max(0, opts.findIndex((o) => !o.dis));
+    this.menu = { owner, kind, opts, k };
+    this.drawMenu();
+  }
+  drawMenu() {
+    const m = this.menu; if (!m) return;
+    const P = this.players[m.owner], B = this.B, me = B.players[m.owner];
+    const opt = (o, k) => `<button class="fz-opt ${k === m.k ? 'sel' : ''} ${o.main ? 'main' : ''}" data-fz="opt" data-k="${k}" ${o.dis ? 'disabled' : ''}>${o.icon ? itemIcon(o.icon) : ''}<b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}${o.cost != null ? `<em class="co">${o.cost} ●</em>` : ''}</button>`;
+    const head = m.kind === 'shop'
+      ? `<div class="fz-k">Negozio · hai ${me.coins} monete · ${me.items.length}/${MAX_ITEMS} oggetti</div><h2 style="--c:${P.sc}">${esc(P.name)}, cosa compri?</h2>`
+      : `<div class="fz-dice">${B.double ? '?+?' : '?'}</div><p><b style="color:${P.sc}">${esc(P.name)}</b>, tocca a te!</p>`;
+    const dev = P.dev, nav = KCROSS[dev] ? `${KCROSS[dev][1]} ${KCROSS[dev][3]}` : 'levetta';
+    this.card(`${head}<div class="fz-choices ${m.kind}">${m.opts.map(opt).join('')}</div><small>${m.opts.length > 1 ? `${esc(nav)}: scegli · ` : ''}${esc(devById(dev).act || 'A')}: conferma</small>`, m.kind === 'shop' ? 'shop' : 'mini');
+  }
+  menuMove(d) {
+    const m = this.menu, n = m.opts.length; if (n < 2) return;
+    let k = m.k; for (let q = 0; q < n; q++) { k = (k + d + n) % n; if (!m.opts[k].dis) break; }
+    if (k !== m.k) { m.k = k; S(() => sfx.tick()); this.drawMenu(); }
+  }
+  menuPick(k) {
+    const m = this.menu; const o = m?.opts[k]; if (!o || o.dis) return;
+    this.menu = null; S(() => sfx.select());
+    if (o.id === 'roll') this.doRoll();
+    else if (o.id.startsWith('item:')) this.useItem(o.id.slice(5));
+    else if (o.id.startsWith('buy:') || o.id === 'none') this.shopDone(o.id === 'none' ? null : o.id.slice(4));
+  }
+  useItem(id) {
+    const B = this.B, i = B.turn, r = boardUseItem(B, id);
+    if (!r) { this.boardTurn(); return; }
+    S(() => sfx.coin());
+    this.bview.burst(i, id === 'ladro' ? '#ffd23f' : this.players[i].sc);
+    if (r.victim != null) this.bview.burst(r.victim, '#ff4d4d');
+    this.netVib((j) => (j === i ? 60 : j === r.victim ? 220 : 0));
+    this.boardHud();
+    this.card(`<div class="fz-ico big">${ITEM_SVG[id]}</div><p>${esc(r.text)}</p>`, 'mini');
+    this.busy = true; this.after(1.2, () => { this.busy = false; this.boardTurn(); });
+  }
+  shopTurn() {
+    const B = this.B, p = this.players[B.turn];
+    this.boardHud();
+    if (p.cpu) {
+      const id = cpuShopPick(B);
+      this.card(`<div class="fz-ico big">${id ? ITEM_SVG[id] : ''}</div><p><b style="color:${p.sc}">${esc(p.name)}</b> ${id ? `compra: ${esc(ITEMS[id].name)}` : 'guarda la vetrina…'}</p>`, 'mini');
+      this.after(1.1, () => this.shopDone(id));
+      return;
+    }
+    const opts = Object.values(ITEMS).map((it) => ({ id: `buy:${it.id}`, label: it.name, sub: it.desc, icon: it.id, cost: it.cost, dis: !canBuy(B, it.id) }));
+    opts.push({ id: 'none', label: 'Niente, grazie', main: true });
+    this.openMenu(B.turn, 'shop', opts);
+  }
+  shopDone(id) {
+    const B = this.B, i = B.turn, ok = boardShop(B, id);
+    if (ok) { this.bview.burst(i, '#a45cff'); S(() => sfx.coin()); }
+    this.card(''); this.boardHud();
+    this.busy = true; this.after(ok ? 0.9 : 0.4, () => { this.busy = false; this.boardTurn(); });
+  }
   doRoll() {
-    if (this.rolling) return; this.rolling = true;
-    const el = this.ui.querySelector('.fz-dice'); let k = 0;
-    const spin = () => { if (el) el.textContent = String(1 + ((k++ * 7 + 3) % 10)); };
+    if (this.rolling) return; this.rolling = true; this.menu = null;
+    if (!this.ui.querySelector('.fz-dice')) this.card(`<div class="fz-dice">?</div><p><b style="color:${this.players[this.B.turn].sc}">${esc(this.players[this.B.turn].name)}</b> tira…</p>`, 'mini');
+    let k = 0;
+    const spin = () => { const el = this.ui.querySelector('.fz-dice'); if (el) { const a = 1 + ((k * 7 + 3) % 10), b = 1 + ((k * 3 + 5) % 10); k++; el.textContent = this.B.double ? `${a}+${b}` : String(a); } };
     for (let q = 0; q < 8; q++) this.after(q * 0.07, spin);
     this.after(0.6, () => {
-      const v = boardRoll(this.B); if (el) el.textContent = String(v); S(() => sfx.ok());
+      const v = boardRoll(this.B), D = this.ui.querySelector('.fz-dice'); if (D) D.textContent = this.B.dice2 ? `${this.B.dice}+${this.B.dice2}` : String(v); S(() => sfx.ok());
       this.boardHud(); this.after(0.5, () => { this.card(''); this.hop(); });
     });
   }
@@ -173,6 +283,7 @@ export class FestaSession {
     if (!r) { this.rolling = false; return; }
     S(() => sfx.tick());
     if (r.star) { this.bview.burst(i, '#ffd23f'); S(() => sfx.win()); this.netVib((j) => (j === i ? [100, 50, 100, 50, 100] : 0)); }
+    if (r.block != null) { this.bview.burst(i, '#ff4d4d'); this.bview.burst(r.block, '#ffd23f'); S(() => sfx.bad()); this.netVib((j) => (j === i ? 220 : j === r.block ? 60 : 0)); }
     const msg = document.getElementById('fz-msg'); if (msg) msg.textContent = B.last?.text || '';
     const left = B.phase === 'move' ? B.steps : 0;
     const el = this.ui; if (left) el.innerHTML = `<div class="fz-steps">${left}</div>`;
@@ -181,7 +292,7 @@ export class FestaSession {
       this.ui.innerHTML = '';
       if (r.landed) { this.bview.burst(i, r.landed.coins > 0 ? '#ffd23f' : r.landed.coins < 0 ? '#ff4d4d' : '#2fd36b'); S(() => (r.landed.coins < 0 ? sfx.bad() : sfx.coin())); this.netVib((j) => (j === i ? (r.landed.coins < 0 ? 220 : 40) : 0)); }
       this.boardHud();
-      this.after(1.2, () => { this.rolling = false; this.boardTurn(); });
+      this.after(r.block != null || r.landed?.type === 'negozio' ? 1.6 : 1.2, () => { this.rolling = false; this.boardTurn(); });
     }
   }
   announce(id, then) {
@@ -199,29 +310,48 @@ export class FestaSession {
     const view = VIEWS[id](this.stage, sim, { players: this.players, layer: this.layer });
     this.setView(view);
     this.ph = 'mini'; this.mph = 'intro'; this.mt = 0; this.acc = 0; this.ended = false;
+    this.ready = this.players.map((p) => p.cpu); this.cdT = this.ready.every(Boolean) ? 0 : null;
     this.hud.innerHTML = `<div class="fz-top"><b id="fz-time"></b><span>${esc(M.name)}</span></div>${this.players.map((p, i) => `<div class="fz-pc p${i} n${n}" style="--c:${p.sc}"><b>${esc(p.name)}</b><span id="fz-ph${i}"></span></div>`).join('')}`;
     this.introCard();
     view.update(0);
   }
+  // «come si gioca»: the controls of every seat with its own device glyphs, then everybody readies up (A)
   introCard() {
     const M = this.mini, h = M.how;
     const rows = this.players.map((p) => {
       const d = devById(p.dev);
-      if (p.cpu) return `<li style="--c:${p.sc}"><b>${p.short}</b><span>CPU</span></li>`;
-      const mv = h.move ? `<span><kbd>${esc(p.dev === 'touch' ? 'Levetta' : p.dev.startsWith('pad') ? 'Stick' : d.keys)}</kbd> ${esc(h.move)}</span>` : '';
-      const a = h.a ? `<span><kbd>${esc(p.dev === 'touch' ? 'Tasto' : d.act)}</kbd> ${esc(h.a)}</span>` : '';
-      return `<li style="--c:${p.sc}"><b>${p.short}</b><em>${esc(d.name)}</em>${mv}${a}</li>`;
+      if (p.cpu) return `<li class="ok" style="--c:${p.sc}"><b>${p.short}</b><em>CPU</em><i class="rdy">pronto</i></li>`;
+      const mv = h.move ? `<span>${ctlGlyph(p.dev, 'move')}<u>${esc(cap(h.move.replace(/^Stick:\s*/i, '')))}</u></span>` : '';
+      const a = h.a ? `<span>${ctlGlyph(p.dev, 'a')}<u>${esc(h.a)}</u></span>` : '';
+      return `<li id="fz-rdy${p.i}" class="${this.ready[p.i] ? 'ok' : ''}" style="--c:${p.sc}"><b>${p.short}</b><em>${esc(d.name)}</em>${mv}${a}<i class="rdy">${this.ready[p.i] ? 'pronto' : 'premi ' + esc(KCROSS[p.dev] ? d.act : p.dev === 'touch' ? 'il tasto' : 'A')}</i></li>`;
     }).join('');
-    this.card(`<div class="fz-k">${M.kind === 'team' ? 'A squadre' : M.kind === 'coop' ? 'Tutti insieme' : 'Tutti contro tutti'} · dal mondo di ${esc(M.from)}</div><h2 style="--c:${M.color}">${esc(M.name)}</h2><p>${esc(M.desc)}</p><ul class="fz-ctl">${rows}</ul><div class="fz-count" id="fz-count">3</div>`, 'intro');
+    this.card(`<div class="fz-k">Come si gioca · ${M.kind === 'team' ? 'a squadre' : M.kind === 'coop' ? 'tutti insieme' : 'tutti contro tutti'} · dal mondo di ${esc(M.from)}</div><h2 style="--c:${M.color}">${esc(M.name)}</h2><p>${esc(M.desc)}</p><ul class="fz-ctl">${rows}</ul><div class="fz-count wait" id="fz-count">${this.cdT == null ? 'Pronti?' : '3'}</div>${this.cdT == null ? '<div class="fz-btns"><button class="btn sm" data-fz="ready">Si parte!</button></div>' : ''}`, 'intro');
   }
+  setReady(i) {
+    if (this.ready[i] || this.cdT != null) return;
+    this.ready[i] = true; S(() => sfx.select());
+    const li = document.getElementById(`fz-rdy${i}`); if (li) { li.classList.add('ok'); const r = li.querySelector('.rdy'); if (r) r.textContent = 'pronto'; }
+    this.netVib((j) => (j === i ? 40 : 0));
+    if (this.ready.every(Boolean)) this.startCount();
+  }
+  readyAll() { if (this.ph !== 'mini' || this.mph !== 'intro' || this.cdT != null) return; this.ready = this.ready.map(() => true); this.startCount(); }
+  startCount() { this.cdT = 0; this.ui.querySelector('.fz-card.intro .fz-btns')?.remove(); this.ui.querySelectorAll('.fz-ctl li').forEach((li) => li.classList.add('ok')); const el = document.getElementById('fz-count'); if (el) { el.classList.remove('wait'); el.textContent = ''; } }
   miniStep(dt) {
     const sim = this.sim; this.mt += dt;
     if (this.mph === 'intro') {
-      const left = 3.2 - this.mt, el = document.getElementById('fz-count');
-      const txt = left > 2.2 ? '3' : left > 1.2 ? '2' : left > 0.2 ? '1' : 'Via!';
-      if (el && el.textContent !== txt) { el.textContent = txt; S(() => (txt === 'Via!' ? sfx.go() : sfx.beep?.())); if (txt === 'Via!') this.netVib(() => 120); }
-      if (left <= 0) { this.mph = 'play'; this.card(''); }
-      for (const i of this.humans) this.input.read(i, this.inp[i]); // keep edges fresh
+      for (const i of this.humans) { this.input.read(i, this.inp[i]); if (this.inp[i].ap && this.mt > 0.6) this.setReady(i); }
+      const el = document.getElementById('fz-count');
+      if (this.cdT == null) {
+        if (this.mt >= READY_MAX) this.readyAll();
+        else { const txt = `Pronti? ${Math.ceil(READY_MAX - this.mt)}`; if (el && el.textContent !== txt) el.textContent = txt; }
+      }
+      if (this.cdT != null) {
+        this.cdT += dt;
+        const left = 3.2 - this.cdT;
+        const txt = left > 2.2 ? '3' : left > 1.2 ? '2' : left > 0.2 ? '1' : 'Via!';
+        if (el && el.textContent !== txt) { el.textContent = txt; S(() => (txt === 'Via!' ? sfx.go() : sfx.beep?.())); if (txt === 'Via!') this.netVib(() => 120); }
+        if (left <= 0) { this.mph = 'play'; this.card(''); }
+      }
       this.miniHud(); return;
     }
     if (this.mph === 'play') {
@@ -343,8 +473,15 @@ export class FestaSession {
     const who = (j) => this.players[j].name;
     if (this.paused) return { ...o, ph: 'pause', title: 'Pausa', hint: 'La festa è in pausa: tocca «Riprendi» per continuare.' };
     if (this.ph === 'board' && B) {
-      const me = B.turn === i, sc = `★ ${B.players[i].stars} · ● ${B.players[i].coins}`;
-      if (B.phase === 'roll') return me && !this.rolling ? { ...o, turn: true, title: 'Tocca a te!', hint: 'Premi A per tirare il dado.', a: 'Tira il dado', b: 'Tira', score: sc } : { ...o, title: me ? 'Il dado gira…' : `Turno di ${who(B.turn)}`, hint: 'Guarda la TV.', score: sc };
+      const me = B.turn === i, sc = `★ ${B.players[i].stars} · ● ${B.players[i].coins}${B.players[i].items?.length ? ` · ${B.players[i].items.length} ogg.` : ''}`;
+      const m = this.menu;
+      if (m && m.owner === i) {
+        const sel = m.opts[m.k], many = m.opts.length > 1;
+        const list = m.opts.map((q, k) => (k === m.k ? `▶ ${q.label}` : q.label) + (q.cost != null ? ` (${q.cost})` : '') + (q.dis ? ' ✕' : '')).join(' · ');
+        return { ...o, turn: true, stick: many, title: m.kind === 'shop' ? 'Negozio' : 'Tocca a te!', hint: many ? `Levetta: scegli · A: conferma — ${list}` : 'Premi A per tirare il dado.', sub: sel.sub || '', a: sel.label.replace(/^Usa: /, ''), b: sel.label.replace(/^Usa: /, ''), score: sc };
+      }
+      if (B.phase === 'shop') return { ...o, title: me ? 'Negozio' : `${who(B.turn)} è al negozio`, hint: B.last?.text || '', score: sc };
+      if (B.phase === 'roll') return me && !this.rolling && !this.busy ? { ...o, turn: true, title: 'Tocca a te!', hint: 'Premi A per tirare il dado.', a: 'Tira il dado', b: 'Tira', score: sc } : { ...o, title: me ? 'Il dado gira…' : `Turno di ${who(B.turn)}`, hint: 'Guarda la TV.', score: sc };
       if (B.phase === 'move') return { ...o, title: me ? `Avanti di ${B.steps}…` : `${who(B.turn)} si muove`, hint: B.last?.text || '', score: sc };
       if (B.phase === 'mini' && B.mini) { const N = MINI[B.mini]; return { ...o, ph: 'ann', title: N.name, hint: N.desc, score: sc }; }
       return { ...o, title: 'Tabellone', hint: B.last?.text || '', score: sc };
@@ -353,7 +490,7 @@ export class FestaSession {
       const h = M.how || {}, mash = M.id === 'tiro', label = ALABEL[M.id] || (h.a ? 'A' : null);
       const hint = mash ? 'Tocca A e B a ripetizione, più veloce che puoi!' : [h.move && `Levetta: ${h.move.replace(/^Stick:\s*/i, '')}`, h.a && `A: ${h.a}`].filter(Boolean).join(' · ');
       const base = { ...o, title: M.name, hint, stick: !!h.move, mash, a: label || 'A', b: mash ? 'Tira!' : label || 'B' };
-      if (this.mph === 'intro') return { ...base, sub: 'Pronti… si parte tra un attimo' };
+      if (this.mph === 'intro') return this.cdT == null && !this.ready?.[i] ? { ...base, turn: true, mash: false, sub: 'Leggi i comandi sulla TV e premi A quando sei pronto!', a: 'Pronto!', b: 'Pronto!' } : { ...base, sub: this.cdT == null ? 'Pronto! Aspettiamo gli altri…' : 'Si parte!' };
       if (this.mph === 'end') return { ...base, sub: 'Fine!', score: this.sim?.hud(i) || '' };
       return { ...base, ph: 'play', score: this.sim?.hud(i) || '' };
     }
@@ -367,7 +504,7 @@ export class FestaSession {
   }
 
   state() {
-    return { ph: this.ph, mph: this.mph, mode: this.mode, mini: this.mini?.id, done: this.sim?.done, board: this.B ? { phase: this.B.phase, round: this.B.round, turn: this.B.turn } : null, tourney: this.T ? { wins: this.T.wins, champion: this.T.champion, next: this.T.next } : null, waiting: !!this.wait };
+    return { ph: this.ph, mph: this.mph, mode: this.mode, mini: this.mini?.id, done: this.sim?.done, board: this.B ? { phase: this.B.phase, round: this.B.round, turn: this.B.turn } : null, tourney: this.T ? { wins: this.T.wins, champion: this.T.champion, next: this.T.next } : null, waiting: !!this.wait, ready: this.ready?.slice(), counting: this.cdT != null, menu: this.menu ? { kind: this.menu.kind, owner: this.menu.owner, k: this.menu.k, opts: this.menu.opts.map((o) => o.id) } : null, map: this.B?.map };
   }
   dispose() {
     cancelAnimationFrame(this.raf);

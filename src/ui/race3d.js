@@ -1113,7 +1113,7 @@ export class Race3D {
     if (!this.low) {
       // far landscape: forest canopy (mottled crowns with self-shadowing) where the vertex colour
       // says forest, rock on steep / high ground, snow caps on the alpine ranges
-      const prev = mat.onBeforeCompile, rockT = loadTex('tex/aerial_rocks_02_diff_1k.jpg'), rcol = new THREE.Color(this.biome.rockCol), snowH = this.biome.rock ? 260 * Math.max(0.8, this.biome.hill) : 1e5;
+      const prev = mat.onBeforeCompile, rockT = loadTex('tex/aerial_rocks_02_diff_1k.webp'), rcol = new THREE.Color(this.biome.rockCol), snowH = this.biome.rock ? 260 * Math.max(0.8, this.biome.hill) : 1e5;
       mat.onBeforeCompile = (sh, r) => {
         prev(sh, r);
         sh.uniforms.tRock = { value: rockT };
@@ -1228,7 +1228,7 @@ export class Race3D {
     if (!items.length) return;
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.22, envMapIntensity: 1.2, ...(this.night ? { emissive: 0xffd9a0, emissiveIntensity: 2.1 } : {}) });
     const nightK = { value: this.night ? 1 : 0 }; this._skylineNight = nightK;
-    const facT = this.low ? null : [loadTex('tex/facade006_diff_1k.jpg'), loadTex('tex/facade001_diff_1k.jpg')];
+    const facT = this.low ? null : [loadTex('tex/facade006_diff_1k.webp'), loadTex('tex/facade001_diff_1k.webp')];
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uNight = nightK;
       if (facT) { sh.uniforms.tFac1 = { value: facT[0] }; sh.uniforms.tFac2 = { value: facT[1] }; }

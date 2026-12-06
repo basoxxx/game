@@ -33,8 +33,8 @@ export function bsLoad() {
 }
 export function bsSave(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} return p; }
 export const bsStars = (p = bsLoad()) => Object.values(p.stars || {}).reduce((a, s) => a + (+s || 0), 0);
-// first campaign level not cleared yet (1-based); 25 = all done
-export function bsNext(p = bsLoad(), n = 24) { for (let i = 1; i <= n; i++) if (!p.stars[i]) return i; return n + 1; }
+// first campaign level not cleared yet (1-based); n + 1 = all done
+export function bsNext(p = bsLoad(), n = 30) { for (let i = 1; i <= n; i++) if (!p.stars[i]) return i; return n + 1; }
 export const BASTIONE_KEY = KEY;
 // coins for a match: more for later levels, stars and harder difficulties; a share on a defeat
 export function coinsFor(L, r, prevStars = 0, diff = 'normale') {

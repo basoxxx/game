@@ -66,6 +66,7 @@ function shell() {
     <div class="of-panel" id="of-panel" role="dialog" aria-modal="false"></div>
     <div class="of-race" id="of-race"></div>
     <div class="of-pops" id="of-pops" aria-hidden="true"></div>
+    <div class="of-combo" id="of-combo" aria-hidden="true"></div>
   </div>`;
 }
 
@@ -245,10 +246,37 @@ function panelHelp() {
 // ───────── game actions
 function afterChange() { const s = S(); V.g?.setTrack(C.trackCars(s).map((i) => s.grid[i].t)); V.g?.drawLabels(); hudAll(); }
 function toast(t, x, kind = 'good') { try { App.toast(t, x, kind); } catch {} }
+// ───────── merge juice: chain counter, coin burst, haptics
+const buzz = (p) => { try { if (S()?.opt?.vibrate !== false) navigator.vibrate?.(p); } catch {} };
+function chainHit() {
+  const s = S(), t = now();
+  V.chain = t - (V.chainT || 0) < 2600 ? (V.chain || 0) + 1 : 1; V.chainT = t;
+  if (V.chain === 5) { C.progress(s, 'chain', 1); }
+  const el = document.getElementById('of-combo'); if (!el) return;
+  clearTimeout(V.chainTO);
+  if (V.chain >= 2) {
+    el.className = 'of-combo on' + (V.chain >= 5 ? ' hot' : ''); el.innerHTML = `<b>×${V.chain}</b><span>catena${V.chain >= 5 ? ' · missione!' : ''}</span>`;
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  }
+  V.chainTO = setTimeout(() => { const e = document.getElementById('of-combo'); if (e) e.className = 'of-combo'; V.chain = 0; }, 2600);
+}
+function coinBurst(to, item) {
+  const s = S(), box = document.getElementById('of-pops'); if (!s || !box || !V.g || document.hidden) return;
+  let p; try { p = V.g.project(V.g.pos(to)); } catch { return; }
+  const n = Math.min(14, 4 + (V.chain || 1) * 2 + (item?.k === 'car' ? Math.floor(item.t / 4) : 0));
+  for (let k = 0; k < n && box.childElementCount < 40; k++) {
+    const d = document.createElement('i'); d.className = 'of-bc';
+    const a = Math.random() * Math.PI * 2, r = 40 + Math.random() * 60;
+    d.style.cssText = `left:${p.x}px;top:${p.y}px;--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r - 50).toFixed(0)}px;--dl:${(Math.random() * 0.12).toFixed(2)}s`;
+    box.appendChild(d); setTimeout(() => d.remove(), 900);
+  }
+}
 function reactMove(res, to) {
   const s = S();
   if (res.type === 'merge') {
     advanceTut(0);
+    chainHit(); coinBurst(to, res.item);
+    if (res.newBest) buzz([18, 40, 28]); else if (res.newModel || res.newPart) buzz(14);
     try { res.newBest ? sfx.levelup() : sfx.ok(); } catch {}
     if (res.newModel) { const d = carDef(res.item.t); toast(`Nuovo modello: ${d.name}`, `${d.team} · ${classOf(d.t).name}. +1 gettone.`); }
     else if (res.newPart) toast(`${partName(res.item.p, res.item.t)}`, 'Nuovo livello di ricambio raggiunto!');
@@ -372,6 +400,7 @@ function startRace(evId, grade) {
 function endRace(ev, grade, car, res) {
   const s = S();
   const out = C.raceReward(s, ev, grade, res.win, now());
+  if (ev.type === 'drag' && res.perfects) C.progress(s, 'perfect', res.perfects);
   advanceTut(3);
   try { res.win ? sfx.win() : sfx.bad(); } catch {}
   const hud = document.getElementById('of-race');

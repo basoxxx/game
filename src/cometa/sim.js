@@ -97,7 +97,10 @@ export class CometaSim {
       const n = M.caps || 3;
       for (let k = 0; k < n; k++) { const a = (k / n) * TAU + R.range(-0.3, 0.3), d = R.range(220, 380); const x = Math.cos(a) * d, z = Math.sin(a) * d - 60, y = R.range(-60, 60); this.addCap('piattaforma', x, y, z, R.range(0, TAU)); keep.push([x, y, z, 90]); }
     }
-    if (ty === 'boss') { const c = this.addCap(M.boss, 380, 0, 0, Math.PI); c.orbit = 380; keep.push([0, 0, 0, 460]); }
+    if (ty === 'boss') {
+      const c = this.addCap(M.boss, 380, 0, 0, Math.PI); c.orbit = 380; keep.push([0, 0, 0, 460]);
+      if (M.boss2) { const c2 = this.addCap(M.boss2, -380, 0, 0, 0); if (c2) c2.orbit = 380; }
+    }
     // asteroids
     let n = M?.field?.n ?? (ty === 'skirmish' ? 90 : 80), spread = M?.field?.spread ?? 800;
     if (this.twist === 'denso') n *= 3;
@@ -675,7 +678,7 @@ export class CometaSim {
     if (ty === 'intercept') { const st = this.C.find((c) => c.kind === 'stazione'); if (!st || st.dead) return this.finish(false, 'station'); }
     // the players
     if (this.S.slice(0, this.np).every((s) => !s.alive && s.respT <= 0)) return this.finish(false, 'pilots');
-    if (ty === 'boss') { const b = this.C.find((c) => CAPS[c.kind].pts >= 3000); if (!b || b.dead) { if (!this.bossT) this.bossT = this.t; if (this.t - this.bossT > 2.5) return this.finish(true); } }
+    if (ty === 'boss') { const b = this.C.find((c) => CAPS[c.kind].pts >= 3000 && c.on && !c.dead); if (!b) { if (!this.bossT) this.bossT = this.t; if (this.t - this.bossT > 2.5) return this.finish(true); } }
     if (ty === 'assault' && !this.C.some((c) => c.on && !c.dead && c.kind === 'piattaforma')) { if (!this.bossT) this.bossT = this.t; if (this.t - this.bossT > 2) return this.finish(true); }
     // next wave: when the current one is down (escort / intercept also on a timer)
     const total = this.waveTotal, cur = this.wave;

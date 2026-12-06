@@ -306,6 +306,7 @@ export class Arena {
       if (ok) F.boxes.push({ x, z, y: 1, t: 0 });
     }
     for (let i = 0; i < 18; i++) { const a = R() * 6.28, d = 10 + R() * (S - 18); const x = Math.cos(a) * d, z = Math.sin(a) * d; if (this.pillars.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 2)) continue; F.coins.push({ x, z, y: 0.9, t: 0 }); }
+    for (const [x, z, r] of def.ice || []) F.muds.push({ x, z, y: 0, r, ice: true, mesh: 'ice' });
     for (const r of this.ramps) F.boosts.push({ x: r.x - r.fx * 7, z: r.z - r.fz * 7, y: 0, tx: r.fx, tz: r.fz, hl: 2.4, hw: 2.4 });
     this.len = 1;
   }

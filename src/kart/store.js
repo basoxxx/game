@@ -49,7 +49,7 @@ export const trophyOf = (p, cupId) => Math.max(0, ...Object.values(p.trophies[cu
 export const cupOpen = (p, i) => i === 0 || trophyOf(p, CUPS[i - 1].id) > 0;
 // class Specchio (mirrored tracks) opens once every cup has a trophy in the top regular class
 export const clsOpen = (p, id) => id !== 'specchio' || CUPS.every((c) => (p.trophies[c.id]?.esperto || 0) > 0);
-export const homeCup = (trackId) => CUPS.findIndex((c) => c.races.includes(trackId));
+export const homeCup = (trackId) => CUPS.findIndex((c) => (c.tracks || c.races).includes(String(trackId).split(':')[0]));
 export const trackOpen = (p, trackId) => cupOpen(p, Math.max(0, homeCup(String(trackId).split(':')[0])));
 export const charOpen = (p, id) => p.chars.includes(id);
 export function autoUnlocks(p) {

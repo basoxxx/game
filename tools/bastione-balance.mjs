@@ -66,7 +66,7 @@ if (MODE === 'tune') {
   const P = progress(), rows = [];
   for (const l of LEVELS) {
     const { tree, hero, heroLvl } = P;
-    const margin = M0 + ((M1 - M0) * (l.id - 1)) / 23;
+    const margin = M0 + ((M1 - M0) * Math.min(1, (l.id - 1) / 23));
     const ok = (hp, bossHp) => [1, 2].every((seed) => autoplay(Sim, { ...l, hp, bossHp, _built: false, waveList: null, slotsXY: null }, { tree, hero, heroLvl, seed }, { skill: 'good', seed }).r.stars === 3);
     const search = (f) => { let lo = 0.05, hi = 6; for (let k = 0; k < 10; k++) { const m = (lo + hi) / 2; if (f(m)) lo = m; else hi = m; } return lo; };
     const lim = search((m) => ok(m, 0.01));
@@ -87,7 +87,7 @@ else if (MODE === 'level') {
   for (const d of DIFFS) for (const skill of ['good', 'casual']) console.log(d.id.padEnd(9), skill.padEnd(6), fmt(l, autoplay(Sim, l, { seed: 1, diff: d.id }, { skill }).r));
   console.log('waves', JSON.stringify(buildLevel(l).waveList.map((w) => w.map((g) => `${g.n}${g.type}`).join('+'))));
 } else if (MODE === 'endless') {
-  for (const id of [1, 9, 17, 24]) { const { r } = autoplay(Sim, endlessLevel(id), { seed: 1 }, { skill: 'good' }, 1 / 30, 3600); console.log(`endless map ${id}: wave ${r.wave} t=${Math.round(r.time)}s kills=${r.kills}`); }
+  for (const id of [1, 9, 17, 24, 29]) { const { r } = autoplay(Sim, endlessLevel(id), { seed: 1 }, { skill: 'good' }, 1 / 30, 3600); console.log(`endless map ${id}: wave ${r.wave} t=${Math.round(r.time)}s kills=${r.kills}`); }
   const d = dailyLevel(); const { r } = autoplay(Sim, d, { seed: 1 }, { skill: 'good' }); console.log(`daily ${d.id} (${d.rule.name}, map ${d.mapId}): ${r.win ? 'WIN' : 'lose'} ★${r.stars} lives ${r.lives}`);
 } else if (MODE === 'check') {
   let bad = 0;

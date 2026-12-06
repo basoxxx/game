@@ -6,7 +6,7 @@ import { esc, pageHead } from '../ui/dom.js';
 import { sfx, music } from '../ui/audio.js';
 import { getSettings } from '../engine/state.js';
 import { gfxTier } from '../ui/quality.js';
-import { TEAMS, teamById, crestSvg, MODES, DIFFS, diffSkill, SEAT_COLORS, DURATIONS, makeCup, myTie, playCupRound, finishCup, ROUND_NAMES, dailySpec } from '../calcetto/data.js';
+import { TEAMS, teamById, crestSvg, MODES, DIFFS, diffSkill, SEAT_COLORS, DURATIONS, makeCup, myTie, playCupRound, finishCup, ROUND_NAMES, dailySpec, makeLeague, leagueTie, leagueTable, playLeagueDay, finishLeague, LEAGUE_SIZES } from '../calcetto/data.js';
 import { DEVICES, devById, defaultDevices, isTouchDevice, KEYHELP } from '../calcetto/input.js';
 import { cbLoad, cbSave } from '../calcetto/store.js';
 import '../calcetto/calcetto.css';
@@ -15,7 +15,7 @@ const V = { playing: false, game: null, from: 'launcher', page: 'home', run: nul
 const seed = () => (Date.now() & 0xffffff) + 5;
 const PICK = DEVICES.filter((d) => d.id !== 'cpu');
 const stopGame = () => { V.game?.destroy(); V.game = null; window.__calcetto = null; };
-const MODE_ORDER = ['amichevole', 'coppa', 'dischetto', 'rigori'];
+const MODE_ORDER = ['amichevole', 'coppa', 'campionato', 'dischetto', 'rigori'];
 
 // ───────── helpers
 function devs(p) {
@@ -25,7 +25,7 @@ function devs(p) {
 }
 function seatTeams(p, page) {
   const n = p.players;
-  if (page === 'coppa') return Array.from({ length: n }, () => 0);
+  if (page === 'coppa' || page === 'campionato') return Array.from({ length: n }, () => 0);
   if (page === 'rigori') return Array.from({ length: n }, (_, i) => i % 2);
   return Array.from({ length: n }, (_, i) => p.seatTeam[i] ?? 0);
 }
@@ -42,6 +42,10 @@ function buildRun(page, p, extra = {}) {
   if (page === 'coppa') {
     const t = myTie(p.cup), oppId = t.a === p.cup.team ? t.b : t.a; B = teamById(oppId);
     return { ...base, page, variant: 'calcio', teams: [p.cup.team, oppId], seats: runSeats(p, 'coppa'), skill: sk(p, teamById(p.cup.team), B), duration: p.time, per: 1, cupTie: true, label: `Coppa Baso · ${ROUND_NAMES[p.cup.round]}`, ...extra };
+  }
+  if (page === 'campionato') {
+    const lg = p.league, t = leagueTie(lg), oppId = t.a === lg.team ? t.b : t.a; B = teamById(oppId);
+    return { ...base, page, variant: 'calcio', teams: [lg.team, oppId], seats: runSeats(p, 'campionato'), skill: sk(p, teamById(lg.team), B), duration: p.time, per: 1, leagueTie: true, label: `Campionato · Giornata ${lg.day + 1} di ${lg.days.length}`, ...extra };
   }
   if (page === 'rigori') {
     return { ...base, page, variant: 'rigori', teams: [A.id, B.id], seats: runSeats(p, 'rigori'), skill: [sk(p, A, B)[0], sk(p, A, B)[1]], kicks: 5, first: 0, label: `Rigori · ${DIFFS[p.diff].name}`, solo: false, ...extra };
@@ -97,13 +101,14 @@ function pitchArt() {
 
 function setup(p) {
   const page = V.page, m = MODES[page], A = teamById(p.team), B = teamById(p.opp);
-  const playersSeg = seg('cc-players', (page === 'coppa' ? [1, 2, 3] : page === 'rigori' ? [1, 2] : [1, 2, 3, 4]).map((n) => [n, n === 1 ? '1 giocatore' : `${n} giocatori`]), Math.min(p.players, page === 'coppa' ? 3 : page === 'rigori' ? 2 : 4));
+  const playersSeg = seg('cc-players', (page === 'coppa' || page === 'campionato' ? [1, 2, 3] : page === 'rigori' ? [1, 2] : [1, 2, 3, 4]).map((n) => [n, n === 1 ? '1 giocatore' : `${n} giocatori`]), Math.min(p.players, page === 'coppa' || page === 'campionato' ? 3 : page === 'rigori' ? 2 : 4));
   let body = '';
   if (page === 'rigori') {
     const d = dailySpec(), done = p.daily?.key === d.key && p.daily.done, dA = teamById(d.you), dB = teamById(d.them);
     body = `<section class="cc-daily"><div><div class="cc-k">${icon('calendar')} Sfida del giorno · ${esc(new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
       <b>Cinque rigori contro ${esc(d.keeper)}</b><span>Il portiere di oggi è lo stesso per tutti. Tieni premuto <b>TIRA</b> per la potenza: troppa forza fa sbagliare mira. ${done ? `Il tuo record di oggi: <em>${p.daily.best}/5</em>.` : 'Segna almeno 3 rigori per la prima stella.'}</span></div>
       <button class="btn primary big" data-a="cc-daily-go">${icon('play')} ${done ? 'Riprova' : 'Tira i rigori'}</button></section>
+      ${rigoriTable(p)}
       <h3 class="cc-h">Rigori liberi</h3><p class="cc-note">Sfida un avversario a cinque rigori a testa: si tira e si para. Con due giocatori ci si alterna. Se finisce pari si va a oltranza.</p>
       <h3 class="cc-h">Giocatori</h3>${playersSeg}${seatRows(p, page)}
       <h3 class="cc-h">Avversario</h3><div class="cc-teams">${TEAMS.map((t) => crestCard(t, p.opp === t.id, 'cc-opp')).join('')}</div>
@@ -111,6 +116,8 @@ function setup(p) {
       <div class="cc-go"><button class="btn primary big" data-a="cc-go">${icon('play')} Rigori contro ${esc(B.name)}</button></div>`;
   } else if (page === 'coppa') {
     body = cupBody(p, playersSeg);
+  } else if (page === 'campionato') {
+    body = leagueBody(p, playersSeg);
   } else {
     body = `<h3 class="cc-h">${page === 'dischetto' ? 'La tua squadra (colori)' : 'La tua squadra'}</h3><div class="cc-teams">${TEAMS.map((t) => crestCard(t, p.team === t.id, 'cc-team')).join('')}</div>
       <div class="cc-row2"><div><h3 class="cc-h">Avversario</h3><div class="cc-teams mini">${TEAMS.map((t) => crestCard(t, p.opp === t.id, 'cc-opp')).join('')}</div></div>
@@ -124,6 +131,37 @@ function setup(p) {
       <div class="cc-go"><div class="cc-vs">${crestSvg(A, 40)}<b>${esc(A.name)}</b><i>contro</i><b>${esc(B.name)}</b>${crestSvg(B, 40)}</div><button class="btn primary big" data-a="cc-go">${icon('play')} Calcio d’inizio</button></div>`;
   }
   return `<div class="cc-setup" data-page="${page}"><div class="cc-ph"><button class="btn ghost" data-a="cc-home">${icon('left')} Modalità</button><div><div class="cc-k">${esc(m.name)}</div><span>${esc(m.sub)}</span></div></div>${body}</div>`;
+}
+const fmtDate = (t) => new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+function rigoriTable(p) {
+  const log = [...(p.rigoriLog || [])].sort((a, b) => b.g / b.n - a.g / a.n || b.g - a.g || b.t - a.t).slice(0, 6), st = p.rigoriStats || { sessions: 0, goals: 0, kicks: 0 };
+  const rows = log.length ? log.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(e.what)}</td><td><b>${e.g}/${e.n}</b></td><td>${fmtDate(e.t)}</td></tr>`).join('') : '<tr><td colspan="4" class="cc-empty">Nessun rigore tirato: il primo record è il più facile.</td></tr>';
+  return `<h3 class="cc-h">Albo dei rigori</h3><div class="cc-record"><table class="cc-tbl" aria-label="Albo dei rigori"><thead><tr><th>#</th><th>Sfida</th><th>Gol</th><th>Data</th></tr></thead><tbody>${rows}</tbody></table><div class="cc-rec-sum"><div><b>${p.rigoriBest || 0}/5</b><span>Miglior sfida</span></div><div><b>${st.kicks ? Math.round((st.goals / st.kicks) * 100) : 0}%</b><span>Precisione</span></div><div><b>${st.goals}</b><span>Gol su ${st.kicks} tiri</span></div></div></div>`;
+}
+function leagueTableHtml(lg, compact) {
+  const rows = leagueTable(lg).map((r, i) => { const t = teamById(r.id); return `<tr class="${r.id === lg.team ? 'me' : ''} ${lg.done && i === 0 ? 'champ' : ''}"><td>${i + 1}</td><td class="tn">${crestSvg(t, 22)}<span>${esc(compact ? t.short : t.name)}</span></td><td>${r.p}</td><td class="hide-s">${r.w}</td><td class="hide-s">${r.d}</td><td class="hide-s">${r.l}</td><td>${r.gf}:${r.ga}</td><td><b>${r.pts}</b></td></tr>`; }).join('');
+  return `<table class="cc-tbl cc-league" aria-label="Classifica"><thead><tr><th>#</th><th>Squadra</th><th>G</th><th class="hide-s">V</th><th class="hide-s">N</th><th class="hide-s">P</th><th>Reti</th><th>Pt</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function leagueDays(lg) {
+  const last = lg.days[lg.day - 1];
+  if (!last) return '';
+  return `<div class="cc-lgday"><div class="cc-k">Giornata ${lg.day} · risultati</div>${last.map((m) => { const a = teamById(m.a), b = teamById(m.b), mine = m.a === lg.team || m.b === lg.team; return `<div class="${mine ? 'me' : ''}"><span>${esc(a.short)}</span>${crestSvg(a, 20)}<b>${m.score[0]} – ${m.score[1]}</b>${crestSvg(b, 20)}<span>${esc(b.short)}</span></div>`; }).join('')}</div>`;
+}
+function leagueBody(p, playersSeg) {
+  const lg = p.league, A = teamById(p.team);
+  if (!lg) {
+    return `<h3 class="cc-h">Scegli la tua squadra</h3><div class="cc-teams">${TEAMS.map((t) => crestCard(t, p.team === t.id, 'cc-team')).join('')}</div>
+      <div class="cc-row2"><div><h3 class="cc-h">Impostazioni</h3><div class="cc-opt"><span>Squadre</span>${seg('cc-lgsize', LEAGUE_SIZES, p.lgSize || 6)}</div><div class="cc-opt"><span>Giocatori</span>${playersSeg}</div><div class="cc-opt"><span>Difficoltà</span>${seg('cc-diff', Object.entries(DIFFS).map(([id, x]) => [id, x.name]), p.diff)}</div><div class="cc-opt"><span>Durata</span>${seg('cc-time', DURATIONS, p.time)}</div></div><div><h3 class="cc-h">Comandi</h3>${seatRows(p, 'campionato')}</div></div>
+      <p class="cc-note">Tutti contro tutti, una partita a squadra per giornata: 3 punti per la vittoria, 1 per il pari. Le altre partite le gioca la CPU. Chi chiude in testa vince il trofeo.</p>
+      <div class="cc-go"><div class="cc-vs">${crestSvg(A, 40)}<b>${esc(A.name)}</b></div><button class="btn primary big" data-a="cc-lg-new">${icon('chart')} Inizia il Campionato</button></div>`;
+  }
+  const t = lg.done ? null : leagueTie(lg), opp = t ? teamById(t.a === lg.team ? t.b : t.a) : null, me = teamById(lg.team), champ = lg.done ? teamById(lg.champion) : null;
+  return `<div class="cc-lgwrap"><div>${leagueTableHtml(lg)}</div><div>${leagueDays(lg)}</div></div>
+    ${!lg.done ? `<div class="cc-next"><div class="cc-k">Giornata ${lg.day + 1} di ${lg.days.length}</div><div class="cc-vs">${crestSvg(me, 48)}<b>${esc(me.name)}</b><i>contro</i><b>${esc(opp.name)}</b>${crestSvg(opp, 48)}</div></div>
+      <div class="cc-row2"><div><h3 class="cc-h">Giocatori</h3>${playersSeg}</div><div><h3 class="cc-h">Comandi</h3>${seatRows(p, 'campionato')}</div></div>
+      <div class="cc-go"><button class="btn" data-a="cc-lg-reset">${icon('reset')} Abbandona il Campionato</button><button class="btn primary big" data-a="cc-lg-go">${icon('play')} Gioca la giornata ${lg.day + 1}</button></div>`
+      : `<div class="cc-next done"><div class="cc-k">${icon('trophy')} Campionato concluso</div><div class="cc-vs">${crestSvg(champ, 56)}<b>${esc(champ.name)}</b></div><p>${champ.id === lg.team ? 'Hai vinto il Campionato Baso!' : `Hai chiuso al ${leagueTable(lg).findIndex((r) => r.id === lg.team) + 1}° posto.`}</p></div>
+      <div class="cc-go"><button class="btn primary big" data-a="cc-lg-reset">${icon('trophy')} Nuovo Campionato</button></div>`}`;
 }
 function bracket(cup) {
   const col = (r, title) => `<div class="cc-col"><h4>${title}</h4>${(cup.rounds[r].length ? cup.rounds[r] : [{ a: null, b: null }, ...(r === 1 ? [{ a: null, b: null }] : [])]).map((m) => {
@@ -178,6 +216,11 @@ function resultsHtml(r, ctx) {
     <div class="cc-res-btns">${ctx.btns}</div></div></div>`;
 }
 
+function pushRigori(p, e) {
+  p.rigoriLog = [...(p.rigoriLog || []), { ...e, t: Date.now() }].slice(-40);
+  const st = p.rigoriStats = { sessions: 0, goals: 0, kicks: 0, ...(p.rigoriStats || {}) };
+  st.sessions++; st.goals += e.g; st.kicks += e.n;
+}
 function finishMatch(r) {
   const p = cbLoad(), run = V.run, humans = r.humanTeams, mine = humans.length === 1 ? humans[0] : -1;
   const ctx = { btns: '', extra: '', solo: false };
@@ -212,10 +255,20 @@ function finishMatch(r) {
       ctx.extra += `<div class="cc-mini-bracket">${bracket(cup)}</div>`;
       V.pending = null;
     }
+  } else if (run.leagueTie) {
+    const me = mine < 0 ? 0 : mine, lg = playLeagueDay(p.league, { score: [r.score[me], r.score[1 - me]] });
+    p.league = lg;
+    const tbl = leagueTable(lg), pos = tbl.findIndex((x) => x.id === lg.team) + 1;
+    if (lg.done && lg.champion === lg.team) { p.titles = (p.titles || 0) + 1; p.trophies.push({ team: lg.team, date: Date.now(), kind: 'campionato' }); ctx.extra = `<div class="cc-trophy">${icon('trophy')}<b>Hai vinto il Campionato Baso!</b></div>`; }
+    ctx.pensNote = lg.done ? `chiudi al ${pos}° posto` : `${pos}° in classifica`;
+    ctx.extra = (ctx.extra || '') + `<div class="cc-mini-table">${leagueTableHtml(lg, true)}</div>`;
+    ctx.btns = (!lg.done ? `<button class="btn primary" data-a="cc-lg-next">${icon('play')} Giornata ${lg.day + 1}</button>` : `<button class="btn primary" data-a="cc-lg-next">${icon('trophy')} Classifica finale</button>`) + tail;
   } else if (r.variant === 'rigori') {
+    if (!run.solo && humans.length === 1 && r.kicks) { const g = r.kicks.goals[mine], n = r.kicks.n; pushRigori(p, { what: `Rigori liberi · ${teamById(r.teams[mine]).short}`, g: Math.min(g, n), n }); }
     if (run.solo) {
       ctx.solo = true; const g = r.kicks.goals[0], d = dailySpec();
       const first = p.daily?.key !== d.key || !p.daily.done;
+      pushRigori(p, { what: `Sfida del giorno · ${d.keeper}`, g, n: 5 });
       p.daily = { key: d.key, done: true, best: Math.max(p.daily?.key === d.key ? p.daily.best || 0 : 0, g) };
       if (g > (p.rigoriBest || 0)) { p.rigoriBest = g; ctx.extra = '<div class="cc-res-big">Nuovo record personale!</div>'; }
       if (first && g >= 3) ctx.extra += '<div class="cc-res-big">Sfida del giorno superata</div>';
@@ -243,10 +296,15 @@ const actions = {
   'cc-players'(el) { upd((p) => { p.players = +el.dataset.id; p.devs = p.devs || null; if (!p.devs) p.devs = null; }); },
   'cc-dev'(el) { upd((p) => { const d = devs(p), i = +el.dataset.i, k = PICK.findIndex((x) => x.id === d[i]); d[i] = PICK[(k + 1) % PICK.length].id; p.devs = d; }); },
   'cc-sidet'(el) { upd((p) => { const i = +el.dataset.i; p.seatTeam[i] = p.seatTeam[i] ? 0 : 1; }); },
-  'cc-go'() { const p = cbLoad(); if (V.page === 'coppa') return; p.mode = V.page; cbSave(p); playRun(buildRun(V.page, p)); },
+  'cc-go'() { const p = cbLoad(); if (V.page === 'coppa' || V.page === 'campionato') return; p.mode = V.page; cbSave(p); playRun(buildRun(V.page, p)); },
   'cc-quick'() { const p = cbLoad(); playRun(buildRun('amichevole', { ...p, players: 1, devs: null })); },
   'cc-cup-new'() { const p = cbLoad(); p.cup = makeCup(p.team, seed() % 100000 + 1); cbSave(p); App.refresh(); },
   'cc-cup-reset'() { const p = cbLoad(); if (p.cup && p.cup.round < 3 && !p.cup.out) { App.confirm('Abbandonare la Coppa?', 'Il tabellone in corso andrà perso.', () => { const q = cbLoad(); q.cup = null; cbSave(q); App.refresh(); }); return; } upd((q) => { q.cup = null; }); },
+  'cc-lgsize'(el) { upd((p) => { p.lgSize = +el.dataset.id; }); },
+  'cc-lg-new'() { const p = cbLoad(); p.league = makeLeague(p.team, seed() % 100000 + 1, p.lgSize || 6); cbSave(p); App.refresh(); },
+  'cc-lg-reset'() { const p = cbLoad(); if (p.league && !p.league.done) { App.confirm('Abbandonare il Campionato?', 'La classifica in corso andrà persa.', () => { const q = cbLoad(); q.league = null; cbSave(q); App.refresh(); }); return; } upd((q) => { q.league = null; }); },
+  'cc-lg-go'() { const p = cbLoad(); if (!p.league || p.league.done) return; playRun(buildRun('campionato', p)); },
+  'cc-lg-next'() { stopGame(); V.playing = false; V.page = 'campionato'; App.refresh(); },
   'cc-cup-go'() { const p = cbLoad(); if (!p.cup) return; V.pending = null; playRun(buildRun('coppa', p)); },
   'cc-cup-next'() { stopGame(); V.playing = false; V.page = 'coppa'; App.refresh(); },
   'cc-cup-view'() { stopGame(); V.playing = false; V.page = 'coppa'; App.refresh(); },
@@ -273,7 +331,7 @@ registerScreen({
   id: 'calcetto', full: true,
   render(params) {
     if (params?.from) V.from = params.from; else if (params?.to === 'calcetto') V.from = 'launcher';
-    if (params?.page && !V.playing) { V.page = ['amichevole', 'coppa', 'dischetto', 'rigori'].includes(params.page) ? params.page : 'home'; delete params.page; }
+    if (params?.page && !V.playing) { V.page = ['amichevole', 'coppa', 'campionato', 'dischetto', 'rigori'].includes(params.page) ? params.page : 'home'; delete params.page; }
     if (params?.daily && !V.playing) { delete params.daily; V.page = 'rigori'; setTimeout(() => actions['cc-daily-go']()); }
     if (params?.quick && !V.playing && !V.quickDone) { V.quickDone = true; delete params.quick; setTimeout(() => actions['cc-quick']()); }
     if (V.playing) return `<div class="cc-stage dz-root" id="cc-root"><div class="cc-loading"><b>Calcetto Baso</b><span>Si entra in campo…</span></div></div><div class="cc-over" id="cc-over"></div>`;

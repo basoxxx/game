@@ -30,6 +30,8 @@ function renderSetup() {
       <div><h3>Touch</h3><div class="qz-seg">${[[0, 'In mano'], [1, 'Tablet sul tavolo']].map(([v, l]) => `<button class="${(d.opts.flat ? 1 : 0) === v ? 'on' : ''}" data-a="qz" data-do="flat" data-v="${v}">${l}</button>`).join('')}</div></div>
       <div><h3>Argomenti</h3><p class="qz-note">${sel} · ${['difficoltà mista', 'facili', 'medie', 'difficili'][d.opts.diff]} (si cambiano nel menu del quiz)</p></div></section>
     <p class="qz-note">Tastiera: G1 <kbd>Q</kbd>, G2 <kbd>P</kbd>, G3 <kbd>Z</kbd>, G4 <kbd>M</kbd> per prenotarsi, poi <kbd>1</kbd>-<kbd>4</kbd> per rispondere. Controller: un tasto qualsiasi per prenotarsi, poi <kbd>A</kbd> <kbd>B</kbd> <kbd>X</kbd> <kbd>Y</kbd>. Touch: il proprio pulsante, poi si tocca la risposta.</p>
+    <section class="qz-sec"><h3>Telefoni come pulsanti</h3><p class="qz-note">Fino a 8 telefoni al posto di tasti e controller: tutti rispondono alla stessa domanda con quattro pulsanti colorati.</p>
+      <button class="btn" data-a="qz" data-do="phones">📱 Sfida con i telefoni</button></section>
     <div class="qz-go"><button class="btn primary big" data-a="qz" data-do="start">Si comincia!</button></div>
   </div>`;
 }
@@ -221,6 +223,7 @@ export default {
     if (n === 'flat') { d.opts.flat = el.dataset.v === '1'; qzSave(d); ctx.refresh(); return; }
     if (n === 'dev') { const i = +el.dataset.i, k = DEVS.indexOf(setup.devs[i]); setup.devs[i] = DEVS[(k + +el.dataset.d + DEVS.length) % DEVS.length]; ctx.refresh(); requestAnimationFrame(() => document.querySelector(`[data-do="dev"][data-i="${i}"][data-d="${el.dataset.d}"]`)?.focus()); return; }
     if (n === 'start') { start(); return; }
+    if (n === 'phones') { ctx.go('telefoni', { mode: 'sfida' }); return; }
     if (n === 'again') { start(); return; }
     if (n === 'setup') { stop(); ctx.refresh(); return; }
     if (n === 'menu') { stop(); ctx.back('quizmenu'); return; }

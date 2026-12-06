@@ -18,6 +18,8 @@ export const MAPS = {
   cantiere: { name: 'Cantiere', sub: 'Muri di casse e corridoi stretti.', a: '#c9d1dc', b: '#bec7d3', line: '#aeb8c6', edge: '#f2f5fa', ground: '#7e8a9a', sky: '#b9c6ff', fog: '#dfe5ff', obst: 'crate', obstC: '#e0a23a', decor: ['#ff7b1c', '#ff9a3c'] },
   ciambella: { name: 'Ciambella', sub: 'Un vulcano al centro: si gira intorno.', a: '#f7c6d9', b: '#f1b9cf', line: '#e7a8c1', edge: '#fff0f6', ground: '#c77fa0', sky: '#c9b6ff', fog: '#efe6ff', obst: 'pillar', obstC: '#7c5cff', decor: ['#c27ba0', '#8e7cc3', '#f6b26b', '#ff8fab'] },
   notte: { name: 'Neon', sub: 'Arena notturna: le scie brillano al buio.', a: '#272b45', b: '#22263e', line: '#363c62', edge: '#9aa4ff', ground: '#151729', sky: '#0b0d1c', fog: '#1a1d36', obst: 'pillar', obstC: '#ff3df0', night: true, decor: ['#ff3df0', '#3df0ff', '#9a6bff'] },
+  isole: { name: 'Isole', sub: 'Cinque isole nel mare, collegate da ponti stretti: tieni d’occhio chi ti segue.', a: '#f6e7b4', b: '#f0dca0', line: '#e4cd8a', edge: '#fffbe8', ground: '#2a9fcf', sky: '#8fdcff', fog: '#d6f3ff', obst: 'water', obstC: '#1b86c8', decor: ['#2fa84f', '#f4c430', '#ff8fab', '#6aa84f'] },
+  labirinto: { name: 'Labirinto', sub: 'Siepi e corridoi: tagliare la strada a un rivale non è mai stato così facile.', a: '#e9dfb8', b: '#e0d5a8', line: '#d2c694', edge: '#f7f1d6', ground: '#6d8f4a', sky: '#b7e0a0', fog: '#e3f3d4', obst: 'pillar', obstC: '#2f7d3a', spawnR: 3, decor: ['#3fa34d', '#7bc043', '#2e8b57', '#f4c430'] },
 };
 
 // obstacle layout for an arena: Uint8Array(w*h) with 1 = blocked. Never near the spawn ring centre lines.
@@ -41,6 +43,38 @@ export function buildObstacles(map, w, h, seed) {
   } else if (map === 'ciambella' || map === 'notte') {
     disc(cx, cy, map === 'notte' ? 3.2 : 6.5);
     for (let k = 0; k < (map === 'notte' ? 16 : 8); k++) { const a = (k / (map === 'notte' ? 16 : 8)) * Math.PI * 2, d = map === 'notte' ? w * (k % 2 ? 0.2 : 0.4) : w * 0.27; disc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, map === 'notte' ? 1.2 : 1.8); }
+  } else if (map === 'isole') {
+    // all sea, then carve five islands (one in the middle, four around) joined by 4-cell bridges
+    o.fill(1); // the sea reaches the board edge
+    const land = (x, y, rad) => { for (let j = Math.floor(y - rad); j <= y + rad; j++) for (let i = Math.floor(x - rad); i <= x + rad; i++) if (i >= 0 && j >= 0 && i < w && j < h && (i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2 <= rad * rad) o[j * w + i] = 0; };
+    const bridge = (x0, y0, x1, y1, hw) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2); for (let k = 0; k <= n; k++) land(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, hw); };
+    const D = w * 0.3, isl = [[cx, cy, w * 0.17]];
+    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2 + (r() - 0.5) * 0.2; isl.push([cx + Math.cos(a) * D * 1.15, cy + Math.sin(a) * D * 1.15, w * (0.125 + r() * 0.025)]); }
+    for (const [x, y, rad] of isl) land(x, y, rad);
+    for (let k = 1; k <= 4; k++) bridge(isl[0][0], isl[0][1], isl[k][0], isl[k][1], 2.3);
+    for (let k = 1; k <= 4; k++) { const b = isl[k === 4 ? 1 : k + 1]; bridge(isl[k][0], isl[k][1], b[0], b[1], 1.8); }
+  } else if (map === 'labirinto') {
+    // hedge maze (backtracker + a few extra openings so there are loops), 8-wide corridors, free lane around it
+    const S = 8, P = S + 2, n = Math.max(4, Math.floor((Math.min(w, h) - 14) / P)), span = n * P + 2, ox = Math.floor((w - span) / 2), oy = Math.floor((h - span) / 2);
+    for (let j = 0; j < span; j++) for (let i = 0; i < span; i++) put(ox + i, oy + j);
+    const clr = (x0, y0, x1, y1) => { for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) o[j * w + i] = 0; };
+    const room = (a, b) => clr(ox + 2 + a * P, oy + 2 + b * P, ox + 2 + a * P + S, oy + 2 + b * P + S);
+    const open = (a, b, a2, b2) => { const x = ox + 2 + Math.min(a, a2) * P, y = oy + 2 + Math.min(b, b2) * P; if (a2 !== a) clr(x + S, y, x + P, y + S); else clr(x, y + S, x + S, y + P); };
+    const seen = new Uint8Array(n * n), stack = [[Math.floor(n / 2), Math.floor(n / 2)]], linked = new Set();
+    const key = (a, b, a2, b2) => (a < a2 || b < b2 ? `${a},${b},${a2},${b2}` : `${a2},${b2},${a},${b}`);
+    seen[stack[0][1] * n + stack[0][0]] = 1; room(stack[0][0], stack[0][1]);
+    while (stack.length) {
+      const [a, b] = stack[stack.length - 1], nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [a + dx, b + dy]).filter(([x, y]) => x >= 0 && y >= 0 && x < n && y < n && !seen[y * n + x]);
+      if (!nb.length) { stack.pop(); continue; }
+      const [x, y] = nb[Math.floor(r() * nb.length)]; seen[y * n + x] = 1; room(x, y); open(a, b, x, y); linked.add(key(a, b, x, y)); stack.push([x, y]);
+    }
+    // four gates in the outer hedge, one per side
+    const g = () => Math.floor(r() * n), X = (a) => ox + 2 + a * P, Y = (b) => oy + 2 + b * P;
+    { const t = g(), a = g(), b = g(), c = g(); clr(X(t), oy, X(t) + S, oy + 2); clr(X(a), oy + n * P, X(a) + S, oy + n * P + 2); clr(ox, Y(b), ox + 2, Y(b) + S); clr(ox + n * P, Y(c), ox + n * P + 2, Y(c) + S); }
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const x = a + dx, y = b + dy; if (x >= n || y >= n || linked.has(key(a, b, x, y))) continue;
+      if (r() < 0.3) open(a, b, x, y);
+    }
   }
   return o;
 }

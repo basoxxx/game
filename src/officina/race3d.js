@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { carModel } from './models.js';
 import { carDef, classOf, RACE_TYPES, GRADES } from './data.js';
-import { RaceRun, trackPos } from './race.js';
+import { RaceRun, trackPos, STREAK_STEP, STREAK_MAX } from './race.js';
 import { engineStart, engineSet, engineStop, sfx } from '../ui/audio.js';
 
 const ENGINE = { kart: 'hatch', junior: 'junior', rally: 'rally', gt: 'gt', endurance: 'endurance', formula: 'formula' };
@@ -107,7 +107,12 @@ export class RaceView {
     const r = this.run.input('action');
     if (!r) return;
     if (r === 'boost') { this.flash('BOOST!', 'boost'); try { sfx.go?.(); } catch {} }
-    else { this.flash({ perfect: 'Cambio perfetto!', good: 'Buon cambio', early: 'Troppo presto!' }[r] || '', r); try { (r === 'early' ? sfx.bad : sfx.tick)?.(); } catch {} }
+    else {
+      const st = this.run.me.streak;
+      this.flash(r === 'perfect' && st > 1 ? `Cambio perfetto! ×${st}` : { perfect: 'Cambio perfetto!', good: 'Buon cambio', early: 'Troppo presto!' }[r] || '', r === 'perfect' && st >= 3 ? 'perfect hot' : r);
+      try { (r === 'early' ? sfx.bad : r === 'perfect' ? (sfx.ok || sfx.tick) : sfx.tick)?.(); } catch {}
+      if (r === 'perfect' && st >= 2 && st <= STREAK_MAX) { try { navigator.vibrate?.(12); } catch {} }
+    }
   }
   skip() { if (this.run.state !== 'done') { this.run.runToEnd(); } }
   flash(text, cls) { const el = this.hud.querySelector('.ofr-flash'); if (!el) return; el.textContent = text; el.className = 'ofr-flash on ' + (cls || ''); clearTimeout(this._ft); this._ft = setTimeout(() => { el.className = 'ofr-flash'; }, 700); }
@@ -119,7 +124,7 @@ export class RaceView {
         <button class="btn ghost ofr-skip" data-rk="skip" type="button">Salta ›</button></div>
       <div class="ofr-bar"><i class="me"></i><i class="rv"></i></div>
       <div class="ofr-names"><span class="me">${me.name}</span><span class="rv">${rv.name} · ${rv.team}</span></div>
-      <div class="ofr-count"></div><div class="ofr-flash"></div>
+      <div class="ofr-count"></div><div class="ofr-flash"></div><div class="ofr-streak"></div>
       <div class="ofr-bottom">
         <div class="ofr-speed"><b>0</b><span>km/h</span></div>
         ${ev.type === 'drag' ? `<div class="ofr-rpm"><div class="ofr-rpm-bar"><i></i><em></em></div><div class="ofr-gear">Marcia <b>1</b></div></div>
@@ -129,7 +134,7 @@ export class RaceView {
     this.hud.querySelector('[data-rk=act]')?.addEventListener('pointerdown', (e) => { e.preventDefault(); this.action(); });
     this.hud.querySelector('[data-rk=skip]')?.addEventListener('click', () => this.skip());
     const q = (s) => this.hud.querySelector(s);
-    this.el = { time: q('.ofr-time'), gap: q('.ofr-gap'), me: q('.ofr-bar .me'), rv: q('.ofr-bar .rv'), count: q('.ofr-count'), speed: q('.ofr-speed b'), rpm: q('.ofr-rpm-bar i'), zone: q('.ofr-rpm-bar em'), gear: q('.ofr-gear b'), ers: q('.ofr-ers-c'), btn: q('[data-rk=act]') };
+    this.el = { time: q('.ofr-time'), gap: q('.ofr-gap'), me: q('.ofr-bar .me'), rv: q('.ofr-bar .rv'), count: q('.ofr-count'), speed: q('.ofr-speed b'), rpm: q('.ofr-rpm-bar i'), zone: q('.ofr-rpm-bar em'), gear: q('.ofr-gear b'), ers: q('.ofr-ers-c'), streak: q('.ofr-streak'), btn: q('[data-rk=act]') };
   }
   updateHud() {
     const R = this.run, me = R.me, rv = R.rival, E = this.el;
@@ -150,6 +155,15 @@ export class RaceView {
     if (E.rpm) {
       const r = me.rpm(); E.rpm.style.width = `${Math.min(100, r * 100)}%`; E.rpm.className = r >= 0.86 ? 'hot' : '';
       E.gear.textContent = me.gear; E.btn.classList.toggle('ready', r >= 0.86 && me.gear < me.P.gears);
+    }
+    if (E.streak) {
+      const st = me.streak, key = st > 0 ? st : 0;
+      if (E._st !== key) {
+        E._st = key;
+        E.streak.className = 'ofr-streak' + (key > 0 ? ' on' : '') + (key >= STREAK_MAX ? ' max' : '');
+        E.streak.innerHTML = key > 0 ? `<b>SERIE ×${key}</b><span>+${(Math.min(key, STREAK_MAX) * STREAK_STEP * 100).toFixed(1).replace('.', ',')}% accelerazione</span>` : '';
+        if (key > 0) { E.streak.classList.remove('bump'); void E.streak.offsetWidth; E.streak.classList.add('bump'); }
+      }
     }
     if (E.ers) { E.ers.innerHTML = Array.from({ length: Math.max(me.ers, 0) + (me.boostT > 0 ? 1 : 0) }, (_, k) => `<i class="${k === 0 && me.boostT > 0 ? 'live' : ''}"></i>`).join('') || '<small>esaurito</small>'; E.btn.classList.toggle('ready', me.ers > 0 && me.boostT <= 0 && R.state === 'race'); }
   }

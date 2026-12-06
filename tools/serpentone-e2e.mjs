@@ -19,6 +19,8 @@ const CASES = [
   { name: 'desktop', tier: 'high', vp: [1440, 900], mode: 'classica', arena: 'giardino', diff: 'normale' },
   { name: 'tablet', vp: [1024, 768], mode: 'battaglia', arena: 'neon', diff: 'difficile', touch: true },
   { name: 'phone-portrait', tier: 'low', vp: [390, 844], mode: 'sopravvivenza', arena: 'spiaggia', diff: 'facile', touch: true, mobile: true },
+  { name: 'vulcano', tier: 'high', vp: [1280, 800], mode: 'classica', arena: 'vulcano', diff: 'normale' },
+  { name: 'ghiaccio', vp: [1100, 720], mode: 'sopravvivenza', arena: 'ghiaccio', diff: 'normale' },
   { name: 'phone-landscape', vp: [844, 390], mode: 'duo', arena: 'spazio', diff: 'normale', touch: true, mobile: true },
 ];
 // controller stub: navigator.getGamepads() reads window.__padState (set with padSet)

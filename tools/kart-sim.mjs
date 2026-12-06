@@ -40,6 +40,20 @@ for (const a of ARENAS) {
   if (!ok) fail++;
   console.log(`${ok ? 'ok' : '!!'} human: still ${still} moving ${moving} (${k.fwd.toFixed(1)} m/s) turbo used ${k.uses === 2}`);
 }
+// rocket start: gas down inside the window → boost (longer in the perfect heart), too early → stall
+{
+  const res = {};
+  for (const [name, at] of [['perfect', 0.5], ['good', 1.0], ['late', 0.02], ['early', 1.6], ['stall', 3.0], ['none', -1]]) {
+    const sim = new Sim({ mode: 'tt', track: 'prato', laps: 3, cls: 'normale', karts: [{ char: 'baso', human: 0 }], seed: 1 });
+    const k = sim.karts[0]; const ev = [];
+    while (sim.state === 'count') { k.input.thr = at >= 0 && sim.countT <= at ? 1 : 0; sim.step(1 / 60); ev.push(...sim.popEvents()); }
+    const b = ev.find((e) => e.t === 'boost' && e.start);
+    res[name] = b ? (b.perfect ? `perfect ${k.boostT.toFixed(2)}` : `boost ${k.boostT.toFixed(2)}`) : ev.some((e) => e.t === 'stall') ? 'stall' : '-';
+  }
+  const ok = res.perfect.startsWith('perfect') && res.good.startsWith('boost') && res.late === '-' && res.early === '-' && res.stall === 'stall' && res.none === '-' && parseFloat(res.perfect.split(' ')[1]) > parseFloat(res.good.split(' ')[1]);
+  if (!ok) fail++;
+  console.log(`${ok ? 'ok' : '!!'} rocket start: ${JSON.stringify(res)}`);
+}
 // drift: hold drift + steer at speed, release → mini-turbo; falling off the sky road / into lava respawns
 {
   // open ground (battle arena) so the circle never meets a wall

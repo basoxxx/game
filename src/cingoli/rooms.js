@@ -1,5 +1,5 @@
-// Cingoli — rooms: 12 drawn layouts (walls, crates, symmetric), 30 campaign rooms (layout + roster +
-// flips), 4 battle arenas and the daily room generator. Pure data, no DOM.
+// Cingoli — rooms: 18 drawn layouts (walls, crates, symmetric), 40 campaign rooms (layout + roster +
+// flips), 8 battle arenas and the daily room generator. Pure data, no DOM.
 // Cell codes: 0 floor, 1 wall, 2 crate.
 import { W, H, ARCH, PICK_IDS, rng, hashStr } from './meta.js';
 
@@ -18,6 +18,13 @@ export const LAYOUTS = [
   L('Anello', 'xy', [['w', 7, 3, 4, 1], ['w', 7, 3, 1, 3], ['c', 11, 6, 1, 1], ['c', 3, 3, 2, 1]]),
   L('Cecchini', 'xy', [['w', 2, 3, 7, 1], ['w', 11, 5, 1, 2], ['c', 5, 5, 1, 1], ['c', 9, 1, 1, 1]]),
   L('Diamante', 'xy', [['w', 9, 2, 3, 1], ['w', 7, 3, 2, 1], ['w', 5, 4, 2, 1], ['w', 3, 5, 2, 1], ['c', 11, 6, 1, 1]]),
+  // Poligono II layouts (12-17)
+  L('Spirale', 'xy', [['w', 3, 2, 7, 1], ['w', 3, 3, 1, 3], ['w', 6, 4, 4, 1], ['c', 9, 6, 1, 1]]),
+  L('Bunker', 'xy', [['w', 10, 3, 2, 2], ['w', 4, 4, 1, 3], ['c', 7, 2, 2, 1], ['c', 7, 5, 1, 2]]),
+  L('Scacchiera', 'xy', [['c', 3, 2, 1, 1], ['c', 5, 2, 1, 1], ['c', 7, 2, 1, 1], ['c', 9, 2, 1, 1], ['c', 4, 4, 1, 1], ['c', 6, 4, 1, 1], ['c', 8, 4, 1, 1], ['c', 10, 4, 1, 1], ['w', 11, 6, 1, 1], ['w', 5, 6, 1, 1]]),
+  L('Ponti', 'xy', [['w', 1, 4, 5, 1], ['w', 8, 4, 4, 1], ['c', 6, 4, 2, 1], ['w', 3, 2, 1, 1], ['w', 9, 2, 1, 1]]),
+  L('Colonne', 'xy', [['w', 3, 3, 1, 1], ['w', 6, 2, 1, 1], ['w', 9, 3, 1, 1], ['w', 4, 5, 1, 1], ['w', 7, 6, 1, 1], ['w', 10, 5, 1, 2], ['c', 5, 3, 1, 1], ['c', 8, 4, 1, 1]]),
+  L('Scale', 'x', [['w', 3, 2, 1, 2], ['w', 5, 4, 1, 2], ['w', 7, 6, 1, 2], ['c', 9, 8, 1, 2], ['w', 3, 9, 2, 1], ['c', 10, 2, 2, 1]]),
 ];
 // battle arenas (4 corners spawn): layout index + display name
 export const ARENAS = [
@@ -27,6 +34,8 @@ export const ARENAS = [
   { id: 'anello', name: 'Anello', layout: 9 },
   { id: 'fortino', name: 'Fortino', layout: 4 },
   { id: 'isole', name: 'Isole', layout: 6 },
+  { id: 'scacchiera', name: 'Scacchiera', layout: 14 },
+  { id: 'bunker', name: 'Bunker', layout: 13 },
 ];
 
 const idx = (x, y) => y * W + x;
@@ -78,7 +87,7 @@ export function reach(cells, sx, sy) {
 const ENEMY_SPOTS = [[21, 3], [21, 10], [17, 6], [12, 2], [12, 11], [17, 2], [17, 11], [14, 6], [20, 6], [9, 2], [9, 11], [15, 4]];
 const PLAYER_SPOT = [2, 6];
 
-// ---- campaign: 30 rooms. roster letters = ARCH ids, a trailing + marks an elite (one more hit, faster reload)
+// ---- campaign: 40 rooms (31-40 = Poligono II). roster letters = ARCH ids, a trailing + marks an elite (one more hit, faster reload)
 export const CAMPAIGN = [
   [0, 'S', 0], [1, 'SS', 2], [2, 'P', 0], [6, 'SP', 3], [3, 'PP', 0],
   [5, 'C', 2], [4, 'SC', 0], [7, 'PC', 2], [9, 'M', 0], [8, 'M+S', 2],
@@ -86,6 +95,9 @@ export const CAMPAIGN = [
   [6, 'VP', 3], [3, 'VC', 0], [5, 'RS', 3], [4, 'R', 0], [9, 'RV', 2],
   [7, 'CMP', 2], [8, 'VVS', 3], [10, 'RC', 0], [1, 'VMP', 4], [11, 'RR', 2],
   [3, 'CVM', 0], [2, 'RPC', 3], [0, 'VVR', 2], [5, 'RCM', 4], [4, 'R+C+V+', 0],
+  // Poligono II
+  [12, 'VPC', 2], [13, 'RMS', 3], [14, 'CCR', 2], [15, 'VPMS', 3], [16, 'R+VC', 2],
+  [17, 'MMVR', 0], [15, 'R+C+V', 2], [14, 'VVR+C', 3], [16, 'R+R+CV+', 2], [13, 'R+C+V+M+', 4],
 ];
 export const ROOM_COUNT = CAMPAIGN.length;
 const parseRoster = (s) => { const out = []; for (let i = 0; i < s.length; i++) { if (s[i] === '+') continue; out.push({ a: s[i], elite: s[i + 1] === '+' }); } return out; };

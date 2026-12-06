@@ -146,7 +146,7 @@ export function buyPart(s, rnd = Math.random) {
   if (i < 0) return { ok: false, why: 'full' };
   const c = partCost(s, D);
   if (s.coins < c) return { ok: false, why: 'coins', cost: c };
-  s.coins -= c;
+  s.coins -= c; progress(s, 'parts', 1);
   s.grid[i] = part(PART_IDS[Math.floor(rnd() * 4) % 4], D.partTier);
   return { ok: true, slot: i, cost: c, item: s.grid[i] };
 }
@@ -161,7 +161,7 @@ export function sellValue(s, it) {
 export function sell(s, i) {
   const it = s.grid[i]; if (!it || it.k === 'crate') return { ok: false };
   const v = Math.max(1, sellValue(s, it));
-  s.grid[i] = null; s.coins += v;
+  s.grid[i] = null; s.coins += v; progress(s, 'sell', 1);
   return { ok: true, value: v };
 }
 
@@ -270,10 +270,10 @@ export const eventGrade = (s, id) => s.events?.[id] || 0;
 // reward for a race result (also bookkeeping: trophies, missions, region unlock)
 export function raceReward(s, ev, grade, win, now = Date.now()) {
   const D = derived(s);
-  s.stats.races++;
+  s.stats.races++; progress(s, 'race', 1);
   const out = { win, coins: 0, rp: 0, trophy: false, tokens: 0 };
   if (!win) { out.coins = Math.ceil(baseIncome(s, D) * 4); s.coins += out.coins; return out; }
-  s.stats.wins++; progress(s, 'win', 1); if (ev.type === 'drag') progress(s, 'drag', 1);
+  s.stats.wins++; progress(s, 'win', 1); if (ev.type === 'drag' || ev.type === 'h2h' || ev.type === 'time') progress(s, ev.type, 1);
   s.charge = Math.min(1, (s.charge || 0) + 0.2);
   const first = grade > eventGrade(s, ev.id);
   const inc = Math.max(baseIncome(s, D), carIncome(rivalOf(ev, grade).t) * 3);
@@ -355,7 +355,7 @@ export function useBoost(s, id, now = Date.now(), rnd = Math.random) {
   const b = BOOSTS.find((x) => x.id === id); if (!b || s.tokens < b.cost) return null;
   const D = derived(s);
   if ((id === 'espressa' || id === 'ricambi') && freeSlot(s) < 0) return { fail: 'full' };
-  s.tokens -= b.cost;
+  s.tokens -= b.cost; progress(s, 'boost', 1);
   const out = { id };
   if (id === 'turbo') s.boostUntil = Math.max(now, s.boostUntil || 0) + 600e3;
   if (id === 'straordinario') { out.coins = Math.floor(baseIncome(s, D) * 3600); s.coins += out.coins; s.seasonEarned += out.coins; s.stats.earned += out.coins; }

@@ -111,6 +111,11 @@
 .tr-me-k { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; opacity: .85; }
 .tr-me-v { font-size: 44px; font-weight: 800; font-style: italic; line-height: 1; font-variant-numeric: tabular-nums; }
 .tr-me-s { font-size: 14px; opacity: .9; }
+.tr-combo { position: relative; margin-top: 6px; font-size: 13px; min-height: 18px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+.tr-combo b { font-size: 20px; font-style: italic; font-weight: 800; color: #ffe066; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.tr-combo b.x3, .tr-combo b.x4 { color: #ffb347; } .tr-combo b.x5 { color: #ff6b6b; }
+.tr-combo i { display: block; height: 4px; border-radius: 2px; background: #ffe066; max-width: 100%; transition: width .12s linear; }
+.tr-combo span { opacity: .85; }
 .tr-mini { position: absolute; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: 140px; height: 140px; border: 2px solid rgba(255,255,255,.6); image-rendering: pixelated; background: #111; }
 .tr-pausebtn { position: absolute; left: 12px; bottom: max(12px, env(safe-area-inset-bottom)); pointer-events: auto; width: 46px; height: 46px; border: 1px solid rgba(255,255,255,.35); background: rgba(8,10,16,.55); color: #fff; font-family: var(--display); font-weight: 800; font-size: 18px; cursor: pointer; z-index: 3; }
 .tr-pw { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }

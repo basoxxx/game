@@ -164,4 +164,5 @@ export const ACC = {
   band: () => { const g = new THREE.TorusGeometry(0.27, 0.04, 4, 14); g.rotateX(Math.PI / 2); g.translate(0, 0.78, 0); return g; },
   sword: () => { const g = new THREE.BoxGeometry(0.06, 0.5, 0.06); g.translate(-0.34, 0.55, 0.2); return g; },
   dot: () => { const g = new THREE.SphereGeometry(0.08, 6, 5); g.translate(0, 0.45, 0.27); return g; },
+  eyes: () => { const a = new THREE.SphereGeometry(0.11, 8, 6); a.translate(0.14, 0.86, 0.12); const b = new THREE.SphereGeometry(0.11, 8, 6); b.translate(-0.14, 0.86, 0.12); return mergeGeometries([a, b]); },
 };

@@ -193,7 +193,7 @@ export class RafficaGame {
       case 'hurt': if (human) { this.stopT = Math.max(this.stopT, 0.05); H.hurt(); } break;
       case 'wave': if (!e.elite && this.o.touchUI && innerWidth < 700) break; /* the HUD already shows the wave number */ H.banner(e.total ? `Ondata ${e.n} di ${e.total}` : `Ondata ${e.n}`, e.elite ? 'Arriva un’élite!' : '', e.elite ? 'elite' : '', 1.8); break;
       case 'clear': if (!e.last) H.banner('Ondata superata!', `+${(e.n * 100).toLocaleString('it-IT')} punti`, 'good', 1.6); break;
-      case 'boss-in': H.banner('Attenzione!', BOSSES[S.o.boss]?.name + ' sta arrivando', 'boss', 2.2); break;
+      case 'boss-in': H.banner('Attenzione!', BOSSES[e.id || S.o.boss]?.name + ' sta arrivando', 'boss', 2.2); break;
       case 'phase': this.stopT = Math.max(this.stopT, 0.12); H.banner(`Fase ${e.phase + 1}`, e.phase === 2 ? 'Ultimo sforzo!' : 'Si arrabbia…', 'boss', 1.6); break;
       case 'boss-dead': this.stopT = Math.max(this.stopT, 0.25); H.banner(`${BOSSES[e.id].name} distrutto!`, '', 'good big', 2.5); break;
       case 'weapon': H.pop(e.x, e.y, e.max ? 'Arma al massimo! +250' : e.up ? `${WEAPONS[e.w].name} Lv ${e.lv}!` : WEAPONS[e.w].name, 'big'); break;

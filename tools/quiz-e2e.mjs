@@ -48,7 +48,7 @@ for (const C of CASES) {
   await wait(page, 500);
   await page.screenshot({ path: `${OUT}/${C.name}-hub.png` });
   const modes = await page.evaluate(() => [...document.querySelectorAll('[data-a="bh-mode"][data-g="quiz"]')].map((b) => b.dataset.m));
-  for (const m of ['quiz', 'daily', 'parola', 'impiccato', 'anagrammi', 'lampo', 'paroliere']) if (!modes.includes(m)) issues.push(`${C.name}: modalità hub mancante ${m} (trovate: ${modes.join(',')})`);
+  for (const m of ['quiz', 'party', 'daily', 'parola', 'impiccato', 'anagrammi', 'lampo', 'paroliere']) if (!modes.includes(m)) issues.push(`${C.name}: modalità hub mancante ${m} (trovate: ${modes.join(',')})`);
   // open the collection through the hub mode "Quiz"
   await page.evaluate(() => document.querySelector('[data-a="bh-mode"][data-g="quiz"][data-m="quiz"]')?.click());
   await untilView(page, 'quizmenu').catch(async () => { issues.push(`${C.name}: modalità hub Quiz non apre il menu`); await page.goto(BASE + '?game=quiz'); });
@@ -139,6 +139,16 @@ for (const C of CASES) {
   await page.waitForSelector('.qz-podium', { timeout: 8000 });
   await shot(page, C, 'sfida-podio');
   s = await qs(page); if (s.scores.filter((x) => x > 0).length < 3) issues.push(`${C.name}: punteggi sfida ${s.scores}`);
+
+  // ── Quiz party con i telefoni: the waiting room (the phones themselves are tested by tools/quiz-net-e2e.mjs)
+  await page.evaluate(() => window.__quiz.ctx.go('telefoni', { mode: 'party' }));
+  await untilView(page, 'telefoni');
+  await page.waitForFunction(() => document.querySelector('#qn-code')?.dataset.code, null, { timeout: 15000 }).catch(() => issues.push(`${C.name}: stanza telefoni non aperta`));
+  if ((await page.locator('.qn-slot').count()) !== 8) issues.push(`${C.name}: servono 8 posti telefono`);
+  await shot(page, C, 'telefoni-lobby');
+  await tap(page, '#qn-start'); await wait(page, 300);
+  if (await page.locator('.qn-stage').count()) issues.push(`${C.name}: la partita con i telefoni parte senza telefoni`);
+  await page.evaluate(() => window.__quiz.ctx.back('quizmenu')); await untilView(page, 'quizmenu');
 
   // ── Parolina: daily word through the on-screen keyboard (an invalid word, then the answer)
   await page.evaluate(() => window.__quiz.ctx.go('parola', { mode: 'daily' }));

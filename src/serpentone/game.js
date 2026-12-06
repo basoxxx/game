@@ -102,7 +102,7 @@ export class SerpentoneGame {
     this.paused = false; this.over = false; this.count = 3; this.clock = 0;
     this.bm = !this.o.touchUI || this.mode.duo || this.o.touch === 'steer' ? 'btn' : (['double', 'push'].includes(this.o.boost) ? this.o.boost : 'btn'); // touch boost: button / double tap / push the stick all the way
     this.keys = new Set(); this.mouse = null; this.mouseDown = false; this.mouseOn = false; this.touches = new Map(); this.steer = [0, 0]; this.boostBtn = false;
-    this.detail = 1; this.vis = []; this.feed = [];
+    this.detail = 1; this.vis = []; this.feed = []; this.slowT = 0; this.slowDur = 1; this.noSlow = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 
   async start() {
@@ -327,6 +327,7 @@ export class SerpentoneGame {
     }
     for (const [id, m] of this.itemsVis) if (!live.has(id)) { this.scene.remove(m); m.children[0].geometry.dispose(); m.children[0].material.dispose(); m.children[1].material.dispose(); this.itemsVis.delete(id); }
     this.arena.setRing(sim.ring || 0);
+    this.arena.setZones?.(sim);
   }
 
   // ---------- input
@@ -494,7 +495,16 @@ export class SerpentoneGame {
     if (!this.paused) this.guard?.tick();
   }
   // one deterministic step of everything but drawing (tests drive this directly)
+  // short slow motion on your own elimination / kill (real seconds left in slowT; eases back to full speed)
+  slowmo(dur) { if (this.noSlow || this.over || dur <= this.slowT) return; this.slowT = this.slowDur = dur; this.root.querySelector('.sp-hud')?.classList.add('slow'); }
+  slowScale(rdt) {
+    if (this.slowT <= 0) return 1;
+    const u = 1 - this.slowT / this.slowDur; this.slowT -= rdt;
+    if (this.slowT <= 0) this.root.querySelector('.sp-hud')?.classList.remove('slow');
+    return 0.22 + 0.78 * u * u;
+  }
   step(dt) {
+    dt *= this.slowScale(dt);
     this.clock += dt; this.uTime.value = this.clock; this.arena.uTime.value = this.clock;
     if (!this.over) {
       this.readInput();
@@ -515,6 +525,7 @@ export class SerpentoneGame {
     this.hudT = (this.hudT || 0) - dt;
     if (this.hudT <= 0) { this.hudT = 0.2; this.updateHud(); }
     this.updateLabels();
+    this.updateArrows();
   }
   render() {
     const r = this.renderer;
@@ -548,16 +559,20 @@ export class SerpentoneGame {
         }
         if (s.player >= 0) {
           const v = this.views[s.player]; v.shake = 1.2;
-          this.snd.lost();
+          this.snd.lost(); this.slowmo(1.1);
           const why = e.why === 'wall' ? 'Hai toccato il bordo dell’arena!' : e.why === 'ring' ? 'Sei rimasto fuori dalla zona sicura!' : e.why === 'head' ? `Testata persa contro ${by?.name}!` : `Ti sei schiantato contro ${by?.name}!`;
           this.deadMsg(v, why);
         }
-        if (by && by.player >= 0 && by !== s) { this.snd.kill(); this.views[by.player].shake = 0.6; this.pop(this.views[by.player], `${s.name} K.O.!`, true); }
-        this.addFeed(by ? `<b style="color:#${by.color.toString(16).padStart(6, '0')}">${esc(by.name)}</b> ✕ ${esc(s.name)}` : `${esc(s.name)} ${e.why === 'ring' ? 'travolto dalla tempesta' : 'contro il muro'}`);
+        if (by && by.player >= 0 && by !== s) { this.snd.kill(); this.slowmo(0.6); this.views[by.player].shake = 0.6; this.pop(this.views[by.player], `${s.name} K.O.!`, true); }
+        this.addFeed(by ? `<b style="color:#${by.color.toString(16).padStart(6, '0')}">${esc(by.name)}</b> ✕ <b style="color:#${s.color.toString(16).padStart(6, '0')}">${esc(s.name)}</b>` : `${esc(s.name)} ${e.why === 'ring' ? 'travolto dalla tempesta' : 'contro il muro'}`, s.player >= 0 || (by && by.player >= 0));
       } else if (e.t === 'power') {
         const s = sim.snakes[e.s];
         if (s.player >= 0) { this.snd.power(); const P = POWERS[e.type]; this.pop(this.views[s.player], `${P.name}! ${P.desc}`, false, P.color); }
         if (near(e.x, e.z)) { tc.set(POWERS[e.type].color); for (let i = 0; i < 30; i++) { const a = Math.random() * 6.28; this.fx.emit(e.x, 2, e.z, Math.cos(a) * 8, 3 + Math.random() * 4, Math.sin(a) * 8, tc.r, tc.g, tc.b, 0.8, 0.7); } }
+      } else if (e.t === 'burn') {
+        const s = sim.snakes[e.s];
+        if (s.player >= 0) { this.snd.boom(); this.views[s.player].shake = Math.max(this.views[s.player].shake || 0, 0.35); this.pop(this.views[s.player], 'Lava! Rimpicciolisci', false, '#ff7a1a'); }
+        if (near(e.x, e.z)) for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.fx.emit(e.x, 0.8, e.z, Math.cos(a) * 3, 5 + Math.random() * 5, Math.sin(a) * 3, 1, 0.45, 0.08, 0.7, 0.7); }
       } else if (e.t === 'near') {
         const v = this.views[sim.snakes[e.s].player]; if (v) { this.pop(v, 'Sfiorata!', false, '#ffe14d'); this.snd.coin(); }
       } else if (e.t === 'mission') {
@@ -585,9 +600,36 @@ export class SerpentoneGame {
     const el = this.$('sp-toast'); if (!el) return;
     el.textContent = text; el.classList.add('on'); clearTimeout(this.toastT); this.toastT = setTimeout(() => el.classList.remove('on'), 2200);
   }
-  addFeed(html) {
-    this.feed.unshift(html); this.feed.length = Math.min(this.feed.length, 4);
-    const el = this.$('sp-feed'); if (el) el.innerHTML = this.feed.map((h) => `<div>${h}</div>`).join('');
+  // kill feed: newest first, your own eliminations / kills highlighted, entries fade out after a few seconds
+  addFeed(html, me = false) {
+    this.feed.unshift({ h: html, me, t: this.clock }); this.feed.length = Math.min(this.feed.length, 5);
+    this.drawFeed();
+  }
+  drawFeed() {
+    const el = this.$('sp-feed'); if (el) el.innerHTML = this.feed.map((f) => `<div class="${f.me ? 'me' : ''}">${f.h}</div>`).join('');
+  }
+  updateArrows() {
+    const sim = this.sim;
+    if (this.clock - (this.arrT ?? -9) > 0.5) {
+      this.arrT = this.clock; this.lead = sim.ranking()[0]; this.pile = sim.bigPile(45);
+      const n = this.feed.length; this.feed = this.feed.filter((f) => this.clock - f.t < 7); if (this.feed.length !== n) this.drawFeed();
+    }
+    for (const v of this.views) {
+      if (!v.arrows) { v.arrows = document.createElement('div'); v.arrows.className = 'sp-arrows'; v.arrows.innerHTML = '<div class="sp-arr crown"><i></i><b>♛</b></div><div class="sp-arr pile"><i></i><b>●</b></div>'; v.el.appendChild(v.arrows); v.arrC = v.arrows.children[0]; v.arrP = v.arrows.children[1]; }
+      const w = v.el.clientWidth, h = v.el.clientHeight, p = v.p;
+      const put = (el, tgt) => {
+        if (!tgt || !p.alive || this.count > 0) { el.style.display = 'none'; return; }
+        tv.set(tgt.x, 0.5, tgt.z).project(v.cam);
+        let nx = tv.x, ny = tv.y; if (tv.z > 1) { nx = -nx; ny = -ny; }
+        if (tv.z <= 1 && Math.abs(nx) < 0.9 && Math.abs(ny) < 0.88) { el.style.display = 'none'; return; }
+        const k = 1 / Math.max(Math.abs(nx) / 0.9, Math.abs(ny) / 0.84, 1e-4), ex = nx * k, ey = ny * k;
+        el.style.display = 'block'; el.style.transform = `translate(${((ex + 1) / 2) * w}px, ${((1 - ey) / 2) * h}px)`;
+        el.firstChild.style.transform = `rotate(${Math.atan2(-ny, nx)}rad) translateX(22px)`;
+      };
+      const lead = this.lead;
+      put(v.arrC, lead && lead.alive && lead !== p ? lead : null);
+      put(v.arrP, this.pile);
+    }
   }
   renderMissions() {
     const el = this.$('sp-miss'); if (!el) return;

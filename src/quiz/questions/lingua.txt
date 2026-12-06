@@ -145,3 +145,81 @@
 3|Quale di questi è un nome collettivo?|Gregge|Pecora|Lana|Pastore|Un nome collettivo indica un insieme: gregge, folla, flotta.
 3|Come si chiama il gruppo di api che vive insieme?|Sciame|Branco|Stormo|Gregge|Lo stormo è di uccelli, il branco di lupi.
 3|Come si chiama un gruppo di navi?|Flotta|Stormo|Mandria|Plotone|Una flotta è un insieme di navi.
+
+2|Qual è il plurale di «braccio» riferito alle parti del corpo?|Le braccia|I bracci|Le bracce|Gli braccia|I bracci è invece il plurale usato per le parti di una macchina o di un fiume.
+2|Qual è il plurale di «dito»?|Le dita|I diti|Gli diti|Le diti|È un plurale irregolare, femminile.
+2|Qual è il plurale di «città»?|Città|Cittadi|Cittai|Citta|Le parole che terminano con vocale accentata sono invariabili.
+1|Come si dice il contrario di «generoso»?|Avaro|Gentile|Prodigo|Ricco|Il generoso dona volentieri, l'avaro tiene tutto per sé.
+1|Qual è un sinonimo di «rapido»?|Veloce|Lento|Pigro|Stanco|Sono due aggettivi con significato quasi uguale.
+1|Qual è il contrario di «ottimista»?|Pessimista|Realista|Idealista|Fiducioso|Il pessimista vede il lato negativo di ogni cosa.
+1|A quale parte del discorso appartiene la parola «velocemente»?|Avverbio|Aggettivo|Verbo|Preposizione|Gli avverbi in -mente si formano da un aggettivo.
+1|Che cosa si risponde tradizionalmente a «In bocca al lupo!»?|Crepi!|Grazie mille|Buona fortuna anche a te|Il lupo non c'è|È un augurio scaramantico di buona fortuna prima di una prova.
+1|Che cosa significa l'espressione «piove a catinelle»?|Piove molto forte|Piove poco|Piove e c'è il sole|Sta per piovere|La catinella è un grosso recipiente per l'acqua.
+1|Che cosa significa «prendere due piccioni con una fava»?|Raggiungere due scopi con una sola azione|Fare un grosso sbaglio|Cacciare di frodo|Mangiare molto|Si dice quando un'unica mossa permette di ottenere due vantaggi.
+2|Che cosa significa «fare il passo più lungo della gamba»?|Tentare qualcosa che è troppo difficile per le proprie forze|Correre molto veloci|Camminare a lungo|Andare in vacanza|Si dice di chi si pone obiettivi superiori alle proprie possibilità.
+2|Che cosa significa «avere le mani in pasta»?|Essere coinvolti in un'attività e avere influenza|Essere bravi in cucina|Avere le mani sporche|Non aver voglia di lavorare|Si usa per chi ha parte in un affare.
+2|Che cosa significa il proverbio «Chi dorme non piglia pesci»?|Chi è pigro non ottiene risultati|Chi dorme sta bene|I pesci si pescano di giorno|Bisogna dormire di più|Invita ad essere attivi e a non perdere le occasioni.
+2|Qual è il maschile di «nuora»?|Genero|Cognato|Suocero|Nipote|La nuora è la moglie del figlio, il genero è il marito della figlia.
+1|Come si chiama l'insieme di uccelli in volo?|Stormo|Branco|Gregge|Sciame|Il gruppo di lupi è un branco, quello di pecore un gregge e quello di api uno sciame.
+2|Qual è il comparativo di maggioranza dell'aggettivo «buono»?|Migliore|Ottimo|Più buonissimo|Maggiore|Ottimo è invece il superlativo assoluto.
+2|Quale tra queste parole è un palindromo, cioè si legge uguale da sinistra a destra e da destra a sinistra?|Ossesso|Cantare|Mattina|Rotore|Ossesso letta al contrario resta «ossesso».
+1|Che cos'è un anagramma?|Una parola ottenuta con le lettere di un'altra, rimescolate|Una parola con il significato opposto|Una parola che si legge uguale al contrario|Una parola straniera|Per esempio, «mare» è un anagramma di «rame».
+2|Quale di queste lettere non fa parte dell'alfabeto italiano tradizionale?|K|C|Q|Z|Insieme a j, w, x e y è usata per parole straniere e sigle.
+2|Quale accento ha la parola «città»?|Grave|Acuto|Circonflesso|Nessun accento|L'accento è sulla vocale finale: città, caffè, virtù.
+2|Quale accento ha la parola «perché»?|Acuto|Grave|Circonflesso|Nessuno|Anche «affinché» e «poiché» si scrivono con l'accento acuto.
+2|Come si scrive correttamente «qual è»?|Qual è, senza apostrofo|Qual'è, con l'apostrofo|Quale', con l'accento|Qualé, con l'accento|Qual è è un troncamento, non un'elisione, perciò non vuole l'apostrofo.
+2|Quale di queste frasi è corretta?|Se avessi tempo, ti aiuterei|Se avrei tempo, ti aiuterei|Se avessi tempo, ti avrei aiutato domani|Se ho avuto tempo, ti aiuterei|Dopo «se» in un periodo ipotetico dell'irrealtà si usa il congiuntivo imperfetto.
+3|Quanti sono i modi del verbo italiano?|Sette|Quattro|Cinque|Nove|Sono indicativo, congiuntivo, condizionale, imperativo, infinito, participio e gerundio.
+2|Che cos'è una preposizione articolata?|Una preposizione unita a un articolo, come «nel»|Una preposizione scritta con l'accento|Una parola formata da due verbi|Un articolo seguito da un nome|Per esempio «sul», «dalla» e «nei» sono preposizioni articolate.
+2|Quale figura retorica è presente nella frase «Ti ho chiamato mille volte»?|Iperbole|Metafora|Allitterazione|Ossimoro|L'iperbole è un'esagerazione.
+1|Quale figura retorica è la parola «din don»?|Onomatopea|Metafora|Ossimoro|Anafora|L'onomatopea imita un suono, come «tic tac» o «bau».
+3|Che cosa significa l'aggettivo «ubiquo»?|Presente in più luoghi nello stesso tempo|Molto antico|Molto veloce|Poco chiaro|Viene dal latino ubique, «dappertutto».
+2|Che cosa significa l'aggettivo «effimero»?|Di breve durata|Eterno|Molto grande|Molto leggero|Viene dal greco e indicava una cosa che dura un solo giorno.
+3|Che cosa significa l'aggettivo «ineffabile»?|Che non si può esprimere a parole|Che non si può evitare|Che non si può curare|Che non si può toccare|Si dice per una gioia o una bellezza indescrivibile.
+3|Che cosa significa l'aggettivo «perspicace»?|Dotato di intuito e acume|Prepotente|Appariscente|Poco chiaro|Un uomo perspicace capisce le cose rapidamente.
+3|Che cosa significa l'aggettivo «esimio»?|Illustre, di grande valore|Esageratamente magro|Molto severo|Fuori moda|Si usa spesso nei titoli, come «esimio professore».
+2|Che cosa significa l'aggettivo «fugace»?|Che passa velocemente|Che dura molto|Che fa paura|Che è difficile da vedere|Un istante fugace è un istante breve.
+3|Che cosa significa l'aggettivo «arguto»?|Pronto e acuto nello spirito|Duro di comprendonio|Molto basso|Bugiardo|Una risposta arguta è intelligente e spiritosa.
+1|Come si chiama una parola di significato opposto a un'altra, come «alto» e «basso»?|Antonimo|Sinonimo|Omonimo|Anagramma|I sinonimi sono invece parole con significato simile.
+2|Che cos'è una congiunzione?|Una parola che unisce parole o frasi, come «e» o «ma»|Una parola che indica un'azione|Una parola che accompagna il nome|Una parola che sostituisce il nome|Altre congiunzioni sono «perché», «però» e «quindi».
+1|Qual è la funzione dell'articolo?|Accompagna il nome e ne indica genere e numero|Indica un'azione|Descrive il nome|Sostituisce il nome|In italiano gli articoli sono determinativi o indeterminativi.
+2|Qual è l'articolo indeterminativo corretto davanti ad «amica»?|Un'amica|Una amica|Un amica|Uno amica|Con i nomi femminili che iniziano per vocale l'articolo «una» si elide.
+1|Quale di queste parole è un pronome personale?|Lui|Tavolo|Corre|Bello|I pronomi personali sono io, tu, lui, lei, noi, voi, loro.
+1|Nella frase «Marco legge un libro», qual è il soggetto?|Marco|Legge|Un libro|Libro|Il soggetto è chi compie l'azione.
+1|Nella frase «Marco legge un libro», qual è il complemento oggetto?|Un libro|Marco|Legge|Un|Il complemento oggetto risponde alla domanda «che cosa?».
+2|A quale categoria grammaticale appartiene la parola «ahimè»?|Interiezione|Avverbio|Congiunzione|Pronome|Le interiezioni esprimono emozioni improvvise, come «oh» o «evviva».
+2|Quale verbo ausiliare si usa nei tempi composti di «andare»?|Essere|Avere|Entrambi|Nessuno|Si dice «sono andato», non «ho andato».
+3|Quale ausiliare si usa nei tempi composti di «camminare»?|Avere|Essere|Entrambi|Dovere|Si dice «ho camminato».
+2|Come si chiama l'elemento che si aggiunge all'inizio di una parola per cambiarne il significato, come «in-» in «infelice»?|Prefisso|Suffisso|Desinenza|Radice|Il suffisso si aggiunge invece alla fine, come «-ino» in «gattino».
+2|Quale parola è composta da due parole, come «portafoglio»?|Capotreno|Tavolino|Bellezza|Sorriso|Capotreno unisce «capo» e «treno».
+1|Quale segno di punteggiatura si mette alla fine di una domanda?|Punto interrogativo|Punto esclamativo|Virgola|Due punti|Il punto esclamativo si usa per sorpresa o ordini.
+2|Quale lingua minoritaria, riconosciuta dalla legge italiana, si parla in Sardegna?|Sardo|Ladino|Friulano|Occitano|Il sardo è considerato una lingua distinta dall'italiano.
+3|In quale regione si parla il ladino?|Dolomiti (Trentino-Alto Adige e Veneto)|Calabria|Sicilia|Puglia|È una lingua romanza parlata in alcune valli alpine.
+2|Da che cosa deriva la parola «quarantena»?|Dai quaranta giorni di isolamento|Da un santo|Da un'isola|Da una moneta|Nasce a Venezia, nel Trecento, per le navi sospette di peste.
+3|Da quale divinità greca deriva la parola «panico»?|Pan|Zeus|Apollo|Dioniso|Pan, dio dei boschi, spaventava con le sue grida i viandanti.
+3|Da quale lingua deriva la parola «zero»?|Arabo|Greco|Francese|Tedesco|Viene da «sifr», parola araba che significa «vuoto».
+3|Da quale parola latina deriva «candidato», chi si presenta a una elezione?|Candidus, cioè bianco|Candela|Canto|Canone|Nell'antica Roma i candidati portavano una toga bianca.
+3|Da quale lingua deriva la parola «algebra»?|Arabo|Greco|Latino|Sanscrito|Deriva da «al-jabr», dal titolo di un trattato del IX secolo.
+1|Completa il proverbio: «Meglio un uovo oggi che…»|una gallina domani|un pollo ieri|un uovo domani|una frittata oggi|Vuol dire che è meglio un bene sicuro e subito di uno incerto in futuro.
+1|Completa il proverbio: «Can che abbaia…»|non morde|corre|dorme|vince|Si dice di chi minaccia molto ma poi non agisce.
+1|Completa il proverbio: «L'abito non fa…»|il monaco|l'uomo|il bello|il ricco|Significa che l'apparenza inganna.
+1|Completa il proverbio: «Rosso di sera…»|bel tempo si spera|è tempesta in arrivo|piove sempre|sarà notte|Il proverbio si riferisce al colore del cielo al tramonto.
+2|Completa il proverbio: «Tanto va la gatta al lardo che…»|ci lascia lo zampino|diventa grassa|diventa nera|la padrona la sgrida|Avvisa che chi si espone a un rischio troppo a lungo prima o poi ne paga le conseguenze.
+1|Completa il proverbio: «Chi trova un amico…»|trova un tesoro|trova la fortuna|perde un nemico|trova pace|Il proverbio esalta il valore dell'amicizia.
+1|Completa il proverbio: «Natale con i tuoi, Pasqua…»|con chi vuoi|con gli amici|in montagna|con i parenti|È un modo di dire popolare sulle feste.
+1|Che cosa significa l'espressione «essere al settimo cielo»?|Essere felicissimi|Essere preoccupati|Essere stanchi|Essere distratti|Il «settimo cielo» è l'ultimo nella cosmologia antica.
+1|Che cosa significa l'espressione «costare un occhio della testa»?|Costare moltissimo|Essere gratuito|Essere pericoloso|Essere difficile|Si dice di cose molto care.
+1|Che cosa significa «avere la testa tra le nuvole»?|Essere distratti|Essere molto alti|Essere in aereo|Essere in ansia|Si dice di chi pensa ad altro mentre dovrebbe concentrarsi.
+2|Che cosa significa «gettare la spugna»?|Arrendersi|Pulire|Andare in vacanza|Riposare|L'espressione viene dal pugilato, quando l'angolo lancia la spugna per fermare l'incontro.
+2|Che cosa significa «rompere il ghiaccio»?|Superare l'imbarazzo iniziale|Rovinare una festa|Fare un freddo intenso|Iniziare una gara|Si usa quando si comincia a parlare con una persona sconosciuta.
+2|Che cosa significa «mettere il carro davanti ai buoi»?|Fare le cose nell'ordine sbagliato|Lavorare molto|Aiutare gli altri|Arrivare in ritardo|Il carro andrebbe tirato dai buoi, non preceduto da loro.
+2|Che cosa significa «fare orecchie da mercante»?|Fingere di non sentire|Essere un buon ascoltatore|Fare buoni affari|Parlare di soldi|Il mercante non ascolta le richieste che non gli convengono.
+2|Che cosa significa «tagliare la corda»?|Scappare|Finire un lavoro|Unire due cose|Fare ginnastica|L'espressione ricorda il gesto di spezzare una fune per fuggire in fretta.
+3|Che cosa significa «uscire dai gangheri»?|Perdere la pazienza|Andare via di casa|Cambiare lavoro|Cadere a terra|I gangheri sono i perni su cui girano porte e finestre.
+2|Che cosa significa «cadere dalle nuvole»?|Rimanere sorpresi perché non si sapeva nulla|Cadere per terra|Arrivare in ritardo|Essere molto stanchi|Si dice di chi viene a conoscenza di una novità del tutto inattesa.
+3|Che cosa significa «salire sul carro del vincitore»?|Schierarsi con chi sta vincendo|Fare un viaggio|Partecipare a una gara|Aiutare chi perde|Si usa per chi si unisce a un successo solo quando è sicuro.
+3|Che cosa significa «fare il bello e il cattivo tempo»?|Comandare senza limiti|Parlare del meteo|Cambiare idea spesso|Fare previsioni|Si dice di chi decide tutto come vuole.
+2|Qual è il plurale di «fungo»?|Funghi|Fungoli|Funghe|Fungoni|I nomi in -go formano il plurale in -ghi.
+1|Quale è il contrario dell'aggettivo «sazio»?|Affamato|Stanco|Allegro|Pulito|Chi ha mangiato abbastanza è sazio.
+2|In quale frase «e» è congiunzione, e non verbo?|Mario e Luca giocano|Lui è stanco|Marta è a casa|Il cielo è blu|La congiunzione «e» non ha l'accento, il verbo «è» sì.
+2|Quale di queste parole ha un dittongo?|Pieno|Paese|Poeta|Maestro|Il dittongo è l'unione di una vocale debole e una forte nella stessa sillaba, come «ie».

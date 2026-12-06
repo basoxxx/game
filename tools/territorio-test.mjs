@@ -229,4 +229,35 @@ test('meta: every arena builds, the daily arena is stable for a day, missions ar
   assert.equal(pickMissions(rng(1), 'battaglia').length, 3);
 });
 
+test('capture combo: closes within the window chain the multiplier (x1, x2, ... capped), a late close or a death resets it', () => {
+  const s = make([[10.5, 10.5]]); const p = s.players[0];
+  const loop = () => { drive(s, p, R, 1.4); drive(s, p, D, 1.4); drive(s, p, L, 1.4); drive(s, p, U, 1.6); };
+  const caps = () => { const c = s.events.filter((e) => e.type === 'capture' && e.n > 0); s.events.length = 0; return c; };
+  s.events.length = 0; loop(); let c = caps();
+  assert.equal(c.length, 1); assert.equal(c[0].combo, 1); assert.equal(c[0].mult, 1); assert.equal(c[0].pts, c[0].n);
+  loop(); c = caps(); // the second loop starts right away: well inside the window
+  assert.ok(c.length >= 1 && c[c.length - 1].combo >= 2 && c[c.length - 1].mult >= 2, `second close chains (${JSON.stringify(c.map((e) => e.combo))})`);
+  assert.equal(c[0].pts, c[0].n * c[0].mult);
+  assert.ok(p.points > 0 && p.bestCombo >= 2);
+  p.combo = 9; p.comboAt = s.t; loop(); c = caps(); assert.ok(c[0].mult === 5 && c[0].combo >= 10, 'multiplier is capped at 5');
+  // a pause longer than the window: back to x1
+  p.comboAt = s.t - 100; p.combo = 3; loop(); c = caps(); assert.equal(c[0].combo, 1, 'late close restarts the combo');
+});
+
+test('new maps: Isole and Labirinto are fully connected and leave enough room', () => {
+  for (const m of ['isole', 'labirinto']) for (const w of [90, 96, 104, 112]) {
+    const o = buildObstacles(m, w, w, 11), free = o.reduce((a, v) => a + (v ? 0 : 1), 0);
+    assert.ok(free / o.length > 0.25, `${m} ${w}: free ${(free / o.length).toFixed(2)}`);
+    const st = o.findIndex((v) => !v), seen = new Uint8Array(o.length), q = [st]; seen[st] = 1; let c = 0;
+    while (q.length) { const k = q.pop(); c++; const x = k % w, y = (k / w) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= w) continue; const j = Y * w + X; if (!o[j] && !seen[j]) { seen[j] = 1; q.push(j); } } }
+    assert.equal(c, free, `${m} ${w}: all free cells reachable`);
+  }
+  for (const m of ['isole', 'labirinto']) {
+    const w = 96, s = new Sim({ w, h: w, seed: 5, spawnR: MAPS[m].spawnR, obstacles: buildObstacles(m, w, w, 5), players: Array.from({ length: 8 }, (_, i) => ({ name: 'R' + i, persona: 'furbo' })), respawn: { ai: true }, time: 30 });
+    assert.ok(s.players.every((p) => s.count[p.land] >= 25), `${m}: every player starts on a proper patch (${s.players.map((p) => s.count[p.land]).join(',')})`);
+    let caps = 0; while (!s.over) { s.step(1 / 30); for (const e of s.events) if (e.type === 'capture') caps++; s.events.length = 0; }
+    assert.ok(caps > 3, `${m}: AI plays (${caps} captures)`);
+  }
+});
+
 console.log(`\n${n} tests passed`);
