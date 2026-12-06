@@ -25,7 +25,7 @@ export default {
     const dailyDone = d.daily.key === today;
     const parolaDone = p.day?.key === today && p.day.done;
     return `<div class="qz-page">
-      ${head({ title: 'Quiz e Parole', sub: 'Sei giochi in italiano: il quiz con oltre 1.300 domande in nove categorie, la Parolina del giorno, l’Impiccato con la mongolfiera, gli Anagrammi a tempo, il Vero o falso lampo e il Paroliere 4×4.', back: 'launcher', eyebrow: 'Baso Hub · Quiz' })}
+      ${head({ title: 'Quiz e Parole', sub: 'Sei giochi in italiano: il quiz con oltre 1.700 domande in nove categorie, la Parolina del giorno, l’Impiccato con la mongolfiera, gli Anagrammi a tempo, il Vero o falso lampo e il Paroliere 4×4.', back: 'launcher', eyebrow: 'Baso Hub · Quiz' })}
       <button class="qz-daily ${dailyDone ? 'done' : ''}" data-a="qz" data-do="go" data-v="quizplay" data-mode="daily">
         <div class="qz-daily-ic" aria-hidden="true"><small>${MONTHS[new Date().getMonth()]}</small><b>${new Date().getDate()}</b></div>
         <div class="qz-daily-b"><small>Quiz del giorno · n° ${dayNumber()}</small><b>${dailyDone ? `Fatto! ${d.daily.res.filter(Boolean).length}/10 · ${fmt(d.daily.score)} punti` : '10 domande, uguali per tutti, una volta al giorno'}</b>

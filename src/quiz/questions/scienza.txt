@@ -138,3 +138,66 @@
 3|Per quale scoperta Einstein ricevette il Nobel nel 1921?|L'effetto fotoelettrico|La relatività generale|La formula E = mc²|Il moto browniano|La relatività era ancora considerata troppo discussa.
 3|Quale principio di Archimede riguarda i corpi immersi in un fluido?|Ricevono una spinta pari al peso del fluido spostato|Diventano più pesanti|Perdono calore|Si caricano elettricamente|Per questo una nave galleggia.
 3|Quale legge collega tensione, corrente e resistenza?|Legge di Ohm|Legge di Coulomb|Legge di Hooke|Legge di Boyle|V = R × I.
+
+2|Quante ossa ha il corpo di un adulto?|206|106|306|412|Alla nascita sono molte di più: poi alcune si fondono.
+1|Quale organo pompa il sangue in tutto il corpo?|Il cuore|Il fegato|Il polmone|Lo stomaco|Il cuore batte circa 100.000 volte al giorno.
+2|Quanti cromosomi ha una cellula umana normale, non sessuale?|46|23|44|48|Sono 23 coppie, metà ereditate dalla madre e metà dal padre.
+2|A quanto corrisponde, circa, la velocità della luce nel vuoto?|300.000 km al secondo|30.000 km al secondo|3.000 km al secondo|3 milioni di km al secondo|Per questo la luce del Sole ci impiega circa 8 minuti per arrivare sulla Terra.
+2|Qual è l'unità di misura della forza nel Sistema Internazionale?|Newton|Joule|Watt|Pascal|Prende il nome da Isaac Newton.
+2|Quali scienziati descrissero nel 1953 la struttura a doppia elica del DNA?|Watson e Crick|Pasteur e Koch|Curie e Becquerel|Mendel e Darwin|Fu fondamentale il lavoro di Rosalind Franklin con la diffrazione a raggi X.
+1|Quanti sono i pianeti del Sistema solare?|Otto|Nove|Sette|Dieci|Plutone dal 2006 è classificato come pianeta nano.
+3|Come si chiama la maggiore luna di Saturno?|Titano|Europa|Io|Tritone|È l'unica luna del Sistema solare con un'atmosfera densa.
+2|Quale scala si usa per misurare la magnitudo dei terremoti?|Scala Richter|Scala Kelvin|Scala Beaufort|Scala Mohs|Fu ideata dal sismologo Charles Richter nel 1935.
+3|A quanti gradi Celsius corrisponde lo zero assoluto?|−273,15 °C|−100 °C|−373,15 °C|0 °C|Equivale a 0 kelvin: la temperatura più bassa possibile.
+2|Qual è il pH di una soluzione neutra, come l'acqua pura?|7|0|10|14|I valori inferiori a 7 indicano un acido e quelli superiori una base.
+2|Quale vitamina previene lo scorbuto?|Vitamina C|Vitamina D|Vitamina B12|Vitamina E|Un tempo lo scorbuto colpiva i marinai che non mangiavano frutta fresca.
+2|Quanti denti ha un adulto con la dentatura completa?|32|28|36|30|Compresi i quattro denti del giudizio.
+2|Che cosa studia l'entomologia?|Gli insetti|Gli uccelli|I fossili|Le piante|Ornitologia studia invece gli uccelli.
+3|Per quale scoperta Rita Levi-Montalcini vinse il Nobel per la medicina nel 1986?|Il fattore di crescita nervoso|La penicillina|Il vaccino contro la polio|La struttura del DNA|Condivise il premio con Stanley Cohen.
+3|In quale città Enrico Fermi realizzò il primo reattore nucleare nel 1942?|Chicago|Roma|Los Alamos|New York|Il reattore fu chiamato Chicago Pile-1.
+3|Quale astronomo formulò le tre leggi sul moto dei pianeti intorno al Sole?|Keplero|Galileo Galilei|Niccolò Copernico|Tycho Brahe|Keplero dimostrò che le orbite sono ellissi.
+3|Quale naturalista svedese ideò il sistema moderno di classificazione con nomi in latino?|Carlo Linneo|Charles Darwin|Georges Cuvier|Gregor Mendel|Ogni specie ha un nome in due parole: genere e specie.
+1|Qual è il più grande animale vivente sulla Terra?|La balenottera azzurra|L'elefante africano|Lo squalo balena|La giraffa|Può superare i 25 metri di lunghezza.
+1|Quale mammifero è in grado di volare?|Il pipistrello|Lo scoiattolo volante|Il colibrì|L'ornitorinco|È l'unico mammifero capace di un vero volo attivo.
+3|Quanti cuori ha un polpo?|Tre|Uno|Due|Otto|Due pompano il sangue alle branchie e uno al resto del corpo.
+2|Come si chiama lo strato più esterno della Terra?|Crosta|Mantello|Nucleo|Astenosfera|La crosta ha spessore variabile: sottile sotto gli oceani e più spessa sotto i continenti.
+2|Che cos'è un'eclissi solare?|La Luna si interpone tra la Terra e il Sole|La Terra si interpone tra il Sole e la Luna|Il Sole si spegne per qualche minuto|Un pianeta passa davanti al Sole|Un'eclissi lunare avviene invece quando la Terra è fra Sole e Luna.
+1|Quanto dura circa un giro completo della Terra intorno al Sole?|365 giorni e un quarto|24 ore|30 giorni|12 anni|Per questo ogni quattro anni c'è un anno bisestile di 366 giorni.
+2|Quale famosa cometa torna visibile dalla Terra ogni 76 anni circa?|Cometa di Halley|Cometa Hale-Bopp|Cometa Shoemaker-Levy|Cometa di Encke|L'ultimo passaggio è stato nel 1986 e il prossimo sarà nel 2061.
+2|Come si chiamava la cagnolina sovietica inviata nello spazio nel 1957?|Laika|Belka|Strelka|Lajka II|Fu il primo essere vivente a orbitare intorno alla Terra, sullo Sputnik 2.
+3|Quale pianeta ruota inclinato quasi su un fianco, con l'asse quasi parallelo al piano orbitale?|Urano|Venere|Mercurio|Marte|Per questo le sue stagioni durano oltre vent'anni ciascuna.
+2|Quale gas è la principale causa del riscaldamento globale di origine umana?|Anidride carbonica|Azoto|Argon|Elio|Si libera soprattutto con la combustione di petrolio, carbone e gas.
+3|Quale uccello è considerato l'animale più veloce, con picchiate che superano i 300 km/h?|Falco pellegrino|Aquila reale|Rondone|Condor|Raggiunge le massime velocità quando si tuffa sulla preda.
+2|Quale animale marino usa l'ecolocazione per orientarsi e cacciare?|Il delfino|Il polpo|Lo squalo bianco|La medusa|Emette suoni e ne interpreta l'eco.
+2|Quale tipo di animale è noto per vivere più a lungo, anche oltre 150 anni?|La tartaruga gigante|L'elefante|Il pappagallo|Il cavallo|Una tartaruga delle Seychelles, Jonathan, ha più di 190 anni.
+1|Quale insetto produce il miele?|L'ape|La vespa|La formica|La farfalla|Le api lo ricavano dal nettare dei fiori.
+2|Circa quanti neuroni ha il cervello umano?|86 miliardi|1 milione|10 mila|1000 miliardi|Sono collegati da trilioni di sinapsi.
+1|Quanti sono i sensi tradizionali dell'essere umano?|Cinque|Tre|Sei|Dieci|Vista, udito, olfatto, gusto e tatto.
+3|Quale gruppo sanguigno è considerato «ricevente universale» per le trasfusioni?|AB positivo|0 negativo|A negativo|B positivo|Può ricevere sangue da qualunque gruppo.
+3|Quale ormone, prodotto dalle ghiandole surrenali, prepara il corpo a reagire a un pericolo?|Adrenalina|Insulina|Melatonina|Ossitocina|Accelera il battito cardiaco e aumenta la glicemia.
+2|Quale specialità medica si occupa delle malattie della pelle?|Dermatologia|Cardiologia|Oncologia|Neurologia|Dermatologia viene dal greco «derma», pelle.
+2|Qual è il simbolo chimico del rame?|Cu|Ra|Rm|Co|Cu viene dal latino cuprum.
+3|Qual è il simbolo chimico dello stagno?|Sn|St|Sg|Ta|Sn viene dal latino stannum.
+3|Qual è il simbolo chimico dello zinco?|Zn|Zi|Z|Sc|Si usa per zincare il ferro e proteggerlo dalla ruggine.
+1|Qual è la formula chimica dell'anidride carbonica?|CO2|CO|H2O|O2|Ogni molecola contiene un atomo di carbonio e due di ossigeno.
+3|Qual è la formula chimica dell'ozono?|O3|O2|CO3|H3O|È una molecola con tre atomi di ossigeno.
+2|Di quale elemento chimico è fatto il diamante?|Carbonio|Silicio|Calcio|Zolfo|Anche la grafite delle matite è fatta di carbonio.
+2|Quale strumento misura la velocità del vento?|Anemometro|Barometro|Igrometro|Termometro|Il barometro misura la pressione, l'igrometro l'umidità.
+3|Quale strumento misura l'umidità dell'aria?|Igrometro|Anemometro|Barometro|Sismografo|Si usa nelle stazioni meteorologiche.
+2|Quale strumento registra le vibrazioni del terreno durante un terremoto?|Sismografo|Pluviometro|Anemometro|Spettroscopio|La scala Richter si basa sulle sue registrazioni.
+2|Quale unità misura la tensione elettrica?|Volt|Ampere|Ohm|Watt|Prende il nome da Alessandro Volta.
+3|Chi scoprì i raggi X nel 1895?|Wilhelm Röntgen|Marie Curie|Max Planck|Henri Becquerel|Röntgen ricevette per questo il primo Nobel per la fisica, nel 1901.
+3|Quale scienziato americano dimostrò che il fulmine è un fenomeno elettrico e inventò il parafulmine?|Benjamin Franklin|Thomas Edison|Samuel Morse|Albert Michelson|Fece il celebre esperimento con l'aquilone nel 1752.
+3|Quale medico bolognese scoprì l'elettricità animale studiando le rane?|Luigi Galvani|Alessandro Volta|Antonio Pacinotti|Giovanni Aldini|Le sue scoperte stimolarono le ricerche di Volta sulla pila.
+2|Quanti anni fa, circa, si ritiene sia avvenuto il Big Bang?|13,8 miliardi|4,6 miliardi|1 miliardo|100 milioni|È l'età stimata dell'universo.
+2|Che cos'è un buco nero?|Una regione dello spazio da cui nemmeno la luce può sfuggire|Una stella spenta e fredda|Un pianeta senza atmosfera|Un'enorme nube di polvere|La gravità al suo interno è così intensa da piegare lo spazio e il tempo.
+3|Quale buco nero è stato fotografato per la prima volta nel 2019 dall'Event Horizon Telescope?|M87*|Sagittarius A*|Cygnus X-1|Proxima b|Si trova al centro della galassia M87.
+3|Quale fisico tedesco formulò il principio di indeterminazione, pilastro della meccanica quantistica?|Werner Heisenberg|Max Planck|Erwin Schrödinger|Niels Bohr|Afferma che non si possono conoscere con precisione assoluta posizione e velocità di una particella.
+1|Quanto dura circa una rotazione completa della Terra attorno al proprio asse?|24 ore|12 ore|365 giorni|30 giorni|Il ciclo di giorno e notte dipende da questa rotazione.
+2|Quale unità misura l'energia nel Sistema Internazionale?|Joule|Watt|Newton|Pascal|Prende il nome dal fisico James Prescott Joule.
+2|Qual è la parte più esterna e visibile della cellula animale, che racchiude il citoplasma?|Membrana cellulare|Parete cellulare|Nucleo|Ribosoma|La parete cellulare è invece tipica delle cellule vegetali.
+2|Quale organo dell'apparato digerente assorbe la maggior parte dei nutrienti?|L'intestino tenue|Lo stomaco|Il fegato|L'esofago|È lungo diversi metri.
+3|Quale tessuto sostiene il corpo e lega i muscoli alle ossa grazie ai tendini?|Tessuto connettivo|Tessuto epiteliale|Tessuto nervoso|Tessuto muscolare|I tendini sono formati da fibre di collagene.
+2|Come si chiama il processo con cui l'acqua passa dallo stato liquido a quello solido?|Solidificazione|Evaporazione|Condensazione|Sublimazione|Nel caso dell'acqua si parla anche di congelamento.
+3|Come si chiama il passaggio diretto dallo stato solido a quello gassoso, senza passare per il liquido?|Sublimazione|Fusione|Brinamento|Ebollizione|Succede, per esempio, al ghiaccio secco.
+1|Quale pianeta ha la «Grande Macchia Rossa», una tempesta più grande della Terra?|Giove|Marte|Saturno|Nettuno|La tempesta dura da almeno due secoli.
