@@ -238,3 +238,12 @@
 .ig-input:focus-visible { outline: 2px solid #3ecf6e; outline-offset: 2px; }
 .ig-code { margin-top: 14px; }
 .ig-corsa { background: linear-gradient(135deg, rgba(255,138,61,.14), rgba(255,59,59,.1)), var(--s1); }
+
+/* optimal-path counter, solution playback bar */
+.ig-mvw b { transition: color .25s, text-shadow .25s; }
+.ig-mvw.gold b { color: var(--gold, #f5c542); text-shadow: 0 0 12px rgba(245,197,66,.65); }
+.ig-mvw.lost3 b { color: #ff9f43; text-shadow: 0 0 10px rgba(255,159,67,.45); }
+.ig-mvw.lost2 b { color: #ff6b6b; text-shadow: 0 0 10px rgba(255,107,107,.45); }
+.ig-demobar { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; padding: 10px 14px; border-radius: 16px; background: rgba(12,16,28,.86); border: 1px solid var(--line2); backdrop-filter: blur(6px); max-width: calc(100% - 20px); }
+.ig-demobar > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; font-size: 13px; color: var(--gold, #f5c542); }
+.ig-demobar .ico { width: 18px; height: 18px; }

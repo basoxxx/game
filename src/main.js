@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { App, lazyScreens, preloadScreens } from './app.js';
-import { hubScreens } from './hub/registry.js';
+import { hubScreens, HUB_GAMES } from './hub/registry.js';
+import { getProfile } from './platform/profile.js';
 // first paint needs only the shell + the Baso Hub launcher; the Apex menu, the title screen and the
 // game engine are code-split (the menu chunk is warmed first, on idle)
 import { launchTarget, launchParams } from './screens/launcher.js';
@@ -64,12 +65,36 @@ const idle = (fn, t = 1200) => (window.requestIdleCallback ? requestIdleCallback
 const conn = navigator.connection || {};
 const lean = !!conn.saveData || /(^|-)(2g|3g)$/.test(conn.effectiveType || '');
 idle(() => warmAudio(), 2500); // the synthesis engine is its own chunk: fetched after the first paint
+// Only an Apex session (opened on an Apex screen, or the Apex was the last game played) warms the Apex screens and the
+// 3D stage (~2.7 MB with three.js). Anyone else starts on the Hub or another game: the Hub cold boot stays light and
+// only the chunk of the game last played is warmed (the rest loads when a game is opened).
+const bootTarget = launchTarget();
+const lastPlayed = (() => { try { return getProfile().recent[0] || null; } catch { return null; } })();
+const APEX_SCREENS = new Set(['menu', 'intro', 'newgame', 'settings', 'howto', 'quickrace', 'challenges', 'weekend', 'rally', 'hub', 'mode-champ', 'mode-champ-new', 'mode-tp', 'mode-daily', 'mode-debrief', 'coop', 'pitwall', 'apex']);
+const apexSession = bootTarget ? APEX_SCREENS.has(bootTarget) : lastPlayed === 'apex';
+const lastScreen = (() => { // screen id of the game last played, when it is not Apex
+  if (bootTarget || !lastPlayed || lastPlayed === 'apex') return null;
+  if (['derby', 'voragine', 'orda'].includes(lastPlayed)) return lastPlayed;
+  const h = HUB_GAMES.find((x) => x.id === lastPlayed);
+  return h ? (h.deepLink || Object.keys(h.screens || {})[0] || null) : null;
+})();
+// devtools.js (window.__apex.simRound & co) statically pulls the whole Apex engine (~370 kB): only for Apex sessions,
+// automation (tests) or ?debug; elsewhere the Hub does not download it
+const wantDev = apexSession || !!navigator.webdriver || new URLSearchParams(location.search).has('debug');
+const installDev = () => (wantDev ? import('./devtools.js').then((m) => m.install(window.__apex)) : null);
 idle(() => {
+  if (!apexSession) {
+    // quality probe (cheap) + the last game's screen chunk
+    (lastScreen ? preloadScreens([lastScreen]) : Promise.resolve()).catch((e) => console.warn('preload', e))
+      .then(() => ensureQuality()).then(() => { window.__apex.perf.quality = performance.now(); })
+      .then(installDev).catch((e) => console.warn('preload', e));
+    return;
+  }
   preloadScreens(['menu']).catch((e) => console.warn('preload', e)).then(() => ensureQuality()).then(() => {
     window.__apex.perf.quality = performance.now();
     preloadScreens(lean ? ['newgame', 'hub', 'settings'] : ['intro', 'newgame', 'hub', 'settings', 'howto', 'quickrace', 'challenges', 'weekend', 'rally'])
       .then(() => { window.__apex.perf.preloaded = performance.now(); if (gfxTier() !== 'low' && !lean) loadStage().catch(() => {}); })
-      .then(() => import('./devtools.js')).then((m) => m.install(window.__apex)).catch((e) => console.warn('preload', e));
+      .then(installDev).catch((e) => console.warn('preload', e));
   });
 });
 

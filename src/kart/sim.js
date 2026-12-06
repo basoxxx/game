@@ -67,6 +67,9 @@ export class Sim {
     return k;
   }
   ev(e) { this.events.push(e); if (this.events.length > 400) this.events.splice(0, 100); }
+  // online guest: one kart's own physics for one step (no items, hits, pickups, laps or respawns: those
+  // come from the host), for client-side prediction (src/kart/online.js)
+  predictKart(k, dt = 1 / 60) { this.predict = true; try { this.kart(k, dt); } finally { this.predict = false; } }
   popEvents() { const e = this.events; this.events = []; return e; }
 
   // ───────── main step
@@ -217,7 +220,7 @@ export class Sim {
       if (k.stuckT > 5) { k.stuckT = 0; this.respawn(k); }
       if (!this.battle && !k.finished) { if (this.t - (k.progT || 0) > 6) { if (k.dist - (k.progD ?? -1e9) < 12 && k.respawnT <= 0) { k.ai.cut = null; this.respawn(k); } k.progT = this.t; k.progD = k.dist; } }
     }
-    if (inp.item && !k.prevItem && control && !k.auto) this.useItem(k);
+    if (inp.item && !k.prevItem && control && !k.auto && !this.predict) this.useItem(k);
     k.prevItem = inp.item;
   }
   startDrift(k, dir) { k.drift = dir; k.dCharge = 0; k.dTier = 0; this.ev({ t: 'drift', k: k.i, dir }); }
@@ -239,7 +242,7 @@ export class Sim {
     }
   }
   respawn(k) {
-    if (k.respawnT > 0) return;
+    if (k.respawnT > 0 || this.predict) return;
     const r = this.battle ? this.world.respawnAt(0, this.rand) : this.world.respawnAt(k.lastP ?? 0);
     k.x = r.x; k.z = r.z; k.y = r.y + 0.05; k.h = r.h; k.vx = k.vz = k.vy = 0; k.fwd = 0; k.air = false; k.gy = r.y;
     k.drift = 0; k.boostT = 0; k.spinT = 0; k.tumbleT = 0; k.mokaT = 0; k.magT = 0;
@@ -249,6 +252,7 @@ export class Sim {
     this.ev({ t: 'respawn', k: k.i });
   }
   laps_(k) {
+    if (this.predict) return;
     const L = this.world.len;
     const lapsDone = Math.floor(k.dist / L);
     if (lapsDone > k.maxLap && !k.finished) {
@@ -261,8 +265,8 @@ export class Sim {
 
   // ───────── pickups and hazards
   pickups(k) {
-    const F = this.F;
-    for (const b of F.boxes) {
+    const F = this.F, pr = this.predict;
+    if (!pr) for (const b of F.boxes) {
       if (b.t > 0) continue;
       const dx = b.x - k.x, dz = b.z - k.z;
       if (dx * dx + dz * dz < 5.3 && Math.abs(b.y - 1 - k.y) < 2.5) {
@@ -270,7 +274,7 @@ export class Sim {
         if (!k.item && k.roul <= 0 && this.mode !== 'tt') { k.item = this.rollItem(k); k.uses = ITEMS[k.item].uses || 1; k.roul = k.human >= 0 ? 1.1 : 0.6; }
       }
     }
-    for (const c of F.coins) {
+    if (!pr) for (const c of F.coins) {
       if (c.t > 0) continue;
       const dx = c.x - k.x, dz = c.z - k.z;
       if (dx * dx + dz * dz < 3.2 && Math.abs(c.y - 0.9 - k.y) < 2) { c.t = this.battle ? 10 : 18; if (k.coins < 10) k.coins++; k.coinsGot++; this.ev({ t: 'coin', k: k.i }); }
@@ -297,7 +301,7 @@ export class Sim {
     } else if (k.mokaT > 0) {
       for (const b of F.bumpers) { const dx = k.x - b.x, dz = k.z - b.z, d = Math.hypot(dx, dz), R = b.r + KR; if (d < R) { const nx = dx / (d || 1), nz = dz / (d || 1); k.x = b.x + nx * R; k.z = b.z + nz * R; } }
     }
-    for (let i = this.oils.length - 1; i >= 0; i--) {
+    if (!pr) for (let i = this.oils.length - 1; i >= 0; i--) {
       const o = this.oils[i]; const dx = k.x - o.x, dz = k.z - o.z;
       if (dx * dx + dz * dz < (o.r + 0.6) ** 2 && Math.abs(k.y - o.y) < 1.6 && !k.air && (o.owner !== k.i || o.age > 0.8)) {
         this.oils.splice(i, 1); this.ev({ t: 'oilhit', x: o.x, y: o.y, z: o.z }); this.hit(k, 'spin', o.owner);
@@ -385,6 +389,7 @@ export class Sim {
     if (!t) return;
     const dx = t.x - k.x, dz = t.z - k.z, d = Math.hypot(dx, dz);
     if (d < 2.8) {
+      if (this.predict) return;
       if (t.item && !k.item && t.roul <= 0) { k.item = t.item; k.uses = t.uses; t.item = null; t.uses = 0; this.ev({ t: 'steal', k: k.i, from: t.i }); }
       else this.ev({ t: 'steal', k: k.i, from: t.i, none: true });
       t.vx += (dx / d) * 4; t.vz += (dz / d) * 4; k.magT = 0; return;
@@ -395,6 +400,7 @@ export class Sim {
     k.vx += (dx / d) * 9 * dt; k.vz += (dz / d) * 9 * dt;
   }
   hit(k, kind, by) {
+    if (this.predict) return false;
     if (k.mokaT > 0 || k.respawnT > 0 || k.out) return false;
     if (k.invT > 0) return false;
     if (k.shieldT > 0 && kind !== 'bump') { k.shieldT = 0; k.invT = 0.5; this.ev({ t: 'shield', k: k.i }); return false; }
@@ -417,6 +423,7 @@ export class Sim {
   updateProj(dt) {
     const W = this.world;
     for (const o of this.oils) o.age += dt;
+    for (const p of this.proj) if (!p.id) p.id = this.pid = (this.pid || 0) + 1;
     for (let i = this.proj.length - 1; i >= 0; i--) {
       const p = this.proj[i]; p.age += dt; p.life -= dt;
       let dead = p.life <= 0;
@@ -496,7 +503,7 @@ export class Sim {
       const w = (TAU / b.period), s = Math.sin(this.t * w + b.phase), off = b.amp * s, v = b.amp * Math.cos(this.t * w + b.phase) * w;
       b.x = b.cx + b.nx * off; b.z = b.cz + b.nz * off; b.vx = b.nx * v; b.vz = b.nz * v;
     }
-    for (const g of F.geysers) { const ph = ((this.t + g.phase) % g.period) / g.period; g.warn = ph > 0.62 && ph < 0.8; const on = ph >= 0.8 && ph < 0.95; if (on && !g.on) this.ev({ t: 'geyser', x: g.x, y: g.y, z: g.z }); g.on = on; }
+    for (const g of F.geysers) { const ph = ((this.t + g.phase) % g.period) / g.period; g.warn = ph > 0.62 && ph < 0.8; const on = ph >= 0.8 && ph < 0.95; if (on && !g.on && !this.mirror) this.ev({ t: 'geyser', x: g.x, y: g.y, z: g.z }); g.on = on; }
   }
   collideKarts() {
     const K = this.karts;

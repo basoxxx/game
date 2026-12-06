@@ -1,6 +1,6 @@
 // Baso Hub entry for Cingoli (top-down tank arena). Light: metadata, a store read, lazy screen.
 import { cgLoad, totalStars, roomsDone } from '../../cingoli/store.js';
-import { dailySpec } from '../../cingoli/meta.js';
+import { dailySpec } from '../../cingoli/meta-lite.js';
 
 const go = (App, extra = {}) => App.go('cingoli', { from: 'launcher', ...extra });
 const ROOMS = 40;

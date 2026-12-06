@@ -1,5 +1,7 @@
 // Kart Baso — menu (Gioca: modes and their setup; Garage; Coppe e record; Comandi), the live race,
-// pause and results (single race, Grand Prix standings, time trial with ghost, battle, multiplayer).
+// pause and results (single race, Grand Prix standings, time trial with ghost, battle, multiplayer, online).
+// Online (src/net/lobby.js): the host's room settings pick race / Grand Prix / battle; 2-4 players, CPUs up
+// to 8 karts (6 in battle); the host runs the race (src/kart/online.js). ?join=CODE&g=kart opens the lobby.
 import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc, pageHead } from '../ui/dom.js';
@@ -11,7 +13,7 @@ import { kartLoad, kartSave, ghostLoad, ghostSave, cupOpen, clsOpen, trackOpen, 
 import { itemIcon, fmtT, PCOL } from '../kart/hud.js';
 import '../kart/kart.css';
 
-const V = { playing: false, game: null, from: 'launcher', tab: 'gioca', page: 'home', run: null, preview: null };
+const V = { playing: false, game: null, from: 'launcher', tab: 'gioca', page: 'home', run: null, preview: null, room: null, roomOff: [], sels: {}, netGP: null, join: null };
 const fmt = (n) => Math.round(n).toLocaleString('it-IT');
 const MEDAL = ['', 'Bronzo', 'Argento', 'Oro'];
 const medalChip = (m) => (m ? `<i class="kt-medal m${m}" title="${MEDAL[m]}">${m === 3 ? '★' : m === 2 ? '●' : '▲'}</i>` : '');
@@ -24,7 +26,9 @@ const PAGES = {
   tt: { icon: 'hourglass', name: 'Prova a tempo', desc: 'Solo tu, tre peperoncini e il fantasma del tuo record.' },
   battle: { icon: 'target', name: 'Battaglia', desc: 'Tre palloncini a testa nell’arena: l’ultimo che resta vince.' },
   multi: { icon: 'users', name: 'Multigiocatore', desc: 'Da 2 a 4 giocatori sullo stesso schermo: tastiera e controller.' },
+  online: { icon: 'globe', name: 'Online', desc: 'Da 2 a 4 giocatori, ognuno sul suo dispositivo: gara, Gran Premio o battaglia.' },
 };
+const NET_MODES = [['race', 'Gara'], ['gp', 'Gran Premio'], ['battle', 'Battaglia']];
 
 // ───────── small pieces
 function statBars(st) { return `<div class="kt-stats">${[['Velocità', st.spd], ['Accelerazione', st.acc], ['Peso', st.wgt], ['Maneggevolezza', st.han]].map(([n, v]) => `<div><span>${n}</span><i><b style="width:${Math.min(100, (v / 6) * 100)}%"></b></i></div>`).join('')}</div>`; }
@@ -86,6 +90,15 @@ function setupPage(p) {
       <section><h3 class="kt-h">Piloti e comandi</h3><div class="kt-mp">${rows}</div><p class="kt-note">Collega i controller prima di partire (premi un tasto per farli riconoscere). Schermo diviso: i karts degli altri giocatori sono guidati dal computer fino a 8 in gara.</p></section>
       <section><h3 class="kt-h">${M.mode === 'battle' ? 'Arena' : M.mode === 'gp' ? 'Coppa' : 'Pista'}</h3>${M.mode === 'battle' ? `<div class="kt-tracks three">${ARENAS.map((a) => `<div class="kt-track ${M.arena === a.id ? 'on' : ''}" data-a="kt-mp-arena" data-id="${a.id}" tabindex="0" style="--a:${THEMES[a.theme].sky[0]};--b:${THEMES[a.theme].ground};--c:${THEMES[a.theme].wall[0]}"><i class="kt-track-art arena"></i><b>${esc(a.name)}</b><span>${esc(a.sub)}</span></div>`).join('')}</div>` : M.mode === 'gp' ? `<div class="kt-cups">${CUPS.map((c, i) => `<div class="kt-cup ${M.cup === c.id ? 'on' : ''} ${cupOpen(p, i) ? '' : 'locked'}" data-a="kt-mp-cup" data-id="${c.id}" tabindex="0" style="--cc:${c.color}"><div class="kt-cup-ic">${icon(cupOpen(p, i) ? 'trophy' : 'lock')}</div><b>${esc(c.name)}</b><ol>${c.races.map((r) => `<li>${esc(trackDef(r).name)}</li>`).join('')}</ol></div>`).join('')}</div>` : trackCards(p, M.track, 'kt-mp-track')}</section>`;
     go = `<button class="btn primary big" data-a="kt-go-mp">${icon('play')} Via con ${M.n} giocatori</button>`;
+  } else if (V.page === 'online') {
+    const N = p.net;
+    const where = N.mode === 'battle' ? `<div class="kt-tracks three">${ARENAS.map((a) => `<div class="kt-track ${N.arena === a.id ? 'on' : ''}" data-a="kt-net-arena" data-id="${a.id}" tabindex="0" style="--a:${THEMES[a.theme].sky[0]};--b:${THEMES[a.theme].ground};--c:${THEMES[a.theme].wall[0]}"><i class="kt-track-art arena"></i><b>${esc(a.name)}</b><span>${esc(a.sub)}</span></div>`).join('')}</div>`
+      : N.mode === 'gp' ? `<div class="kt-cups">${CUPS.map((c, i) => `<div class="kt-cup ${N.cup === c.id ? 'on' : ''} ${cupOpen(p, i) ? '' : 'locked'}" data-a="kt-net-cup" data-id="${c.id}" tabindex="0" style="--cc:${c.color}"><div class="kt-cup-ic">${icon(cupOpen(p, i) ? 'trophy' : 'lock')}</div><b>${esc(c.name)}</b><ol>${c.races.map((r) => `<li>${esc(trackDef(r).name)}</li>`).join('')}</ol></div>`).join('')}</div>`
+      : trackCards(p, N.track, 'kt-net-track');
+    body = `<section class="kt-row3"><div><h3 class="kt-h">Modalità</h3>${seg('kt-net-mode', NET_MODES, N.mode)}</div><div><h3 class="kt-h">Cilindrata</h3>${seg('kt-net-cls', clsList(p), N.cls)}</div>${N.mode === 'race' ? `<div><h3 class="kt-h">Giri</h3>${seg('kt-net-laps', [[1, '1'], [3, '3'], [5, '5']], N.laps)}</div>` : ''}</section>
+      <section><h3 class="kt-h">${N.mode === 'battle' ? 'Arena' : N.mode === 'gp' ? 'Coppa' : 'Pista'}</h3>${where}</section>
+      <p class="kt-note">Chi crea la stanza sceglie modalità e pista e dà il codice agli altri: fino a 4 giocatori, ognuno con il suo kart del Garage. I posti liberi li guida la CPU, fino a ${N.mode === 'battle' ? 6 : 8} kart; se qualcuno si scollega, il suo kart lo guida la CPU.</p>`;
+    go = `<button class="btn" data-a="kt-net-join">${icon('right')} Entra con un codice</button><button class="btn primary big" data-a="kt-net-host">${icon('globe')} Crea una stanza</button>`;
   }
   return `<div class="kt-setup">
     <div class="kt-setup-h"><button class="btn ghost sm" data-a="kt-page" data-id="home">${icon('left')} Modalità</button><div>${icon(m.icon)}<b>${m.name}</b><span>${m.desc}</span></div></div>
@@ -163,18 +176,102 @@ function nextGP(p) {
 }
 function stopGame() { V.game?.destroy(); V.game = null; window.__kart = null; }
 
+// ───────── online: host-authoritative rooms (src/net/lobby.js, src/kart/online.js)
+const selOf = (p) => ({ char: p.sel.char, body: p.sel.body, wheels: p.sel.wheels, paint: p.sel.paint });
+const cleanSel = (d) => ({ char: CHARACTERS.some((c) => c.id === d?.char) ? d.char : 'baso', body: BODIES.some((b) => b.id === d?.body) ? d.body : 'classico', wheels: WHEELS.some((w) => w.id === d?.wheels) ? d.wheels : 'standard', paint: PAINTS.some((x) => x.id === d?.paint) ? d.paint : 'auto' });
+const lcg = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; V.lobbyOff?.(); V.lobbyOff = null; try { V.room?.close(); } catch (e) { console.warn(e); } V.room = null; V.netGP = null; }
+// the field: CPUs first (the players start at the back of the grid), then the players with their garage karts
+function netField(humans, n, R) {
+  const used = new Set(humans.map((h) => h.char));
+  const pool = CHARACTERS.filter((c) => !used.has(c.id));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const cpu = Array.from({ length: Math.max(0, n - humans.length) }, (_, i) => { const c = pool[i % pool.length]; return { char: c.id, body: BODIES[Math.floor(R() * BODIES.length)].id, wheels: WHEELS[Math.floor(R() * WHEELS.length)].id, paint: 'auto', human: -1 }; });
+  return [...cpu, ...humans.map((h, i) => ({ ...cleanSel(h), human: i, name: h.name }))].map((k, i) => ({ ...k, fid: i }));
+}
+// host: the cfg every page starts from (also for the next Grand Prix race and the rematch)
+function netCfg(room) {
+  const p = kartLoad(), N = p.net;
+  const seats = room.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat).slice(0, 4);
+  const order = seats.map((s) => s.seat);
+  const humans = seats.map((s) => { const sel = s.seat === 0 ? selOf(p) : cleanSel(V.sels[s.seat]); return { ...sel, name: String(s.name || '').trim().slice(0, 16) || charById(sel.char).name }; });
+  const seed = (Date.now() & 0xffffff) + 7, R = lcg(seed);
+  if (N.mode === 'gp') {
+    let G = V.netGP;
+    if (!G || G.round >= 4 || G.order.join() !== order.join()) G = V.netGP = { cup: N.cup, cls: N.cls, round: 0, pts: {}, order, field: netField(humans, 8, R) };
+    const race = CUPS.find((c) => c.id === G.cup).races[G.round];
+    const field = G.field.slice().sort((a, b) => (G.pts[a.fid] || 0) - (G.pts[b.fid] || 0) || b.fid - a.fid);
+    return { game: 'kart', mode: 'race', track: race, laps: 3, cls: G.cls, seed, order, field, gp: { cup: G.cup, round: G.round, pts: { ...G.pts } } };
+  }
+  V.netGP = null;
+  if (N.mode === 'battle') return { game: 'kart', mode: 'battle', track: N.arena, cls: N.cls, seed, order, field: netField(humans, 6, R) };
+  return { game: 'kart', mode: 'race', track: N.track, laps: N.laps, cls: N.cls, seed, order, field: netField(humans, 8, R) };
+}
+function startOnline(room, cfg) {
+  const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1;
+  const okTrack = cfg && (cfg.mode === 'battle' ? ARENAS.some((a) => a.id === cfg.track) : TRACKS.some((t) => t.id === String(cfg.track).split(':')[0]));
+  if (me < 0 || cfg.game !== 'kart' || !okTrack || !Array.isArray(cfg.field) || cfg.field.length > 8 || cfg.order.length < 2 || cfg.order.length > 4) {
+    App.toast('Stanza non valida', 'Questa stanza non è una gara di Kart Baso.', 'bad'); stopGame(); closeRoom(); V.playing = false; App.refresh(); return;
+  }
+  stopGame();
+  V.run = { mode: cfg.mode === 'battle' ? 'battle' : 'race', track: cfg.track, laps: Math.max(1, Math.min(5, cfg.laps | 0 || 3)), cls: CLASSES.some((c) => c.id === cfg.cls) ? cfg.cls : 'normale', seed: cfg.seed | 0, field: cfg.field.map(cleanField), n: cfg.field.length,
+    players: [{ ...selOf(kartLoad()), input: { kb: 'all', pad: 0 } }], net: { role: room.isHost ? 'host' : 'guest', room, me, order: cfg.order }, online: cfg, gp: !!cfg.gp };
+  V.playing = true; V.result = null;
+  try { sfx.ok?.(); } catch {}
+  if (App.cur === 'kart') App.refresh(); else App.go('kart', { from: V.from || 'launcher' });
+}
+const cleanField = (f, i) => ({ ...cleanSel(f), human: Number.isInteger(f?.human) ? f.human : -1, name: f?.name ? String(f.name).slice(0, 16) : undefined, fid: f?.fid ?? i });
+function playOnline(room, cfg) {
+  if (V.room !== room) {
+    for (const f of V.roomOff) f(); V.roomOff = [];
+    if (V.room && V.room !== room) { try { V.room.close(); } catch {} }
+    V.room = room;
+    V.roomOff.push(room.on('start', (c) => { if (V.room === room) startOnline(room, c); }));
+    V.roomOff.push(room.on('closed', (why) => {
+      if (V.room !== room) return;
+      V.room = null;
+      if (V.playing && !V.result) {
+        V.game?.togglePause?.(true);
+        const ov = document.getElementById('kt-over');
+        if (ov) ov.innerHTML = `<div class="kt-pause" role="dialog" aria-label="Stanza chiusa"><h2>Gara interrotta</h2><p>${esc(why === 'host-left' ? 'Chi ha creato la stanza l’ha chiusa.' : why === 'lost' ? 'Collegamento con l’host perso.' : 'La stanza è stata chiusa.')}</p><button class="btn primary" data-a="kt-net-leave">${icon('left')} Menu Kart</button></div>`;
+      } else App.toast('Stanza chiusa', 'La stanza online non è più aperta.', 'bad');
+    }));
+  }
+  startOnline(room, cfg);
+}
+function netRoom(room) {
+  V.lobbyOff?.();
+  if (room.isHost) { V.sels = {}; V.lobbyOff = room.on('msg', (k, d, seat) => { if (k === 'kt-sel' && seat > 0) V.sels[seat] = cleanSel(d); }); }
+  else { const sel = selOf(kartLoad()); V.lobbyOff = room.on('welcome', () => room.send('kt-sel', sel)); }
+}
+function netWhat(N) {
+  if (N.mode === 'battle') return `Battaglia · ${ARENAS.find((a) => a.id === N.arena)?.name || ''} · ${clsName(N.cls)}`;
+  if (N.mode === 'gp') return `Gran Premio · ${CUPS.find((c) => c.id === N.cup)?.name || ''} · ${clsName(N.cls)}`;
+  return `Gara · ${trackDef(N.track).name} · ${N.laps} ${N.laps === 1 ? 'giro' : 'giri'} · ${clsName(N.cls)}`;
+}
+async function lobby(mode, extra = {}) {
+  const { openLobby } = await import('../net/lobby.js');
+  const what = netWhat(kartLoad().net);
+  openLobby({
+    game: 'kart', title: 'Kart Baso online', sub: mode === 'host' ? `${what} · da 2 a 4 giocatori, i posti liberi li guida la CPU.` : 'Gara, Gran Premio o battaglia: ognuno sul suo dispositivo, con il suo kart.',
+    max: 4, min: 2, fast: true, meta: { what }, mode, ...extra,
+    onRoom: (room) => netRoom(room), startCfg: (room) => netCfg(room), onStart: (room, cfg) => playOnline(room, cfg),
+  });
+}
+
 // ───────── results
 function resultsHtml(r, p, extra) {
-  const S = r.order, me = r.players[0];
+  const S = r.order, me = r.players[0], net = !!extra.online;
   const multi = r.players.length > 1;
   let title, k = '';
   if (r.mode === 'battle') { title = multi ? `Vince ${S[0].name}!` : me.place === 1 ? 'Sei l’ultimo in piedi!' : me.out ? 'Palloncini finiti!' : `${me.place}° posto`; k = `Battaglia · ${esc(ARENAS.find((a) => a.id === r.track)?.name || '')}`; }
   else if (r.mode === 'tt') { title = extra.record ? 'Nuovo record!' : 'Prova completata'; k = `Prova a tempo · ${esc(trackDef(r.track).name)}`; }
   else { title = multi ? `Vince ${S[0].name}!` : me.place === 1 ? 'Vittoria!' : me.place <= 3 ? `Podio: ${me.place}° posto!` : `${me.place}° posto`; k = `${r.gp ? `${esc(CUPS.find((c) => c.id === (extra.cup || p.gp?.cup))?.name || '')} · gara ${extra.round}/4 · ` : ''}${esc(trackDef(r.track).name)} · ${clsName(r.cls)}`; }
-  const rows = S.map((x) => `<li class="${x.human >= 0 ? 'me' : ''}" style="--c:${charById(x.char).color}${x.human >= 0 && multi ? `;--pc:${PCOL[x.human]}` : ''}"><span>${x.place}</span><i></i><b>${esc(x.name)}</b>${r.mode === 'battle' ? `<em>${x.out ? 'fuori' : '●'.repeat(x.balloons)} · ${x.hits} colpi</em>` : `<em>${x.est ? '~' : ''}${fmtT(x.time)}</em>`}${extra.gain?.[x.i] != null ? `<strong>+${extra.gain[x.i]}</strong>` : ''}</li>`).join('');
+  const rows = S.map((x) => `<li class="${(net ? x.i === me.i : x.human >= 0) ? 'me' : ''}${net && x.human >= 0 ? ' net' : ''}" style="--c:${charById(x.char).color}${x.human >= 0 && (multi || net) ? `;--pc:${PCOL[x.human % PCOL.length]}` : ''}"><span>${x.place}</span><i></i><b>${esc(x.name)}</b>${r.mode === 'battle' ? `<em>${x.out ? 'fuori' : '●'.repeat(x.balloons)} · ${x.hits} colpi</em>` : `<em>${x.est ? '~' : ''}${fmtT(x.time)}</em>`}${extra.gain?.[x.i] != null ? `<strong>+${extra.gain[x.i]}</strong>` : ''}</li>`).join('');
   const tt = r.mode === 'tt' ? `<div class="kt-res-tt"><div class="kt-res-big">${fmtT(me.time)}</div><div class="kt-res-laps">${me.laps.map((l, i) => `<span>Giro ${i + 1} <b>${fmtT(l)}</b></span>`).join('')}</div>${extra.medal ? `<div class="kt-res-medal">${medalChip(extra.medal)} Medaglia d’${MEDAL[extra.medal].toLowerCase()}${extra.newMedal ? ' · nuova!' : ''}</div>` : `<div class="kt-res-medal">Bronzo a ${fmtT(extra.targets.bronze)}</div>`}</div>` : '';
-  const standings = extra.standings ? `<h3 class="kt-h">Classifica del Gran Premio</h3><ol class="kt-res-rank gp">${extra.standings.map((x, i) => `<li class="${x.human >= 0 ? 'me' : ''}" style="--c:${charById(x.char).color}"><span>${i + 1}</span><i></i><b>${esc(x.name || charById(x.char).name)}</b><em>${x.pts} pt</em></li>`).join('')}</ol>` : '';
-  const btns = extra.gpNext ? `<button class="btn primary" data-a="kt-gp-next">${icon('play')} Gara ${extra.round + 1}/4: ${esc(trackDef(extra.gpNext).name)}</button><button class="btn ghost" data-a="kt-gp-quit">${icon('x')} Abbandona il GP</button>`
+  const standings = extra.standings ? `<h3 class="kt-h">Classifica del Gran Premio</h3><ol class="kt-res-rank gp">${extra.standings.map((x, i) => `<li class="${(net ? x.fid === extra.myFid : x.human >= 0) ? 'me' : ''}" style="--c:${charById(x.char).color}"><span>${i + 1}</span><i></i><b>${esc(x.name || charById(x.char).name)}</b><em>${x.pts} pt</em></li>`).join('')}</ol>` : '';
+  const btns = net ? (V.room?.isHost ? `<button class="btn primary" data-a="kt-net-again">${icon(extra.netNext ? 'play' : 'replay')} ${extra.netNext ? `Gara ${extra.round + 1}/4: ${esc(trackDef(extra.netNext).name)}` : r.gp ? 'Nuovo Gran Premio' : 'Rivincita'}</button>` : `<p class="kt-note kt-net-wait">Aspetta che chi ha creato la stanza avvii ${extra.netNext ? 'la prossima gara' : 'la rivincita'}…</p>`) + `<button class="btn ghost" data-a="kt-net-leave">${icon('left')} Esci dalla stanza</button>`
+    : extra.gpNext ? `<button class="btn primary" data-a="kt-gp-next">${icon('play')} Gara ${extra.round + 1}/4: ${esc(trackDef(extra.gpNext).name)}</button><button class="btn ghost" data-a="kt-gp-quit">${icon('x')} Abbandona il GP</button>`
     : `<button class="btn primary" data-a="kt-again">${icon('replay')} ${r.mode === 'battle' ? 'Rivincita' : r.gp ? 'Nuovo GP' : 'Riprova'}</button><button class="btn" data-a="kt-back">${icon('left')} Menu Kart</button><button class="btn ghost" data-a="kt-hall">${icon('gamepad')} Baso Hub</button>`;
   return `<div class="kt-res" role="dialog" aria-label="Risultati"><div class="kt-res-card ${extra.trophy ? 'trophy' : ''}">
     <div class="kt-res-k">${k}</div><h2>${title}</h2>
@@ -187,7 +284,38 @@ function resultsHtml(r, p, extra) {
     <div class="kt-res-btns">${btns}</div>
   </div></div>`;
 }
+// online results: the host's order on every page; rewards and stats for the own kart only
+function onEndNet(res) {
+  const p = kartLoad(), run = V.run || {}, cfg = run.online || {};
+  const extra = { coins: 0, unlocks: [], gain: {}, online: true };
+  const me = res.players[0];
+  p.games++; p.itemsUsed += me.stats?.items || 0; p.coinsTotal += me.coins || 0;
+  if (res.mode === 'battle') {
+    p.battles++; if (me.place === 1) p.battleWins++;
+    extra.coins = (me.place === 1 ? 60 : me.place === 2 ? 25 : 10) + 10 * (me.hits || 0); extra.coinsWhy = 'piazzamento e colpi';
+  } else {
+    extra.coins = Math.round((PRIZE[me.place - 1] || 0) * clsMult(res.cls)) + Math.min(10, me.coins || 0); extra.coinsWhy = 'premio e monete raccolte';
+    if (me.place === 1) p.wins++; if (me.place <= 3) p.podiums++;
+    if (cfg.gp) {
+      const fidOf = (i) => run.field[i]?.fid, pts = { ...(cfg.gp.pts || {}) };
+      res.order.forEach((x) => { const f = fidOf(x.i), g = POINTS[x.place - 1] || 0; pts[f] = (pts[f] || 0) + g; extra.gain[x.i] = g; });
+      extra.round = (cfg.gp.round | 0) + 1; extra.cup = cfg.gp.cup; extra.cls = res.cls; extra.myFid = fidOf(me.i);
+      extra.standings = run.field.map((f) => ({ ...f, pts: pts[f.fid] || 0 })).sort((a, b) => b.pts - a.pts || a.fid - b.fid);
+      const races = CUPS.find((c) => c.id === cfg.gp.cup)?.races || [];
+      if (extra.round < races.length) extra.netNext = races[extra.round];
+      if (V.room?.isHost && V.netGP) { V.netGP.pts = pts; V.netGP.round = extra.round; }
+    }
+  }
+  p.coins += extra.coins;
+  kartSave(p);
+  V.result = { res, extra };
+  const ov = document.getElementById('kt-over'); if (!ov || !V.playing) return;
+  ov.innerHTML = resultsHtml({ ...res, gp: !!cfg.gp }, p, extra);
+  try { me.place === 1 ? sfx.win() : sfx.ok(); } catch {}
+  requestAnimationFrame(() => ov.querySelector('.btn.primary, .btn')?.focus({ preventScroll: true }));
+}
 function onEnd(res) {
+  if (V.run?.net) { onEndNet(res); return; }
   const p = kartLoad(), run = V.run || {};
   const extra = { coins: 0, unlocks: [], gain: {} };
   const me = res.players[0];
@@ -266,11 +394,13 @@ registerScreen({
     if (params?.from) V.from = params.from;
     if (params?.page && !V.playing) { if (PAGES[params.page]) { V.tab = 'gioca'; V.page = params.page; } delete params.page; }
     if (params?.tab) { V.tab = params.tab; delete params.tab; }
+    if (params?.join) { V.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); V.playing = false; V.tab = 'gioca'; V.page = 'online'; }
     if (params?.quick && !V.playing && !V.quickDone) { V.quickDone = true; const p = kartLoad(); if (p.gp) setTimeout(() => nextGP(kartLoad())); else { V.tab = 'gioca'; V.page = 'gp'; } }
     if (V.playing) return `<div class="kt-stage dz-root" id="kt-root"><div class="kt-loading"><b>Kart Baso</b><span>Si scaldano i motori…</span></div></div><div class="kt-over" id="kt-over"></div>`;
     return menu(kartLoad());
   },
   async mount() {
+    if (V.join && !V.playing) { const j = V.join; V.join = null; mountPreview(); lobby('join', { code: j.code, local: j.local }); return; }
     if (!V.playing) { mountPreview(); requestAnimationFrame(() => (document.querySelector('.kt-go .btn, .kt-hero .btn.primary'))?.focus({ preventScroll: true })); return; }
     V.preview?.destroy(); V.preview = null;
     const root = document.getElementById('kt-root');
@@ -283,16 +413,17 @@ registerScreen({
     const g = V.game = new KartGame(root, {
       ...run, tier: gfxTier(), ghost, autoGas: p.opt.autoGas, volume: s.sound === false ? 0 : 1,
       onPause: (on) => {
-        const ov = document.getElementById('kt-over'); if (!ov) return;
-        ov.innerHTML = on ? `<div class="kt-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>${esc(run.mode === 'battle' ? ARENAS.find((a) => a.id === run.track)?.name : trackDef(run.track).name)}</p><button class="btn primary" data-a="kt-resume">${icon('play')} Riprendi</button><button class="btn" data-a="kt-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="kt-quit">${icon('left')} Esci</button></div>` : '';
+        const ov = document.getElementById('kt-over'); if (!ov || V.result) return;
+        if (run.net) ov.innerHTML = on ? `<div class="kt-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>Online la gara non si ferma: intanto il tuo kart lo guida la CPU.</p><button class="btn primary" data-a="kt-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="kt-net-leave">${icon('left')} ${run.net.role === 'host' ? 'Chiudi la stanza' : 'Esci dalla stanza'}</button></div>` : '';
+        else ov.innerHTML = on ? `<div class="kt-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>${esc(run.mode === 'battle' ? ARENAS.find((a) => a.id === run.track)?.name : trackDef(run.track).name)}</p><button class="btn primary" data-a="kt-resume">${icon('play')} Riprendi</button><button class="btn" data-a="kt-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="kt-quit">${icon('left')} Esci</button></div>` : '';
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
       onEnd: (r) => onEnd(r),
     });
-    window.__kart = { game: g, get sim() { return g.sim; }, step: (n) => g.step(n), summary: () => g.sim.summary(), pause: (on) => g.togglePause(on) };
+    window.__kart = { game: g, get sim() { return g.sim; }, get net() { return g.net; }, step: (n) => g.step(n), summary: () => g.sim.summary(), pause: (on) => g.togglePause(on) };
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="kt-loading"><b>Impossibile avviare la gara</b><span>${esc(e.message || String(e))}</span><button class="btn mt16" data-a="kt-back">Indietro</button></div>`; }
   },
-  unmount() { stopGame(); V.playing = false; V.quickDone = false; V.preview?.destroy(); V.preview = null; },
+  unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.preview?.destroy(); V.preview = null; },
   actions: {
     'kt-tab'(el) { V.tab = el.dataset.id; if (V.tab === 'gioca') V.page = 'home'; App.refresh(); },
     'kt-page'(el) { V.tab = 'gioca'; V.page = el.dataset.id; App.refresh(); },
@@ -340,6 +471,16 @@ registerScreen({
     'kt-body'(el) { buyPart('bodies', 'body', BODIES, el.dataset.id, 'telaio'); },
     'kt-wheels'(el) { buyPart('wheels', 'wheels', WHEELS, el.dataset.id, 'ruote'); },
     'kt-paint'(el) { buyPart('paints', 'paint', PAINTS, el.dataset.id, 'vernice'); },
+    'kt-net-mode'(el) { const p = kartLoad(); p.net.mode = el.dataset.id; kartSave(p); App.refresh(); },
+    'kt-net-cls'(el) { const p = kartLoad(); if (!clsOpen(p, el.dataset.id)) { sfx.bad?.(); App.toast('Classe bloccata', `${CLS_LOCK} per aprire Specchio.`, 'bad'); return; } p.net.cls = el.dataset.id; kartSave(p); App.refresh(); },
+    'kt-net-laps'(el) { const p = kartLoad(); p.net.laps = +el.dataset.id; kartSave(p); App.refresh(); },
+    'kt-net-arena'(el) { const p = kartLoad(); p.net.arena = el.dataset.id; kartSave(p); App.refresh(); },
+    'kt-net-cup'(el) { const p = kartLoad(), i = CUPS.findIndex((c) => c.id === el.dataset.id); if (!cupOpen(p, i)) { sfx.bad?.(); App.toast('Coppa bloccata', `Vinci un trofeo nella ${CUPS[i - 1].name} per aprirla.`, 'bad'); return; } p.net.cup = el.dataset.id; kartSave(p); App.refresh(); },
+    'kt-net-track'(el) { const p = kartLoad(); if (!trackOpen(p, el.dataset.id)) { sfx.bad?.(); App.toast('Pista bloccata', `Si apre con la ${CUPS[homeCup(el.dataset.id)].name}.`, 'bad'); return; } p.net.track = el.dataset.id; kartSave(p); App.refresh(); },
+    'kt-net-host'() { lobby('host'); },
+    'kt-net-join'() { lobby('choose', { canHost: false }); },
+    'kt-net-again'() { if (V.room?.isHost) V.room.start(netCfg(V.room)); },
+    'kt-net-leave'() { stopGame(); closeRoom(); V.playing = false; V.result = null; V.tab = 'gioca'; V.page = 'online'; App.refresh(); },
     'kt-resume'() { V.game?.togglePause(false); },
     'kt-restart'() { const run = V.run; stopGame(); V.playing = true; V.run = { ...run, seed: seedNow() }; App.refresh(); },
     'kt-again'() {

@@ -1,6 +1,6 @@
 // Baso Hub entry for Cometa (third-person arcade space dogfight). Light: metadata, a store read, lazy screen.
 import { cmLoad } from '../../cometa/store.js';
-import { dailySpec, MISSIONS, HULLS, SKIES, totalStars, missionOpen } from '../../cometa/meta.js';
+import { dailySpec, MISSION_HEAD as MISSIONS, HULL_NAMES, SKY_NAMES, totalStars, missionOpen } from '../../cometa/meta-lite.js';
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const go = (App, extra = {}) => App.go('cometa', { from: 'launcher', ...extra });
@@ -22,11 +22,11 @@ export default {
   ],
   play: (App) => go(App),
   modes: [
-    { id: 'quick', icon: 'play', name: 'Continua la campagna', desc: () => { const m = next(cmLoad()); return `Missione ${m.id} · ${m.name} · ${SKIES[m.sky].name}`; }, go: (App) => go(App, { quick: 1 }), tag: 'Via!' },
+    { id: 'quick', icon: 'play', name: 'Continua la campagna', desc: () => { const m = next(cmLoad()); return `Missione ${m.id} · ${m.name} · ${SKY_NAMES[m.sky]}`; }, go: (App) => go(App, { quick: 1 }), tag: 'Via!' },
     { id: 'campagna', icon: 'flag', name: 'Campagna', desc: '18 sortite: scorte, intercettazioni, assalti e navi capitali.', go: (App) => go(App, { mode: 'campagna' }) },
     { id: 'schermaglia', icon: 'burst', name: 'Schermaglia', desc: 'Contro i piloti robot: tutti contro tutti o a squadre.', go: (App) => go(App, { mode: 'schermaglia' }) },
     { id: 'sopravvivenza', icon: 'shield', name: 'Sopravvivenza', desc: () => { const b = cmLoad().best; return b.waves ? `Ondate infinite · record ${b.waves} ondate` : 'Ondate infinite di Corsari'; }, go: (App) => go(App, { mode: 'sopravvivenza' }) },
-    { id: 'daily', icon: 'calendar', name: 'Sfida del giorno', desc: () => { const d = dailySpec(); return `${SKIES[d.sky].name} · ${HULLS[d.hull].name} · ${d.twist.name}`; }, get tag() { const p = cmLoad(); return p.daily?.key === dailySpec().key && p.daily.done ? '' : 'Nuova'; }, go: (App) => go(App, { mode: 'daily' }) },
+    { id: 'daily', icon: 'calendar', name: 'Sfida del giorno', desc: () => { const d = dailySpec(); return `${SKY_NAMES[d.sky]} · ${HULL_NAMES[d.hull]} · ${d.twist.name}`; }, get tag() { const p = cmLoad(); return p.daily?.key === dailySpec().key && p.daily.done ? '' : 'Nuova'; }, go: (App) => go(App, { mode: 'daily' }) },
     { id: 'duo', icon: 'users', name: '2 giocatori', desc: 'Schermo diviso: insieme contro i Corsari o in duello.', go: (App) => go(App, { mode: 'duo' }), tag: 'Locale' },
   ],
   screens: { cometa: () => import('../../screens/cometa.js') },
