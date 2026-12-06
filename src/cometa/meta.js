@@ -1,24 +1,17 @@
 // Cometa — data shared by the simulation, the view, the menu and the hub entry (pure JS, no three.js).
 // Fiction (original): the Squadriglia Cometa, a handful of light fighters guarding the mining belts of the
 // Orsa Minore colony against the Corsari della Nube, pirates in rusty red fighters and patched frigates.
+import { Rng, hashStr, dayKey, missionOpen, totalStars, dailySpec, TWISTS, HULL_NAMES, HULL_IDS, SKY_NAMES, MISSION_HEAD } from './meta-lite.js';
+export { Rng, hashStr, dayKey, missionOpen, totalStars, dailySpec, TWISTS, HULL_NAMES, HULL_IDS, SKY_NAMES, MISSION_HEAD } from './meta-lite.js'; // light part, kept apart so the Baso Hub entry does not pull this whole file
 
-export class Rng {
-  constructor(seed = 1) { this.s = (seed >>> 0) || 0x9e3779b9; }
-  next() { this.s = (this.s + 0x6d2b79f5) >>> 0; let t = this.s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-  range(a, b) { return a + this.next() * (b - a); }
-  int(a, b) { return a + Math.floor(this.next() * (b - a + 1)); }
-  pick(arr) { return arr[Math.floor(this.next() * arr.length)]; }
-}
-export const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
-export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 
 // ---------- fighters. speed / boost in m/s, turn in rad/s, rate = cannon shots/s, dmg per bolt, r = hit radius
 export const HULLS = {
-  rondine: { name: 'Rondine', desc: 'Equilibrata: buona virata, due cannoni, quattro missili.', hp: 100, sh: 70, speed: 64, boost: 120, turn: 1.95, rate: 9, dmg: 6, missiles: 4, r: 3.2, stars: 0 },
-  falco: { name: 'Falco', desc: 'Velocissimo e agile, ma lo scafo è leggero.', hp: 80, sh: 60, speed: 72, boost: 138, turn: 2.25, rate: 11, dmg: 5, missiles: 4, r: 2.9, stars: 8 },
-  testuggine: { name: 'Testuggine', desc: 'Corazzata, sei missili e colpi pesanti; vira più lenta.', hp: 150, sh: 90, speed: 58, boost: 108, turn: 1.6, rate: 7, dmg: 9, missiles: 6, r: 3.6, stars: 18 },
+  rondine: { name: HULL_NAMES.rondine, desc: 'Equilibrata: buona virata, due cannoni, quattro missili.', hp: 100, sh: 70, speed: 64, boost: 120, turn: 1.95, rate: 9, dmg: 6, missiles: 4, r: 3.2, stars: 0 },
+  falco: { name: HULL_NAMES.falco, desc: 'Velocissimo e agile, ma lo scafo è leggero.', hp: 80, sh: 60, speed: 72, boost: 138, turn: 2.25, rate: 11, dmg: 5, missiles: 4, r: 2.9, stars: 8 },
+  testuggine: { name: HULL_NAMES.testuggine, desc: 'Corazzata, sei missili e colpi pesanti; vira più lenta.', hp: 150, sh: 90, speed: 58, boost: 108, turn: 1.6, rate: 7, dmg: 9, missiles: 6, r: 3.6, stars: 18 },
 };
-export const HULL_IDS = Object.keys(HULLS);
 // pirate fighters
 export const FOES = {
   caccia: { name: 'Caccia corsaro', desc: 'Il grosso dei Corsari: insegue e spara.', hp: 55, sh: 0, speed: 58, boost: 96, turn: 1.45, rate: 4.5, dmg: 3, r: 3.2, pts: 100, color: '#ff5a4a' },
@@ -67,11 +60,11 @@ export const DIFFS = {
 
 // sky palettes: nebula colours, sun direction / colour, asteroid tint
 export const SKIES = {
-  ghiaccio: { name: 'Fascia di ghiaccio', a: '#1d3f7a', b: '#41c6ff', c: '#0a0d1c', sun: '#cfe6ff', rock: '#8c96a8' },
-  brace: { name: 'Nube di brace', a: '#6a1a3a', b: '#ff7a3d', c: '#0f0710', sun: '#ffd2a0', rock: '#8a6f62' },
-  smeraldo: { name: 'Nebulosa smeraldo', a: '#0f4a46', b: '#3dffb0', c: '#050f12', sun: '#d8ffe9', rock: '#6f8a80' },
-  viola: { name: 'Mare viola', a: '#3a1a6a', b: '#c77dff', c: '#09061a', sun: '#f0dcff', rock: '#8a7fa0' },
-  oro: { name: 'Polvere d’oro', a: '#4a3510', b: '#ffcf4d', c: '#0e0b06', sun: '#fff2c8', rock: '#9a8a6a' },
+  ghiaccio: { name: SKY_NAMES.ghiaccio, a: '#1d3f7a', b: '#41c6ff', c: '#0a0d1c', sun: '#cfe6ff', rock: '#8c96a8' },
+  brace: { name: SKY_NAMES.brace, a: '#6a1a3a', b: '#ff7a3d', c: '#0f0710', sun: '#ffd2a0', rock: '#8a6f62' },
+  smeraldo: { name: SKY_NAMES.smeraldo, a: '#0f4a46', b: '#3dffb0', c: '#050f12', sun: '#d8ffe9', rock: '#6f8a80' },
+  viola: { name: SKY_NAMES.viola, a: '#3a1a6a', b: '#c77dff', c: '#09061a', sun: '#f0dcff', rock: '#8a7fa0' },
+  oro: { name: SKY_NAMES.oro, a: '#4a3510', b: '#ffcf4d', c: '#0e0b06', sun: '#fff2c8', rock: '#9a8a6a' },
 };
 
 // ---------- campaign: 18 sorties. type: sweep | escort | intercept | assault | boss
@@ -115,11 +108,9 @@ export const MISSIONS = [
   { id: 18, name: 'Doppia corazzata', type: 'boss', boss: 'leviatano', boss2: 'fregata', sky: 'viola', field: { n: 70, spread: 1000 }, allies: 3, par: 780, brief: 'L’ultima battaglia: il Leviatano e una fregata Grifone di scorta puntano insieme la colonia. Abbatti entrambe.', tip: 'Sfoltisci prima la fregata, più fragile, poi dedicati al Leviatano. Non restare mai fermo.',
     waves: [{ e: [['caccia', 3]] }, { e: [['intercettore', 3]] }] },
 ];
-export const missionOpen = (p, i) => i === 0 || (p.stars?.[MISSIONS[i - 1]?.id] || 0) > 0;
 // stars: the win, no pilot lost, then the time par (escort: every cargo home)
 export const missionStars = (m, r) => (!r.won ? 0 : 1 + (r.deaths === 0 ? 1 : 0) + (m.type === 'escort' ? (r.cargo >= 3 ? 1 : 0) : r.time <= m.par ? 1 : 0));
 export const starRules = (m) => ['Completa la missione', 'Nessun pilota abbattuto', m.type === 'escort' ? 'Tutti e tre i cargo al salto' : `Entro ${Math.floor(m.par / 60)}:${String(m.par % 60).padStart(2, '0')}`];
-export const totalStars = (p) => Object.values(p.stars || {}).reduce((a, b) => a + (b || 0), 0);
 export const hullOpen = (p, id) => totalStars(p) >= (HULLS[id]?.stars ?? 99);
 
 // ---------- survival: endless waves
@@ -131,16 +122,4 @@ export function survivalWave(n) {
   return { e };
 }
 // ---------- daily challenge: 8 waves, same for everyone, one twist
-export const TWISTS = [
-  { id: 'denso', name: 'Campo denso', desc: 'il triplo degli asteroidi' },
-  { id: 'turbo', name: 'Turbo', desc: 'tutti volano il 30% più veloci, punti x1,5' },
-  { id: 'vetro', name: 'Senza scudi', desc: 'niente scudi per nessuno, punti x2' },
-  { id: 'missili', name: 'Pioggia di missili', desc: 'missili infiniti e aggancio rapido' },
-  { id: 'assi', name: 'Notte degli assi', desc: 'un asso in ogni ondata' },
-];
-export function dailySpec(d = new Date()) {
-  const key = dayKey(d), h = hashStr('cometa:' + key), r = new Rng(h);
-  const skies = Object.keys(SKIES);
-  return { key, seed: h & 0xffffff, sky: skies[Math.floor(r.next() * skies.length)], hull: HULL_IDS[Math.floor(r.next() * HULL_IDS.length)], twist: TWISTS[Math.floor(r.next() * TWISTS.length)], waves: 8 };
-}
 export const SKIRMISH = { ffa: { name: 'Tutti contro tutti', limit: 10 }, squadre: { name: 'Squadre', limit: 20 } };

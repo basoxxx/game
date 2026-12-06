@@ -228,3 +228,17 @@
 .mge-qr { text-align: center; margin-top: 12px; }
 .mge-qrsvg { width: 200px; max-width: 70vw; margin: 0 auto; background: #fff; border-radius: 10px; padding: 6px; }
 .mge-qrsvg svg { width: 100%; height: auto; display: block; }
+
+/* flyover skip, ace / chip-in banner, scorecard records */
+.mg-skip { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 3; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(8,10,20,.62); color: #fff; font: 700 14px var(--display, inherit); cursor: pointer; backdrop-filter: blur(6px); animation: mgIn .35s both; }
+.mg-skip kbd { font: 700 11px ui-monospace, monospace; padding: 1px 6px; margin-left: 6px; border-radius: 5px; background: rgba(255,255,255,.18); }
+.mg-skip:hover, .mg-skip:focus-visible { background: rgba(255,255,255,.22); outline: none; }
+.mg-flash.ace { padding: 20px 44px; border: 2px solid #ffd23f; background: radial-gradient(circle at 50% 0%, rgba(255,210,63,.35), rgba(8,10,20,.78)); box-shadow: 0 0 60px rgba(255,210,63,.45); animation: mgAce 1.1s cubic-bezier(.2,1.4,.4,1) both; }
+.mg-flash.ace b { font-size: clamp(40px, 9vw, 84px); background: linear-gradient(180deg, #fff6c2, #ffd23f 55%, #f5a623); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+@keyframes mgAce { 0% { transform: scale(.4) rotate(-4deg); opacity: 0; } 60% { transform: scale(1.12) rotate(1deg); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.mg-sc tr.best td { color: var(--gold); font-size: 13px; border-bottom: 0; }
+.mg-sc tr.best td:first-child { color: var(--muted); }
+.mg-sc td.rec { position: relative; box-shadow: inset 0 0 0 2px rgba(245,197,66,.75); border-radius: 6px; }
+.mg-sc td.rec::after { content: '★'; position: absolute; top: -5px; right: -3px; font-size: 11px; color: #ffd23f; text-shadow: 0 0 6px rgba(245,197,66,.9); }
+.mg-sc-leg { font-size: 12px; color: var(--muted); margin: 0 0 4px; } .mg-sc-leg b { color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .mg-flash.ace, .mg-skip { animation: none; } }

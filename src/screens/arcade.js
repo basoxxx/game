@@ -33,6 +33,7 @@ const CONTROLS = {
   corri: ['<span class="kbd">← →</span> / <span class="kbd">A D</span> cambia corsia', '<span class="kbd">↑</span> / <span class="kbd">W</span> / <span class="kbd">Spazio</span> salta · <span class="kbd">↓</span> / <span class="kbd">S</span> scivola (in aria: scendi subito)', '<span class="kbd">Croce</span> / <span class="kbd">Stick</span> · <span class="kbd">A</span> salta · <span class="kbd">B</span> scivola', '<span class="kbd">Touch</span> scorri a sinistra, destra, su, giù · tocca per saltare', '<b>2 giocatori a turno:</b> stesso percorso'],
   disco: ['<span class="kbd">W S</span> / <span class="kbd">Frecce su-giù</span> muovi la racchetta, <span class="kbd">A D</span> / <span class="kbd">Frecce</span> avanti e indietro (solo nella tua metà)', '<span class="kbd">Mouse</span> la racchetta segue il puntatore · <span class="kbd">Stick</span> muovi', '<span class="kbd">Touch</span> trascina il dito: in due ogni metà dello schermo è una racchetta', '<b>Sfere magiche:</b> il disco che le tocca dà un bonus a chi l’ha colpito per ultimo (racchetta grande, porta blindata, rivale rallentato)', '<b>2 giocatori:</b> G1 <span class="kbd">WASD</span>, G2 <span class="kbd">Frecce</span>, oppure due controller'],
   vola: ['<span class="kbd">Spazio</span> / <span class="kbd">↑</span> / <span class="kbd">W</span> / <span class="kbd">clic</span> / <span class="kbd">A</span> un battito d’ali', '<span class="kbd">Touch</span> tocca ovunque sullo schermo', 'Passa al centro dei cancelli per la serie “Perfetto” (moltiplicatore fino a x5); le stelle valgono punti', '<b>Potenziamenti:</b> scudo, calamita, tempo lento, punti doppi, piuma', '<b>2 giocatori a turno:</b> stesso percorso'],
+  torre: ['<span class="kbd">Spazio</span> / <span class="kbd">↑</span> / <span class="kbd">W</span> / <span class="kbd">clic</span> / <span class="kbd">A</span> lascia cadere la lastra', '<span class="kbd">Touch</span> tocca ovunque sullo schermo', 'Ciò che sporge dalla torre viene tagliato: se il colpo è quasi perfetto la lastra resta intera e, con tre “Perfetti” di fila, la torre si allarga di nuovo', 'Le stelle sopra il percorso valgono punti extra; il moltiplicatore sale fino a x5', '<b>2 giocatori a turno:</b> stessa torre'],
   labirinto: ['<span class="kbd">WASD</span> / <span class="kbd">Frecce</span> direzione (puoi prenotare la svolta)', '<span class="kbd">Croce</span> / <span class="kbd">Stick</span> direzione', '<span class="kbd">Touch</span> scorri nella direzione, oppure croce direzionale', '<b>Le vespe:</b> <em style="color:#ff3b4f">Pungiglione</em> segue le tue impronte, <em style="color:#ff7ad9">Ronzella</em> pattuglia e carica se ti vede, <em style="color:#ff9f1c">Golosa</em> sorveglia i confetti verso cui vai, <em style="color:#33e1ff">Specchietta</em> ti rispecchia e balza vicino', '<b>Peperoncino:</b> le vespe scappano e puoi abbrustolirle · <b>Sciame!</b> ogni tanto ti puntano tutte', '<b>2 giocatori a turno:</b> stesso labirinto'],
 };
 
@@ -62,12 +63,12 @@ function board(p, g, n = 10) {
 
 function home(p) {
   return `<div class="full-screen ar-menu">
-    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Arcade', title: 'Arcade Baso', sub: 'Sei giochi da sala giochi al neon: sparatutto, spaccamattoni, corsa infinita, labirinto, air hockey in due e un volo a un solo tasto. Record, sfida del giorno, monete e colori da sbloccare.', right: wallet(p) })}
+    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Arcade', title: 'Arcade Baso', sub: 'Sette giochi da sala giochi al neon: sparatutto, spaccamattoni, corsa infinita, labirinto, air hockey in due, un volo a un solo tasto e una torre da impilare. Record, sfida del giorno, monete e colori da sbloccare.', right: wallet(p) })}
     <div class="ar-setup">
       ${dailyCard(p)}
       <section><h3>Giochi</h3><div class="ar-games">${GAME_IDS.map((id) => { const G = GAMES[id]; return `<div class="ar-card" style="--g:${G.accent}" data-a="ar-open" data-id="${id}" tabindex="0"><div class="ar-art">${ART[id]}</div><div class="ar-card-t"><small>${esc(G.genre)}</small><b>${esc(G.name)}</b><span>${esc(G.sub)}</span><em>${best(p, id) ? `Record ${fmt(best(p, id))} · ${p.plays[id]} partite` : 'Nessun record: stabiliscine uno!'}</em></div></div>`; }).join('')}</div></section>
       <section class="ar-row2">
-        <div><h3>Il tuo stile</h3><p class="ar-note">Colori e scie valgono in tutti i giochi: nave, racchetta, corridore, Gnam, paddle e il volatile di Vola Baso.</p>${shop(p)}</div>
+        <div><h3>Il tuo stile</h3><p class="ar-note">Colori e scie valgono in tutti i giochi: nave, racchetta, corridore, Gnam, paddle il volatile di Vola Baso e le lastre di Torre Baso.</p>${shop(p)}</div>
         <div><h3>Albo d’oro</h3><div class="ar-tabs">${GAME_IDS.map((id) => `<button class="${V.board === id ? 'on' : ''}" data-a="ar-board" data-id="${id}">${esc(GAMES[id].name)}</button>`).join('')}</div>${board(p, V.board, 5)}</div>
       </section>
     </div></div>`;
@@ -90,6 +91,7 @@ function gameOptions(p, g) {
   if (g === 'disco') {
     return `<h3>Avversario CPU <small class="ar-note" style="font-weight:400">(solo a un giocatore)</small></h3><div class="ar-seg">${DISCO_LEVELS.map((l, i) => `<button class="${V.opt.disco === i ? 'on' : ''}" data-a="ar-opt" data-k="disco" data-v="${i}">${esc(l.name)}</button>`).join('')}</div><p class="ar-note">Primo a 5 gol, oppure chi è avanti dopo due minuti; in parità si va ai supplementari con porte che si allargano.</p>`;
   }
+  if (g === 'torre') return '<h3>Un solo tasto</h3><p class="ar-note">Tocca nel momento giusto: la lastra deve cadere esattamente sopra la torre. Più sali, più corre. Un errore grosso e la lastra cade nel vuoto: fine.</p>';
   if (g === 'vola') return '<h3>Un solo tasto</h3><p class="ar-note">Tocca per battere le ali, vola tra i cancelli senza sfiorarli. La velocità cresce col percorso, i cancelli si stringono e a un certo punto cominciano a oscillare.</p>';
   const un = Math.max(1, p.unlock.labirinto || 1);
   return `<h3>Livello di partenza</h3><div class="ar-levels">${Array.from({ length: Math.min(20, Math.max(un, 5)) }, (_, i) => `<button class="${V.opt.lab === i + 1 ? 'on' : ''}" data-a="ar-opt" data-k="lab" data-v="${i + 1}" ${i + 1 > un ? 'disabled' : ''}>${i + 1}</button>`).join('')}</div>
@@ -118,7 +120,7 @@ function resultsHTML(r, p, extra) {
   const two = r.results.length > 1;
   const vs2 = r.mode2 === 'versus' && r.players === 2;
   const win = vs2 ? `Vince il Giocatore ${main.winner + 1}!` : two ? (r.results[0].score === r.results[1].score ? 'Pareggio!' : r.results[0].score > r.results[1].score ? 'Vince il Giocatore 1!' : 'Vince il Giocatore 2!') : null;
-  const title = win || (main.win ? (r.game === 'astro' ? 'Galassia salvata!' : 'Hai finito tutto!') : r.game === 'corri' ? 'Che corsa!' : r.game === 'disco' ? (main.win ? 'Hai battuto la CPU!' : 'Vince la CPU') : r.game === 'vola' ? 'Atterraggio forzato' : 'Partita finita');
+  const title = win || (main.win ? (r.game === 'astro' ? 'Galassia salvata!' : 'Hai finito tutto!') : r.game === 'corri' ? 'Che corsa!' : r.game === 'disco' ? (main.win ? 'Hai battuto la CPU!' : 'Vince la CPU') : r.game === 'vola' ? 'Atterraggio forzato' : r.game === 'torre' ? (main.win ? 'Un grattacielo!' : 'La torre è crollata') : 'Partita finita');
   const stats = {
     astro: (q) => [[`${q.sector + 1}·${Math.max(1, q.wave)}`, 'settore·ondata'], [q.kills, 'nemici'], [q.bosses, 'boss'], [`x${q.maxMult}`, 'combo max']],
     rimbalzo: (q) => [[q.level, 'quadro'], [q.cleared, 'completati'], [q.bricks, 'mattoni'], [q.maxCombo, 'combo max']],
@@ -126,6 +128,7 @@ function resultsHTML(r, p, extra) {
     labirinto: (q) => [[q.level, 'livello'], [q.cleared, 'labirinti'], [q.toasted, 'vespe'], [q.bonuses, 'dolci']],
     disco: (q) => [[`${q.goals[0]}-${q.goals[1]}`, 'gol'], [q.rally, 'scambio max'], [q.orbs, 'sfere magiche'], [`${q.time} s`, 'durata']],
     vola: (q) => [[q.gates, 'cancelli'], [q.coins, 'stelle'], [q.streak, 'serie perfetta'], [q.powers, 'potenziamenti']],
+    torre: (q) => [[q.height, 'piani'], [q.perfects, 'perfetti'], [q.streak, 'serie max'], [q.stars, 'stelle']],
   }[r.game];
   return `<div class="ar-res" role="dialog" aria-label="Risultati"><div class="ar-res-card" style="--g:${G.accent}">
     <div class="ar-k">${r.daily ? 'Sfida del giorno · ' : ''}${esc(G.name)}${two || vs2 ? ` · 2 giocatori ${r.mode2 === 'coop' ? 'in cooperativa' : vs2 ? 'uno contro uno' : 'a turno'}` : ''}</div>

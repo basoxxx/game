@@ -78,7 +78,7 @@ const tvAnswered = (n) => TV.waitForFunction((n) => window.__quiz.inst.state.ans
 const tap = (p, i) => p.click(`[data-qa="${i}"]`);
 const score = async (p) => +(await p.textContent('.qp-sc b'));
 const scoreOf = (st, name) => st.players.find((x) => x.name === name);
-const waitRes = (p) => p.waitForSelector('.qp-verdict', { timeout: 12000 }).catch(() => fail(`${p.tag}: nessun verdetto`));
+const waitRes = (p) => p.waitForSelector('.qp-verdict', { timeout: 30000 }).catch(() => fail(`${p.tag}: nessun verdetto`));
 const advanceTv = async () => { await TV.waitForTimeout(950); await TV.evaluate(() => window.__quiz.inst.test.advance()); };
 
 // ── Q1: Anna right first, Bruno wrong

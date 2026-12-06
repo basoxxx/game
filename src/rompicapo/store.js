@@ -10,6 +10,7 @@ const DEF = {
   mahjong: { played: 0, won: 0, best: {}, solved: {}, layout: 'quadrato', save: null, pairs: 0 },
   campo: { played: 0, won: 0, best: {}, wins: {}, size: 'piccolo', streak: 0, bestStreak: 0, opened: 0, flags: 0 }, // best = fastest win per size, in seconds
   nonogrammi: { played: 0, solved: {}, best: {}, size: 's5', hints: 0, cells: 0, random: 0, save: null },        // solved['s5-3'] = stars, best = fastest per size
+  ponti: { played: 0, won: 0, best: {}, wins: {}, size: 'facile', hints: 0, streak: 0, bestStreak: 0, bridges: 0 }, // best = fastest hint-free win per size, in seconds
   seen: {},
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -18,7 +19,7 @@ export function rpLoad() {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (d && typeof d === 'object') {
       const p = { ...clone(DEF), ...d };
-      for (const g of ['sudoku', 'unisci', 'mattoncini', 'mahjong', 'campo', 'nonogrammi']) p[g] = { ...clone(DEF[g]), ...(d[g] || {}) };
+      for (const g of ['sudoku', 'unisci', 'mattoncini', 'mahjong', 'campo', 'nonogrammi', 'ponti']) p[g] = { ...clone(DEF[g]), ...(d[g] || {}) };
       p.sudoku.opts = { ...DEF.sudoku.opts, ...(d.sudoku?.opts || {}) };
       if (!Array.isArray(p.owned) || !p.owned.length) p.owned = ['notte'];
       if (!p.owned.includes(p.theme)) p.theme = p.owned[0];
