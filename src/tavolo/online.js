@@ -8,6 +8,7 @@ import { Position, START_FEN } from './chess/core.js';
 import { initial, legalMoves, play as damaPlay, status as damaStatus } from './dama/core.js';
 import * as RV from './reversi/core.js';
 import * as MU from './mulino/core.js';
+import * as BG from './backgammon/core.js';
 import { SIZE, FLEET, fleetValid, fire, allSunk } from './navale/core.js';
 
 export const damaKey = (m) => m.path.join('-') + ':' + m.caps.join('.');
@@ -55,6 +56,16 @@ RULES.mulino = {
     const s = muReplay(moves); if (!s) return 'Partita non valida';
     if (MU.status(s).over) return 'La partita è finita';
     return typeof k === 'string' && MU.findMove(s, k) ? true : 'Mossa non valida';
+  },
+};
+// Backgammon: tokens (src/tavolo/backgammon/core.js): the first one carries the seed of the dice, then rolls, doubling
+// cube answers and single checker steps; the side to act comes from replaying the list (a turn is many tokens).
+RULES.backgammon = {
+  turn: (moves) => BG.turnColour(moves),
+  check(moves, t) {
+    const s = BG.replay(moves); if (!s) return 'Partita non valida';
+    if (s.result) return 'La partita è finita';
+    return typeof t === 'string' && BG.legalToken(s, t) ? true : 'Mossa non valida';
   },
 };
 export const seatOfColor = (cfg, c) => (c === cfg.hostC ? 0 : 1);

@@ -3,6 +3,7 @@ import { chooseMove, hintMove, positionFrom, mateKeys } from './chess/ai.js';
 import { chooseDama, searchDama } from './dama/core.js';
 import { chooseFour, searchFour } from './four/core.js';
 import { chooseReversi, searchReversi } from './reversi/core.js';
+import { cpuAction, hintAction } from './backgammon/core.js';
 import { chooseMulino, searchMulino, moveKey, newMulino } from './mulino/core.js';
 
 export function solve(job) {
@@ -19,6 +20,7 @@ export function solve(job) {
     const m = job.hint ? searchMulino(s, { depth: 8, ms: 600 }).move : chooseMulino(s, job.level);
     return m ? moveKey(m) : null;
   }
+  if (kind === 'backgammon') return job.hint ? hintAction(job.moves) : cpuAction(job.moves, job.level);
   throw new Error('lavoro sconosciuto ' + kind);
 }
 if (typeof self !== 'undefined' && typeof window === 'undefined' && typeof self.postMessage === 'function') {
