@@ -278,7 +278,7 @@ registerScreen({
         ${profileChip()}
         <nav class="bh-tabs many" role="tablist" aria-label="Giochi">
           <div class="bh-tab bh-home-tab ${g ? '' : 'on'}" role="tab" aria-selected="${!g}" data-a="bh-game" data-id="home" style="--acc:#ffffff" tabindex="0"><span class="kbd">0</span><b>Home</b><small>Tutto il hub</small></div>
-          ${GAMES.map((x, i) => `<div class="bh-tab ${g && x.id === g.id ? 'on' : ''}" role="tab" aria-selected="${!!g && x.id === g.id}" data-a="bh-game" data-id="${x.id}" style="--acc:${x.accent}${COVERS[x.id] ? `;--thumb:url(${new URL(COVERS[x.id], document.baseURI).href})` : ''}" tabindex="0">${i < 9 ? `<span class="kbd">${i + 1}</span>` : ''}<b>${esc(x.section)}</b><small>${esc(x.title)}</small></div>`).join('')}
+          ${GAMES.map((x, i) => `<div class="bh-tab ${g && x.id === g.id ? 'on' : ''}" role="tab" aria-selected="${!!g && x.id === g.id}" data-a="bh-game" data-id="${x.id}" style="--acc:${x.accent}${COVERS[x.id] ? `;--thumb:url(${new URL(COVERS[x.id].replace(/\.webp$/, '-480.webp'), document.baseURI).href})` : ''}" tabindex="0">${i < 9 ? `<span class="kbd">${i + 1}</span>` : ''}<b>${esc(x.section)}</b><small>${esc(x.title)}</small></div>`).join('')}
         </nav>
       </header>
       ${g ? panel(g) : home()}
