@@ -369,7 +369,7 @@
 .pt-isl.pop { animation: ptPop .3s cubic-bezier(.2,1.6,.4,1); } @keyframes ptPop { from { transform: scale(.8); } }
 .pt-isl.shake { animation: ptShake .4s ease; } @keyframes ptShake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 .pt-isl.winw { animation: ptWin .6s var(--d, 0ms) ease; } @keyframes ptWin { 40% { transform: scale(1.22); } }
-.ar-pt { width: 150px; line-height: 0; transform: rotate(-3deg); filter: drop-shadow(0 14px 18px rgba(0,0,0,.5)); }
+.ar-pt { width: 124px; line-height: 0; transform: rotate(-3deg); filter: drop-shadow(0 14px 18px rgba(0,0,0,.5)); }
 .ar-pt svg { width: 100%; height: auto; display: block; }
-.rp-ghero .ar-pt, .big .ar-pt { width: 210px; }
-@media (max-width: 700px) { .rp-gcard .ar-pt { width: 92px; } .rp-ghero .ar-pt { width: 130px; } }
+.rp-ghero .ar-pt, .big .ar-pt { width: 176px; }
+@media (max-width: 700px) { .rp-gcard .ar-pt { width: 84px; } .rp-ghero .ar-pt { width: 120px; } }
