@@ -343,3 +343,33 @@
 .ar-ng { display: grid; grid-template-columns: 16px repeat(7, 1fr); grid-template-rows: 16px repeat(7, 1fr); width: 140px; background: #141d34; border: 2px solid #4b5c8a; border-radius: 6px; padding: 3px; transform: rotate(3deg); box-shadow: 0 16px 30px -12px #000; font: 700 8px/1 var(--display); color: #9fb0d6; }
 .ar-ng b { display: grid; place-items: center; font-weight: 700; text-align: center; } .ar-ng i { aspect-ratio: 1; background: #1f2c4d; margin: 1px; border-radius: 1px; } .ar-ng i.f { background: #b35cff; animation: rpPopIn .5s var(--d) both; }
 .big .ar-ng, .rp-ghero .ar-ng { width: 210px; font-size: 11px; grid-template-columns: 22px repeat(7, 1fr); grid-template-rows: 22px repeat(7, 1fr); }
+
+/* ------------------------------------------------------------------ Ponti */
+.rp-g-ponti .rp-bwrap { display: block; }
+.pt-wrap { position: absolute; inset: 0; display: grid; place-items: center; }
+.pt-board { display: block; max-width: 100%; max-height: 100%; background: var(--rp-cell); border: 2px solid var(--rp-line); border-radius: 14px; box-shadow: 0 10px 30px -14px #000; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.pt-dot { fill: var(--rp-line); opacity: .55; }
+.pt-br { stroke: var(--rp-user); stroke-width: 9; stroke-linecap: round; pointer-events: none; }
+.pt-br.ghost { stroke: var(--rp-acc2); stroke-dasharray: 2 18; opacity: .9; stroke-width: 10; }
+.pt-br.hint { stroke: var(--rp-acc2); animation: ptHint 1s ease-in-out infinite; }
+.pt-br.bad { stroke: var(--rp-bad); }
+@keyframes ptHint { 50% { opacity: .35; } }
+.pt-hit { stroke: transparent; stroke-width: 34; pointer-events: stroke; cursor: pointer; }
+.pt-isl { cursor: pointer; outline: none; }
+.pt-ic { fill: var(--rp-panel); stroke: var(--rp-ink2); stroke-width: 5; transition: fill .15s, stroke .15s; }
+.pt-n { font-family: var(--display); font-weight: 800; font-size: 54px; fill: var(--rp-ink); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.pt-isl:hover .pt-ic { stroke: var(--rp-acc); }
+.pt-isl.ok .pt-ic { fill: var(--rp-acc); stroke: var(--rp-acc); }
+.pt-isl.ok .pt-n { fill: var(--rp-bg); }
+.pt-isl.over .pt-ic { fill: color-mix(in srgb, var(--rp-bad) 40%, var(--rp-panel)); stroke: var(--rp-bad); }
+.pt-isl.sel .pt-ic { stroke: var(--rp-acc2); stroke-width: 9; }
+.pt-isl.cur .pt-ic { stroke: var(--rp-acc2); stroke-dasharray: 14 8; stroke-width: 6; }
+.pt-isl.hint .pt-ic { stroke: var(--rp-acc2); stroke-width: 9; animation: ptHint 1s ease-in-out infinite; }
+.pt-isl { transform-box: fill-box; transform-origin: center; }
+.pt-isl.pop { animation: ptPop .3s cubic-bezier(.2,1.6,.4,1); } @keyframes ptPop { from { transform: scale(.8); } }
+.pt-isl.shake { animation: ptShake .4s ease; } @keyframes ptShake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.pt-isl.winw { animation: ptWin .6s var(--d, 0ms) ease; } @keyframes ptWin { 40% { transform: scale(1.22); } }
+.ar-pt { width: 150px; line-height: 0; transform: rotate(-3deg); filter: drop-shadow(0 14px 18px rgba(0,0,0,.5)); }
+.ar-pt svg { width: 100%; height: auto; display: block; }
+.rp-ghero .ar-pt, .big .ar-pt { width: 210px; }
+@media (max-width: 700px) { .rp-gcard .ar-pt { width: 92px; } .rp-ghero .ar-pt { width: 130px; } }

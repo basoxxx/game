@@ -8,6 +8,7 @@ export const GAMES = [
   { id: 'mahjong', name: 'Mahjong', icon: 'target', color: '#2fd3a0', tag: 'Abbinamenti', pitch: 'Coppie di tessere libere a strati: sgombra il tavolo.' },
   { id: 'campo', name: 'Campo minato', icon: 'flag', color: '#ff7a3d', tag: 'Deduzione', pitch: 'Scopri le caselle sicure e segna le mine: niente tiri a indovinare, si risolve sempre con la logica.' },
   { id: 'nonogrammi', name: 'Nonogrammi', icon: 'palette', color: '#b35cff', tag: 'Disegno logico', pitch: 'Riempi la griglia seguendo i numeri e fai comparire un disegno a pixel.' },
+  { id: 'ponti', name: 'Ponti', icon: 'link', color: '#ff5fa8', tag: 'Collegamenti', pitch: 'Unisci le isole con uno o due ponti, senza incroci: ogni numero dice quanti ne partono. La soluzione è sempre una sola.' },
 ];
 export const GAME = Object.fromEntries(GAMES.map((g) => [g.id, g]));
 
@@ -38,6 +39,7 @@ const SD_WEEK = ['esperto', 'facile', 'medio', 'medio', 'difficile', 'difficile'
 const MJ_ROT = ['quadrato', 'piramide', 'fortezza', 'farfalla', 'ponte', 'croce', 'scacchi']; // 7 distinct (tartaruga is the big one, not in the rotation)
 const MS_WEEK = ['grande', 'piccolo', 'medio', 'piccolo', 'medio', 'medio', 'grande']; // Sun … Sat
 const NG_WEEK = ['s15', 's5', 's10', 's5', 's10', 's10', 's15'];
+const PT_WEEK = ['difficile', 'facile', 'medio', 'facile', 'medio', 'medio', 'difficile']; // Sun … Sat
 export function dailyInfo(d = new Date()) {
   const key = dayKey(d), num = dayNumber(d), wd = d.getDay(), weekend = wd === 0 || wd === 6;
   const seed = (g) => hashStr(`rompicapo:${g}:${key}`);
@@ -49,6 +51,7 @@ export function dailyInfo(d = new Date()) {
     mahjong: { seed: seed('mahjong') % 1e9, layout: MJ_ROT[wd] },
     campo: { seed: seed('campo') % 1e9, size: MS_WEEK[wd] },
     nonogrammi: { seed: seed('nonogrammi') % 1e9, size: NG_WEEK[wd] },
+    ponti: { seed: seed('ponti') % 1e9, size: PT_WEEK[wd] },
   };
 }
 export const dailyDesc = (g, info) => ({
@@ -58,5 +61,6 @@ export const dailyDesc = (g, info) => ({
   mahjong: () => `Mahjong «${info.mahjong.layout[0].toUpperCase() + info.mahjong.layout.slice(1)}» · stessa smazzata per tutti`,
   campo: () => `Campo minato ${info.campo.size} · stesso campo per tutti, apertura già scoperta`,
   nonogrammi: () => `Nonogramma ${{ s5: '5×5', s10: '10×10', s15: '15×15' }[info.nonogrammi.size]} · lo stesso disegno per tutti`,
+  ponti: () => `Ponti ${{ facile: 'facile 7×7', medio: 'medio 10×10', difficile: 'difficile 13×13' }[info.ponti.size]} · la stessa mappa per tutti`,
 }[g]());
-export const DAILY_REWARD = 30, DAILY_ALL_BONUS = 100; // six dailies now: the "all done" bonus grew with them
+export const DAILY_REWARD = 30, DAILY_ALL_BONUS = 120; // seven dailies now: the "all done" bonus grew with them
