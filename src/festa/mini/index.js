@@ -4,6 +4,7 @@
 import { Tiro, Porte, Kart, Palloncini, Autoscontro } from './action.js';
 import { Voragine, Serpenti, Territorio, Bastione } from './arena.js';
 import { Golf, Ingorgo, Officina, Riflessi, Ritmo, Memoria } from './brain.js';
+import { Bombe, Rigori, Assalto } from './extra.js';
 
 export const MINIGAMES = [
   { id: 'tiro', name: 'Tiro alla fune', from: 'Orda', icon: 'users', kind: 'team', color: '#ff7a1a', Sim: Tiro, desc: 'Due squadre di omini e una corda sul fango: chi pesta più veloce trascina gli altri.', how: { move: null, a: 'Tira! (premi più veloce che puoi)' } },
@@ -20,6 +21,9 @@ export const MINIGAMES = [
   { id: 'officina', name: 'Corsa all’officina', from: 'Officina', icon: 'wrench', kind: 'ffa', color: '#ff9f1c', Sim: Officina, desc: 'Arrivano kart nuovi: unisci due auto uguali per salire di livello. Premi su una casella vuota per ordinare un kart. Il primo bolide di livello 6 vince.', how: { move: 'Stick: muovi il cursore', a: 'Prendi / posa e unisci · su casella vuota: nuovo kart' } },
   { id: 'riflessi', name: 'Semaforo', from: 'Apex Dynasty', icon: 'hourglass', kind: 'ffa', color: '#e5145f', Sim: Riflessi, desc: 'Cinque luci rosse: quando si spengono, premi! Il più rapido prende 3 punti, chi anticipa ne perde uno.', how: { move: null, a: 'Premi quando le luci si spengono' } },
   { id: 'ritmo', name: 'Ritmo Baso', from: 'Originale', icon: 'star', kind: 'ffa', color: '#9b5cff', Sim: Ritmo, desc: 'Le note scendono a tempo di musica: premi quando toccano la linea. Perfetto, bene, ok… e i colpi a vuoto costano.', how: { move: null, a: 'Premi a tempo sulla linea' } },
+  { id: 'bombe', name: 'Pioggia di botti', from: 'Raffica', icon: 'burst', kind: 'ffa', color: '#ff6a2b', Sim: Bombe, desc: 'Piovono i Botti di Raffica: il cerchio rosso segna lo scoppio. Tre vite a testa, l’ultimo in piedi vince.', how: { move: 'Stick: corri e schiva', a: 'Scatto (con una direzione)' } },
+  { id: 'rigori', name: 'Rigori', from: 'Calcetto Baso', icon: 'target', kind: 'ffa', color: '#2fd36b', Sim: Rigori, desc: 'A turno uno sta in porta e gli altri tirano insieme. Gol = 1 punto al tiratore, parata = 1 punto al portiere.', how: { move: 'Tiratore: mira · Portiere: spostati', a: 'Tiratore: tira · Portiere: tuffo' } },
+  { id: 'assalto', name: 'Assalto dei guasti', from: 'Raffica', icon: 'shield', kind: 'ffa', color: '#ff5b2e', Sim: Assalto, desc: 'Le macchine impazzite di Raffica invadono l’arena: spari da solo al guasto più vicino. Chi viene colpito perde 3 punti.', how: { move: 'Stick: muoviti (spari da solo)', a: 'Onda d’urto (ogni 4 s)' } },
   { id: 'memoria', name: 'Memoria a colori', from: 'Originale', icon: 'bulb', kind: 'ffa', color: '#2ec4ff', Sim: Memoria, desc: 'Guarda la sequenza di frecce e ripetila. Ogni turno si allunga: il primo a finire prende un bonus.', how: { move: 'Stick / frecce: ripeti la sequenza', a: null } },
 ];
 export const MINI = Object.fromEntries(MINIGAMES.map((m) => [m.id, m]));
