@@ -47,6 +47,8 @@ const SPEED = 7;          // cells per second
 const TURN = 7.5;         // rad per second
 const START_R = 3.2;      // radius of the starting land
 const RESPAWN = 3;        // seconds
+export const COMBO_WINDOW = 9; // seconds between two closes that still chain
+export const COMBO_MAX = 5;    // multiplier cap
 
 export class Sim {
   // opts: { w, h, seed, obstacles: Uint8Array|null, players: [{ name, human, persona, team, color }],
@@ -71,7 +73,7 @@ export class Sim {
       id: i + 1, name: d.name, human: !!d.human, slot: d.slot ?? -1, persona: PERSONAS[d.persona] ? d.persona : 'furbo', team: d.team ?? -1,
       land: o.teams ? TEAM0 + (d.team || 0) : i + 1, color: d.color,
       x: 0, y: 0, ang: 0, want: 0, cell: -1, alive: false, out: false, trail: [], respawnT: 0,
-      turbo: 0, shield: 0, frozen: 0, kills: 0, deaths: 0, best: 0, captured: 0, powers: 0, loops: 0, bigLoop: 0, ai: { plan: null, think: 0 },
+      combo: 0, comboAt: null, bestCombo: 0, points: 0, turbo: 0, shield: 0, frozen: 0, kills: 0, deaths: 0, best: 0, captured: 0, powers: 0, loops: 0, bigLoop: 0, ai: { plan: null, think: 0 },
     }));
     const spots = o.spawns || this.spawnSpots(this.players.length);
     this.players.forEach((p, i) => this.spawn(p, spots[i]));
@@ -101,7 +103,7 @@ export class Sim {
     return out;
   }
   spotOk(x, y, strict) {
-    const r = Math.ceil(START_R) + 1;
+    const r = this.o.spawnR ?? Math.ceil(START_R) + 1; // a map with narrow lanes asks for less elbow room
     for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
       const X = Math.floor(x) + i, Y = Math.floor(y) + j;
       if (!this.inside(X, Y)) return false;
@@ -138,7 +140,7 @@ export class Sim {
   }
   spawn(p, at) {
     const [x, y] = at;
-    p.x = x; p.y = y; p.alive = true; p.out = false; p.trail = []; p.turbo = 0; p.shield = 1.5; p.frozen = 0; p.respawnT = 0;
+    p.x = x; p.y = y; p.alive = true; p.out = false; p.trail = []; p.turbo = 0; p.shield = 1.5; p.frozen = 0; p.respawnT = 0; p.combo = 0; p.comboAt = null;
     const r = START_R;
     for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
       if (i * i + j * j > r * r) continue;
@@ -274,8 +276,15 @@ export class Sim {
     }
     const gained = this.count[L] - before;
     p.captured += gained; p.loops++; p.bigLoop = Math.max(p.bigLoop, gained);
+    // combo: closing again within COMBO_WINDOW seconds of the last close chains (x1, x2 ... x5); points = cells x multiplier
+    let combo = 0, mult = 1, pts = 0;
+    if (gained > 0) {
+      combo = p.comboAt != null && this.t - p.comboAt <= COMBO_WINDOW ? p.combo + 1 : 1;
+      mult = Math.min(COMBO_MAX, combo); pts = gained * mult;
+      p.combo = combo; p.comboAt = this.t; p.points += pts; p.bestCombo = Math.max(p.bestCombo, combo);
+    }
     this.dirty = this.dirtyStamp = true;
-    this.events.push({ type: 'capture', p, n: gained, len, pct: (gained / this.free) * 100 });
+    this.events.push({ type: 'capture', p, n: gained, len, pct: (gained / this.free) * 100, combo, mult, pts });
     // rivals out in the open whose head is inside the freshly closed area are walled in (shielded ones survive)
     for (const q of this.players) {
       if (!q.alive || q === p || !this.foe(p, q) || !q.out || q.shield > 0 || q.cell < 0) continue;

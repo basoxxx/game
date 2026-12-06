@@ -504,6 +504,19 @@ export const vsfx = {
 for (const k of Object.keys(vsfx)) { const f = vsfx[k]; vsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('vsfx', k, e); } }; }
 
 // ---------------------------------------------------------------------------
+// TERRITORIO combo kit (rsfx): a capture chime whose pitch climbs a major scale with the combo count.
+// ---------------------------------------------------------------------------
+export const rsfx = {
+  combo(n = 1) {
+    const t = ctx.currentTime, k = Math.max(0, Math.min(14, n - 1)), deg = [0, 2, 4, 5, 7, 9, 11][k % 7] + 12 * Math.floor(k / 7);
+    const f = mtof(67 + deg);
+    bell(f, t, 0.32, 0.03, { ratio: 2, index: 0.8 });
+    bell(f * 1.5, t + 0.06, 0.4, 0.02, { ratio: 2, index: 0.6 });
+    osc('triangle', f / 2, t, 0.1, 0.02, { slide: 1.4, slideT: 0.07 });
+  },
+};
+
+// ---------------------------------------------------------------------------
 // ORDA sound kit (src/orda/game.js): cartoon pops, gate blips that climb with the
 // multiplier, thuds on the fortress, a horn for the champion. Same effects bus and
 // voice limits as everything else, so the volume settings apply.

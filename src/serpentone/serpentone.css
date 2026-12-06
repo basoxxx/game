@@ -29,6 +29,8 @@
 .sp-pic-1 { background: linear-gradient(180deg, #2ec5d8 0 32%, #9be7ef 32% 38%, var(--g) 38%); }
 .sp-pic-1::after { content: ''; position: absolute; inset: 38% 0 0; background: repeating-linear-gradient(170deg, transparent 0 7px, rgba(0,0,0,.06) 7px 9px); }
 .sp-pic-2 { background: linear-gradient(0deg, color-mix(in srgb, var(--c) 40%, transparent) 1px, transparent 1px) 0 0 / 16px 16px, linear-gradient(90deg, color-mix(in srgb, var(--rim) 50%, transparent) 1px, transparent 1px) 0 0 / 16px 16px, var(--g); }
+.sp-pic-4 { background: radial-gradient(circle at 25% 55%, #ffb000 0 7px, #ff5a14 8px 12px, transparent 13px), radial-gradient(circle at 72% 40%, #ffe28a 0 5px, #ff5a14 6px 9px, transparent 10px), linear-gradient(115deg, transparent 40%, color-mix(in srgb, var(--c) 70%, transparent) 41% 43%, transparent 44%), var(--g); }
+.sp-pic-5 { background: radial-gradient(ellipse at 30% 60%, #a4e4ff 0 16px, transparent 17px), radial-gradient(ellipse at 74% 38%, #a4e4ff 0 12px, transparent 13px), linear-gradient(60deg, transparent 48%, rgba(255,255,255,.7) 49% 50%, transparent 51%), var(--g); }
 .sp-pic-3 { background: radial-gradient(circle at 80% 30%, #f0a060 0 14px, transparent 15px), radial-gradient(circle at 15% 20%, #fff 0 1px, transparent 2px), radial-gradient(circle at 40% 60%, #fff 0 1px, transparent 2px), radial-gradient(circle at 60% 15%, #fff 0 1px, transparent 2px), #05081a; }
 .sp-pic-3::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 22px; background: linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px) 0 0 / 22px 22px, var(--g); box-shadow: 0 -2px 0 var(--rim); }
 .sp-row2 { display: grid; grid-template-columns: 1fr 1.25fr; gap: 26px; }
@@ -91,6 +93,13 @@
 .sp-feed { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 14px; font-family: system-ui, sans-serif; font-weight: 600; max-width: 40vw; }
 .sp-feed div { background: rgba(8,10,20,.45); padding: 2px 8px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .sp-feed div:nth-child(n+3) { opacity: .6; }
+.sp-feed div.me { opacity: 1; background: rgba(8,10,20,.72); border-right: 3px solid #ffe14d; }
+.sp-arrows { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sp-arr { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; }
+.sp-arr i { position: absolute; left: -7px; top: -9px; width: 0; height: 0; border: 9px solid transparent; border-left: 16px solid var(--ac, #ffd23f); border-right: 0; filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
+.sp-arr b { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; line-height: 1; background: rgba(8,10,20,.62); color: var(--ac, #ffd23f); box-shadow: 0 0 0 2px var(--ac, #ffd23f); }
+.sp-arr.pile { --ac: #7cf5ff; }
+.sp-hud.slow::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.45) 100%); }
 .sp-views { position: absolute; inset: 0; }
 .sp-view { position: absolute; overflow: hidden; }
 .sp-hud.duo .sp-view + .sp-view { box-shadow: inset 3px 0 0 rgba(255,255,255,.85); }

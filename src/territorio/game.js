@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
-import { sfx as uisfx, vsfx } from '../ui/audio.js';
-import { Sim, OBST, TEAM0, POWERS, rng } from './sim.js';
+import { sfx as uisfx, vsfx, rsfx } from '../ui/audio.js';
+import { Sim, OBST, TEAM0, POWERS, rng, COMBO_WINDOW } from './sim.js';
 import { MODES, MAPS, buildObstacles, VEHICLES, TRAILS, makeRivals, pickMissions, missionValue, TEAM_COLORS, TEAM_NAMES, starsFor, matchCoins } from './meta.js';
 import { TerrInput } from './input.js';
 
@@ -220,7 +220,7 @@ export class TerritorioGame {
       const k = [0, 0];
       for (const p of players) { const base = new THREE.Color(TEAM_COLORS[p.team]); const n = k[p.team]++; p.color = hex(base.offsetHSL((n % 2 ? 0.03 : -0.02) * n, 0, (n % 3 - 1) * 0.08)); if (p.human && !this.mp) p.color = hex(TEAM_COLORS[0]); }
     }
-    this.sim = new Sim({ w: W, h: H, seed: this.seed, obstacles: buildObstacles(o.map, W, H, this.seed), players, teams, respawn: M.respawn, time: M.time, ai: o.daily ? 'normale' : o.diff, target: this.mp ? (M.target || 0) * 0.9 : M.target, lastStanding: M.lastStanding });
+    this.sim = new Sim({ w: W, h: H, seed: this.seed, obstacles: buildObstacles(o.map, W, H, this.seed), players, teams, respawn: M.respawn, time: M.time, ai: o.daily ? 'normale' : o.diff, target: this.mp ? (M.target || 0) * 0.9 : M.target, lastStanding: M.lastStanding, spawnR: this.mapCfg.spawnR });
     this.W = W; this.H = H;
     this.humans = this.sim.players.filter((p) => p.human);
     this.me = this.humans[0];
@@ -236,7 +236,7 @@ export class TerritorioGame {
     root.innerHTML = `<canvas class="tr-cv"></canvas><div class="tr-hud ${this.mp ? 'mp' : ''}">
       <div class="tr-top"><div class="tr-timer" id="tr-timer"></div><div class="tr-mode">${o.daily ? 'Arena del giorno · ' : ''}${esc(this.mode.name)} · ${esc(this.mapCfg.name)}</div></div>
       ${this.mp ? '' : `<div class="tr-left"><ol class="tr-board" id="tr-board"></ol><ul class="tr-miss" id="tr-miss"></ul></div>
-      <div class="tr-me" id="tr-me"><div class="tr-me-k">Il tuo terreno</div><div class="tr-me-v" id="tr-pct">0%</div><div class="tr-me-s" id="tr-sub"></div></div>
+      <div class="tr-me" id="tr-me"><div class="tr-me-k">Il tuo terreno</div><div class="tr-me-v" id="tr-pct">0%</div><div class="tr-me-s" id="tr-sub"></div><div class="tr-combo" id="tr-combo"></div></div>
       <canvas class="tr-mini" id="tr-mini" width="${this.W}" height="${this.H}"></canvas>`}
       <div class="tr-views" id="tr-views"></div>
       <div class="tr-pw" id="tr-pw"></div>
@@ -536,7 +536,10 @@ export class TerritorioGame {
       const p = e.p, mine = p?.human;
       if (e.type === 'capture') {
         if (e.n > 0) this.burst(p.x, p.y, p.color, Math.min(40, 6 + e.n / 6), 6);
-        if (mine) { this.pop(p, `+${e.pct.toFixed(1)}%`, e.pct > 3); if (this.sfxOn) try { vsfx.gulp(Math.min(1, e.n / 200)); if (e.pct > 4) vsfx.burst(); } catch {} }
+        if (mine) {
+          this.pop(p, `+${e.pct.toFixed(1)}%${e.mult > 1 ? ` · COMBO ×${e.mult}` : ''}`, e.pct > 3 || e.mult > 1);
+          if (this.sfxOn) try { vsfx.gulp(Math.min(1, e.n / 200)); if (e.mult > 1) rsfx.combo(e.combo); if (e.pct > 4) vsfx.burst(); } catch {}
+        }
       } else if (e.type === 'kill') {
         this.burst(e.x, e.y, p.color, 46, 10); this.shakeAt(e.x, e.y, 0.6);
         const msg = e.why === 'enclosed' ? `rinchiuso da ${e.by?.name}` : e.why === 'self' ? 'si è tagliato la scia' : e.why === 'head' ? 'scontro frontale' : e.why === 'land' ? 'ha perso tutto il terreno' : `tagliato da ${e.by?.name}`;
@@ -710,6 +713,12 @@ export class TerritorioGame {
     if (!this.mp) {
       const me = this.me, pct = s.pctOf(me);
       this.$('tr-pct').textContent = `${pct.toFixed(pct < 10 ? 1 : 0)}%`;
+      const cb = this.$('tr-combo');
+      if (cb) {
+        const left = me.comboAt != null && me.alive ? COMBO_WINDOW - (s.t - me.comboAt) : 0, on = left > 0 && me.combo > 0;
+        const html = on || me.points ? `${on ? `<b class="x${Math.min(5, me.combo)}">COMBO ×${Math.min(5, me.combo)}</b><i style="width:${Math.max(0, left / COMBO_WINDOW) * 100}%"></i>` : ''}<span>${Math.round(me.points).toLocaleString('it-IT')} punti</span>` : '';
+        if (cb._h !== html) { cb.innerHTML = html; cb._h = html; }
+      }
       this.$('tr-sub').textContent = me.alive ? `${me.kills} eliminazioni${me.trail.length ? ` · scia ${me.trail.length}` : ''}` : me.respawnT > 0 ? `Rientri tra ${Math.ceil(me.respawnT)}…` : 'Eliminato';
       const rk = s.ranking();
       const B = s.o.teams ? rk.map((t, i) => `<li class="${t.team === me.team ? 'me' : ''}" style="--c:${TEAM_COLORS[t.team]}"><span class="n">${i + 1}</span><i></i><b>${TEAM_NAMES[t.team]}</b><span class="p">${t.pct.toFixed(1)}%</span></li>`)
@@ -784,7 +793,7 @@ export class TerritorioGame {
       res.stars = starsFor(this.o.mode, res);
       res.missions = this.missions.map((m) => ({ ...m }));
       res.coins = matchCoins(res) + this.missions.filter((m) => m.done).reduce((a, m) => a + m.coins, 0);
-      res.score = Math.round(res.bestPct * 100);
+      res.score = Math.round(res.bestPct * 100); res.points = Math.round(me.points); res.bestCombo = me.bestCombo;
       if (this.sfxOn) try { vsfx.end(res.win); } catch {}
     } else {
       // local multiplayer: who won among everybody (and among the humans)

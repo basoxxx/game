@@ -5,7 +5,7 @@ const pct = (x) => `${(+x || 0).toFixed(1).replace('.', ',')}%`;
 export default {
   id: 'territorio', order: 40, category: 'Arcade', section: 'Territorio', title: 'Territorio', genre: 'Arcade · conquista', accent: '#16c79a',
   desc: 'Esci dal tuo terreno, traccia una scia e richiudila per conquistare l’arena. Taglia le scie dei rivali, ma proteggi la tua.',
-  stat: () => { const p = trLoad(); const b = trBest(p); return p.games ? `${b > 0 ? `Record ${pct(b)} · ` : ''}${p.games} partite · ${p.wins} vittorie` : '8 veicoli in arena, una sola scia da difendere'; },
+  stat: () => { const p = trLoad(); const b = trBest(p); return p.games ? `${b > 0 ? `Record ${pct(b)} · ` : ''}${p.games} partite · ${p.wins} vittorie` : '7 arene, una sola scia da difendere'; },
   cover: 'covers/territorio.webp',
   tags: ['arcade','conquista','multigiocatore'], players: { local: [1, 4] },
   daily: () => { const p = trLoad(), d = new Date(), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return { name: 'Arena del giorno', done: p.daily?.key === k && !!p.daily.done, go: (App) => App.go('territorio', { from: 'launcher', daily: 1 }) }; },

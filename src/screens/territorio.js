@@ -130,6 +130,7 @@ function results(r, p) {
       <div><b>${r.mode === 'squadre' ? pctS(r.teamPct) : `${r.pos}/${r.of}`}</b><span>${r.mode === 'squadre' ? 'squadra' : 'posizione'}</span></div>
       <div><b>${r.kills}</b><span>eliminazioni</span></div>
       <div><b>${r.loops}</b><span>giri chiusi</span></div>
+      ${r.points ? `<div><b>${fmt(r.points)}</b><span>punti · combo ×${Math.min(5, r.bestCombo || 1)}</span></div>` : ''}
       <div><b>${fmt(r.bigLoop)}</b><span>giro più grande</span></div>
       <div><b>+${r.coins + (r.dailyBonus || 0)}</b><span>monete</span></div>
     </div>
