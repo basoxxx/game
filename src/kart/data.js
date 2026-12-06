@@ -269,7 +269,7 @@ export const trackName = (key) => trackDef(key).name;
 export const ARENAS = [
   { id: 'cortile', name: 'Cortile Baso', theme: 'prato', size: 62, sub: 'Un cortile quadrato con fontana e rampe.', pillars: [[0, 0, 7], [-30, -30, 3.5], [30, -30, 3.5], [-30, 30, 3.5], [30, 30, 3.5]], ramps: [[-46, 0, 0], [46, 0, Math.PI], [0, -46, Math.PI / 2], [0, 46, -Math.PI / 2]] },
   { id: 'cratere', name: 'Cratere Lunare', theme: 'cometa', size: 66, round: true, sub: 'Un cratere tondo sotto le stelle.', pillars: [[0, 0, 5], [-26, 14, 4], [26, 14, 4], [0, -30, 4], [-34, -22, 3], [34, -22, 3]], ramps: [[0, 40, -Math.PI / 2], [-40, 0, 0], [40, 0, Math.PI]] },
-  { id: 'laghetto', name: 'Laghetto Gelato', theme: 'neve', size: 64, round: true, floor: ['#cfe6fa', '#e6f3ff'], rock: '#eef4fb', sub: 'Un laghetto ghiacciato con l’isola al centro e chiazze dove si scivola.', pillars: [[0, 0, 6], [-30, -18, 3.5], [30, -18, 3.5], [0, 34, 3.5], [-38, 26, 2.5], [38, 26, 2.5]], ramps: [[0, -44, Math.PI / 2], [-44, 0, 0], [44, 0, Math.PI]], ice: [[-20, 16, 7], [20, 16, 7], [0, -24, 6.5], [-24, -40, 5], [24, -40, 5]] },
+  { id: 'laghetto', name: 'Laghetto Gelato', theme: 'neve', size: 64, round: true, floor: ['#9ccdee', '#c2e3f7'], rock: '#eef4fb', sub: 'Un laghetto ghiacciato con l’isola al centro e chiazze dove si scivola.', pillars: [[0, 0, 6], [-30, -18, 3.5], [30, -18, 3.5], [0, 34, 3.5], [-38, 26, 2.5], [38, 26, 2.5]], ramps: [[0, -44, Math.PI / 2], [-44, 0, 0], [44, 0, Math.PI]], ice: [[-20, 16, 7], [20, 16, 7], [0, -24, 6.5], [-24, -40, 5], [24, -40, 5]] },
 ];
 
 export const trackById = (id) => TRACKS.find((t) => t.id === id) || TRACKS[0];

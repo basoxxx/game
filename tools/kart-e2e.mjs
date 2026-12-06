@@ -1,6 +1,6 @@
 // Kart Baso — browser end-to-end checks on a running preview (headless WebGL is ~1 fps, so the race is
 // advanced with the deterministic window.__kart.step(n) and human karts are driven by the AI):
-//   menu at 4 viewports · single race to the results · Grand Prix (4 races → trophy, unlocks, coins)
+//   menu at 4 viewports · single race to the results · rocket start + final lap · Grand Prix (4 races → trophy, unlocks, coins)
 //   · time trial (ghost saved and replayed) · battle · items fired from the keyboard · split screen
 //   2 and 4 players with separate inputs · touch controls · no console errors.
 //   node tools/kart-e2e.mjs [baseUrl] [shotsDir]
@@ -12,7 +12,7 @@ let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm r
 const BASE = (process.argv[2] || 'http://127.0.0.1:4660/').replace(/\/?$/, '/');
 const OUT = (process.argv[3] || 'kart-shots').replace(/\/?$/, '/');
 mkdirSync(OUT, { recursive: true });
-const ONLY = new Set((process.env.KART_ONLY || 'menu,race,items,gp,tt,battle,split,touch').split(','));
+const ONLY = new Set((process.env.KART_ONLY || 'menu,race,feel,items,gp,tt,battle,split,touch').split(','));
 const IGNORE = /GPU stall|GL Driver|WebGL|AudioContext|favicon/i;
 const errors = []; let fails = 0;
 const ok = (c, msg) => { console.log(`${c ? 'ok' : '!!'} ${msg}`); if (!c) fails++; };
@@ -91,6 +91,23 @@ if (ONLY.has('items')) {
   ok(res.scudo.shield && res.calamita.mag && res.moka.moka, 'items: shield, magnet, Super Moka');
   await frames(p, 6);
   await p.screenshot({ path: `${OUT}items-1024x768.png` });
+  await p.context().close();
+}
+
+// ───────── feel: rocket-start gauge with W held at the right moment, final-lap banner, new tracks
+if (ONLY.has('feel')) {
+  const p = await page(1280, 800);
+  await p.evaluate(() => window.__kartPlay({ mode: 'race', track: 'lago' }));
+  await waitGame(p); await manual(p);
+  const g0 = await p.evaluate(() => { const g = window.__kart.game, S = g.sim; while (S.countT > 0.6) g.tick(); g.render(0.016); return document.querySelector('.kt-rocket')?.classList.contains('on'); });
+  await p.keyboard.down('KeyW');
+  const r = await p.evaluate(() => { const g = window.__kart.game, S = g.sim, k = S.karts[g.players[0].kart]; g.inputs.beginFrame(); while (S.state === 'count') g.tick(); g.tick(); g.render(0.016); return { boost: k.boostT, label: document.querySelector('.kt-rocket span').textContent }; });
+  await p.keyboard.up('KeyW');
+  ok(g0 && r.boost > 1.3 && /Perfetto/.test(r.label), `feel: rocket gauge shown, perfect start (${JSON.stringify(r)})`);
+  await autoHumans(p);
+  const f = await p.evaluate(() => { const g = window.__kart.game, S = g.sim, k = S.karts[g.players[0].kart]; let n = 0; while (k.lap < S.laps && n < 60 * 300) { g.tick(); n++; } g.render(0.016); return { gauge: document.querySelector('.kt-rocket').classList.contains('on'), banner: document.querySelector('.kt-final').classList.contains('on'), lap: document.querySelector('.kt-lap').classList.contains('final') }; });
+  ok(!f.gauge && f.banner && f.lap, `feel: final-lap banner (${JSON.stringify(f)})`);
+  await p.screenshot({ path: `${OUT}final-lap-1280x800.png` });
   await p.context().close();
 }
 
