@@ -129,3 +129,78 @@
 3|Quale città italiana fu capitale dell'Impero romano d'Occidente dal 402?|Ravenna|Milano|Roma|Aquileia|L'imperatore Onorio vi trasferì la corte.
 3|Quale popolo antico abitava l'Etruria, tra Toscana, Lazio e Umbria?|Etruschi|Sanniti|Liguri|Piceni|Gli Etruschi influenzarono molto la Roma arcaica.
 3|Quale colonia greca della Sicilia ebbe come cittadino Archimede?|Siracusa|Agrigento|Selinunte|Gela|Archimede morì durante l'assedio romano del 212 a.C.
+
+1|Chi fu il primo imperatore di Roma?|Augusto|Giulio Cesare|Nerone|Traiano|Ottaviano ricevette il titolo di Augusto nel 27 a.C.
+1|In che anno Cristoforo Colombo raggiunse le Americhe?|1492|1453|1519|1600|Colombo sbarcò sull'isola di Guanahani, nelle Bahamas, il 12 ottobre 1492.
+3|Chi fu il primo Presidente della Repubblica Italiana eletto dal Parlamento ai sensi della Costituzione, nel 1948?|Luigi Einaudi|Enrico De Nicola|Giovanni Gronchi|Alcide De Gasperi|De Nicola era stato Capo provvisorio dello Stato dal 1946.
+1|Che cosa fu deciso il 2 giugno 1946 in Italia?|Il passaggio dalla monarchia alla repubblica|L'ingresso nella NATO|L'unità d'Italia|L'adozione dell'euro|Con il referendum votarono per la prima volta anche le donne a livello nazionale.
+3|In che data entrò in vigore la Costituzione della Repubblica Italiana?|1° gennaio 1948|25 aprile 1945|2 giugno 1946|18 aprile 1948|Fu approvata dall'Assemblea costituente il 22 dicembre 1947.
+2|Quale carica ricopriva Camillo Benso conte di Cavour al tempo dell'unità d'Italia?|Presidente del Consiglio del Regno di Sardegna|Re di Sardegna|Capo dei Mille|Papa|Cavour fu il primo capo del governo del Regno d'Italia, nel 1861.
+1|Quale imperatore francese fu sconfitto a Waterloo?|Napoleone Bonaparte|Luigi XIV|Carlo Magno|Napoleone III|La battaglia del 1815 pose fine ai Cento giorni di Napoleone.
+2|In quale anno i giapponesi attaccarono Pearl Harbor?|1941|1939|1943|1945|L'attacco portò gli Stati Uniti nella Seconda guerra mondiale.
+2|In quale anno avvenne lo sbarco alleato in Normandia?|1944|1942|1945|1943|Lo sbarco del 6 giugno 1944 è noto come D-Day.
+3|In quale anno fu firmata la Magna Carta in Inghilterra?|1215|1066|1415|1588|Il re Giovanni Senzaterra dovette accettare dei limiti al proprio potere.
+2|Come è chiamato il lungo conflitto tra Francia e Inghilterra che durò dal 1337 al 1453?|Guerra dei cent'anni|Guerra delle due rose|Guerra dei trent'anni|Guerra di successione spagnola|In realtà durò 116 anni, con lunghe pause.
+3|In quale città fu condannata al rogo Giovanna d'Arco nel 1431?|Rouen|Parigi|Orléans|Reims|Giovanna d'Arco ebbe un ruolo decisivo nelle battaglie contro gli inglesi.
+2|Quale famiglia governò Firenze nel Quattrocento e ne fu mecenate?|I Medici|Gli Sforza|I Visconti|I Gonzaga|Lorenzo il Magnifico fu uno dei suoi esponenti più celebri.
+2|Quale epidemia colpì l'Europa a metà del Trecento, uccidendo milioni di persone?|La peste nera|Il vaiolo|Il colera|L'influenza spagnola|Giunse in Europa nel 1347 dai porti del Mar Nero e del Mediterraneo.
+3|In che anno Vasco da Gama raggiunse l'India via mare doppiando l'Africa?|1498|1492|1519|1453|Aprì così la rotta commerciale diretta tra Europa e Asia.
+3|Chi concluse il primo giro del mondo in nave, dopo la morte di Magellano, nel 1522?|Juan Sebastián Elcano|Vasco da Gama|Francis Drake|Bartolomeo Diaz|Magellano morì nelle Filippine nel 1521.
+2|In che anno Martin Lutero affisse le sue tesi, dando inizio alla Riforma protestante?|1517|1492|1555|1648|La tradizione dice che le affisse sulla porta della chiesa di Wittenberg.
+2|In quale anno fu incoronato imperatore Carlo Magno?|800|476|962|1066|Fu incoronato a Roma da papa Leone III la notte di Natale.
+3|Quale trattato del 1957 istituì la Comunità economica europea?|Trattato di Roma|Trattato di Maastricht|Trattato di Versailles|Trattato di Lisbona|Lo firmarono sei paesi, tra cui l'Italia.
+2|In quale anno entrarono in circolazione le monete e le banconote in euro?|2002|1999|1992|2008|La moneta unica esisteva già dal 1999 in forma elettronica.
+2|In che data fu ucciso Giulio Cesare?|15 marzo del 44 a.C.|25 dicembre del 1 d.C.|15 agosto del 31 a.C.|1 gennaio del 27 a.C.|Fu pugnalato in Senato alle Idi di marzo.
+2|Chi guidò la rivolta degli schiavi contro Roma tra il 73 e il 71 a.C.?|Spartaco|Annibale|Vercingetorige|Arminio|Spartaco era un gladiatore di origine tracia.
+2|In quale isola nacque Napoleone Bonaparte?|Corsica|Sardegna|Elba|Sicilia|Nacque ad Ajaccio nel 1769.
+3|In quale anno i bersaglieri entrarono a Roma dalla breccia di Porta Pia?|1870|1861|1848|1915|Roma divenne capitale del Regno d'Italia nel 1871.
+3|In quale anno furono emanate in Italia le leggi razziali antiebraiche?|1938|1922|1929|1943|Furono introdotte dal regime fascista, dopo l'avvicinamento alla Germania nazista.
+3|Quale evento è ricordato in Italia con la data dell'8 settembre 1943?|L'annuncio dell'armistizio con gli Alleati|La caduta di Mussolini|La liberazione di Roma|La nascita della Repubblica|L'armistizio portò all'occupazione tedesca di gran parte del paese.
+1|Quale festa nazionale italiana si celebra il 25 aprile?|Anniversario della Liberazione|Festa della Repubblica|Festa del Lavoro|Unità nazionale|Ricorda la liberazione dall'occupazione nazifascista, nel 1945.
+2|In quale anno Nelson Mandela divenne presidente del Sudafrica?|1994|1980|1990|2000|Fu il primo presidente eletto dopo la fine dell'apartheid.
+2|In quale città americana fu assassinato il presidente John Fitzgerald Kennedy nel 1963?|Dallas|New York|Washington|Chicago|Fu colpito durante una visita in auto scoperta.
+2|Quale fatto diede il via alla Prima guerra mondiale, nel giugno 1914?|L'attentato di Sarajevo all'arciduca Francesco Ferdinando|L'invasione della Polonia|L'affondamento del Lusitania|La rivoluzione russa|L'Austria-Ungheria dichiarò guerra alla Serbia poco dopo.
+2|In quale anno affondò il Titanic?|1912|1905|1920|1898|Colpì un iceberg nella notte tra il 14 e il 15 aprile.
+3|Quale re di Babilonia è famoso per il suo codice di leggi scolpito su una stele?|Hammurabi|Nabucodonosor|Ciro|Dario|Il codice risale al XVIII secolo a.C.
+2|Di quale re macedone fu allievo il filosofo Aristotele, come precettore?|Alessandro Magno|Filippo II|Pericle|Leonida|Alessandro conquistò un impero che andava dalla Grecia all'India.
+3|In quale battaglia del 490 a.C. gli Ateniesi sconfissero i Persiani?|Maratona|Salamina|Platea|Termopili|Un messaggero, secondo la leggenda, corse fino ad Atene per annunciare la vittoria.
+2|Quale re spartano morì alle Termopili nel 480 a.C. con i suoi 300 uomini?|Leonida|Pausania|Agesilao|Licurgo|Gli Spartani rallentarono l'avanzata persiana guidata da Serse.
+3|Quale statista dominò Atene nel V secolo a.C., nell'età d'oro della città?|Pericle|Solone|Temistocle|Clistene|Sotto di lui fu costruito il Partenone.
+3|In quale anno, secondo la tradizione, a Roma fu istituita la Repubblica?|509 a.C.|753 a.C.|44 a.C.|27 a.C.|Fu cacciato l'ultimo re, Tarquinio il Superbo.
+3|In quale anno i Romani distrussero la città di Cartagine, concludendo la terza guerra punica?|146 a.C.|264 a.C.|202 a.C.|44 a.C.|Secondo la tradizione i vincitori cosparsero di sale il terreno.
+3|In quale anno fu inaugurato il Colosseo, all'epoca chiamato Anfiteatro Flavio?|80 d.C.|27 a.C.|476 d.C.|313 d.C.|I giochi inaugurali durarono cento giorni.
+2|Quale imperatore romano regnava al tempo del grande incendio di Roma del 64 d.C.?|Nerone|Caligola|Vespasiano|Domiziano|Nerone accusò dell'incendio i cristiani, che perseguitò.
+2|Come si chiamava la capitale dell'Impero romano d'Oriente?|Costantinopoli|Alessandria|Atene|Antiochia|Oggi si chiama Istanbul.
+3|In quale anno, secondo il calendario cristiano, avvenne l'Egira di Maometto, da cui inizia il calendario musulmano?|622|476|800|1096|Maometto si trasferì dalla Mecca a Medina.
+3|Quale re normanno conquistò l'Inghilterra dopo la battaglia di Hastings nel 1066?|Guglielmo il Conquistatore|Riccardo Cuor di Leone|Enrico V|Alfredo il Grande|Era il duca di Normandia.
+3|In quale anno i crociati conquistarono Gerusalemme durante la prima crociata?|1099|1204|1187|1291|La città fu perduta di nuovo nel 1187 con Saladino.
+3|Quale imperatore svevo, nato a Jesi, fu soprannominato «stupor mundi»?|Federico II|Federico Barbarossa|Ottone I|Enrico VI|Fece costruire Castel del Monte, in Puglia.
+3|Quale conquistador spagnolo sconfisse l'impero azteco, nel 1521?|Hernán Cortés|Francisco Pizarro|Cristoforo Colombo|Vasco Núñez de Balboa|Cortés distrusse la capitale Tenochtitlan.
+3|Quale conquistador spagnolo sconfisse l'impero inca, intorno al 1532?|Francisco Pizarro|Hernán Cortés|Juan Ponce de León|Ferdinando Magellano|Catturò l'imperatore Atahualpa.
+2|Quale re inglese ebbe sei mogli e fondò la Chiesa anglicana?|Enrico VIII|Riccardo III|Giorgio III|Edoardo VII|Ruppe con Roma perché il papa non gli concesse l'annullamento del matrimonio.
+3|Come si chiama la guerra religiosa che sconvolse l'Europa dal 1618 al 1648?|Guerra dei trent'anni|Guerra dei cent'anni|Guerra delle due rose|Guerra di successione austriaca|Si concluse con la pace di Westfalia.
+2|Quale re di Francia fece costruire la reggia di Versailles?|Luigi XIV|Luigi XVI|Carlo X|Napoleone III|Luigi XIV è passato alla storia come il «Re Sole».
+3|Quale zar fondò la città di San Pietroburgo, nel 1703?|Pietro il Grande|Ivan il Terribile|Nicola II|Alessandro I|Voleva dare alla Russia una «finestra sull'Europa».
+2|Quale inventore migliorò la macchina a vapore, nel Settecento, contribuendo alla Rivoluzione industriale?|James Watt|Thomas Edison|Samuel Morse|Henry Ford|L'unità di misura della potenza, il watt, prende il suo nome.
+3|In quale paese cominciò la Rivoluzione industriale?|Gran Bretagna|Francia|Germania|Stati Uniti|Iniziò nella seconda metà del Settecento con il settore tessile.
+3|In quale battaglia del 1805 Napoleone sconfisse austriaci e russi, nota come «battaglia dei tre imperatori»?|Austerlitz|Waterloo|Lipsia|Borodino|Fu considerata il capolavoro tattico di Napoleone.
+3|In quale anno la Grande Armata di Napoleone invase la Russia?|1812|1805|1799|1821|La ritirata dal gelo russo distrusse quasi tutto l'esercito.
+3|Come è chiamata l'ondata di moti rivoluzionari che scosse l'Europa nel 1848?|Primavera dei popoli|Rivoluzione d'ottobre|Terrore|Restaurazione|Coinvolse anche l'Italia, con le Cinque giornate di Milano.
+2|Quale guerra oppose Nord e Sud degli Stati Uniti dal 1861 al 1865?|Guerra di secessione|Guerra d'indipendenza|Guerra del Vietnam|Guerra dei sette anni|Si concluse con l'abolizione della schiavitù.
+2|Quale evento del 1929 segnò l'inizio della Grande depressione negli Stati Uniti?|Il crollo della Borsa di Wall Street|La scoperta del petrolio|L'attacco a Pearl Harbor|La fine del proibizionismo|Il crollo avvenne a ottobre, in quello che fu chiamato «giovedì nero».
+2|In quale anno Adolf Hitler divenne cancelliere della Germania?|1933|1919|1939|1945|Nominato dal presidente Hindenburg, in pochi mesi instaurò una dittatura.
+1|Quale ricorrenza si celebra il 27 gennaio, in ricordo della liberazione di Auschwitz nel 1945?|Giorno della Memoria|Festa della Liberazione|Festa dell'Unità|Giorno del Ricordo|Ricorda le vittime dell'Olocausto.
+2|In quale anno nacque l'ONU, l'Organizzazione delle Nazioni Unite?|1945|1919|1957|1989|Ha sede a New York.
+3|In quale anno fu firmato il Patto Atlantico, che istituì la NATO?|1949|1945|1955|1961|L'Italia fu tra i paesi fondatori.
+3|In quale anno finì la guerra del Vietnam con la caduta di Saigon?|1975|1968|1989|1963|Il paese fu poi riunificato sotto il governo comunista del Nord.
+3|Quale evento è ricordato come «Primavera di Praga», nel 1968?|Un tentativo di riforma del regime comunista cecoslovacco|Un'insurrezione in Polonia|Una rivolta contadina|Un trattato commerciale|Fu stroncata dall'intervento dei carri armati del Patto di Varsavia.
+3|In quale piazza di Pechino, nel 1989, il governo cinese represse con la forza le proteste degli studenti?|Piazza Tienanmen|Piazza Rossa|Piazza San Pietro|Piazza della Pace Celeste Nord|Le proteste chiedevano riforme democratiche.
+2|Quale uomo politico italiano fu rapito dalle Brigate rosse nel 1978 e ritrovato morto 55 giorni dopo?|Aldo Moro|Enrico Berlinguer|Giulio Andreotti|Amintore Fanfani|Fu presidente della Democrazia cristiana.
+2|Quale magistrato fu ucciso da Cosa nostra nella strage di Capaci, nel 1992?|Giovanni Falcone|Paolo Borsellino|Rocco Chinnici|Carlo Alberto dalla Chiesa|Meno di due mesi dopo fu ucciso anche Paolo Borsellino.
+3|Come si chiama l'inchiesta giudiziaria nata a Milano nel 1992 sul sistema delle tangenti ai partiti?|Mani pulite|Gladio|Calciopoli|Mafia Capitale|La conseguenza fu un profondo cambiamento della politica italiana.
+2|Quale periodo di forte crescita dell'economia italiana, tra gli anni Cinquanta e Sessanta, è chiamato «miracolo»?|Boom economico|Belle époque|Ricostruzione|Autarchia|Si diffusero elettrodomestici, automobili e televisione.
+3|In quale anno gli italiani votarono per mantenere in vigore la legge sul divorzio, in un referendum?|1974|1946|1981|1991|Il referendum respinse l'abrogazione della legge, introdotta nel 1970.
+3|In quale anno una frana nel bacino del Vajont provocò un'onda che travolse Longarone?|1963|1951|1976|1980|Morirono quasi duemila persone.
+3|In quale regione, nel 1976, un terremoto devastò molti paesi, provocando quasi mille vittime?|Friuli|Irpinia|Abruzzo|Umbria|Il terremoto dell'Irpinia ci fu invece nel 1980.
+1|In quale anno l'Italia introdusse il primo lockdown nazionale per contenere il COVID-19?|2020|2015|2018|2022|Le chiusure iniziarono a marzo 2020 e furono estese a tutto il paese.
+2|L'espressione «guerra fredda» indica uno scontro tra quali potenze, dopo la Seconda guerra mondiale?|Stati Uniti e Unione Sovietica|Francia e Germania|Cina e Giappone|Inghilterra e Spagna|Non si combatté direttamente ma attraverso conflitti locali e una corsa agli armamenti.
