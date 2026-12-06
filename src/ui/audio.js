@@ -1,6 +1,6 @@
 // =============================================================================
 // Audio facade. The synthesis engine (src/ui/audio-engine.js, ~110 kB: sfx, the generative music,
-// engines, ambience and the per-game kits vsfx / osfx / tsfx / csfx) is a separate chunk that is
+// engines, ambience and the per-game kits vsfx / osfx / tsfx / csfx / bsfx) is a separate chunk that is
 // fetched right after the first paint (see warmAudio(), called on idle from main.js) or on the
 // first user gesture, whichever comes first. Everything exported here keeps the original names and
 // call signatures; calls made before the chunk has arrived are queued and replayed in order
@@ -58,6 +58,7 @@ export const vsfx = lazyObj('vsfx', true);
 export const osfx = lazyObj('osfx', true);
 export const tsfx = lazyObj('tsfx', true);
 export const csfx = lazyObj('csfx', true);
+export const bsfx = lazyObj('bsfx', true);
 export const music = lazyObj('music', false);
 
 export const applyVolumes = () => { if (eng) eng.applyVolumes(); };   // nothing to apply before the engine exists (it reads the settings at creation)
