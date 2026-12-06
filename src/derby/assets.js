@@ -8,6 +8,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
 import { loadTex } from '../ui/gfx.js';
+import { gfxTier } from '../ui/quality.js';
 
 // racing-surface colour map (the ground shader also reads its relief from it) and the tint that
 // suits it; null = keep the shared gravel / asphalt set
@@ -70,5 +71,5 @@ function swap(P, geo, mat) { P.geo = geo; P.mat = mat; if (P.inst) { P.inst.geom
 // overcast sky for rain (background and reflections); resolves to false when it cannot load
 let rainSky = null;
 export function overcastSky() {
-  return (rainSky ||= new Promise((res) => new RGBELoader().setDataType(THREE.HalfFloatType).load('./assets/derby/overcast_soil_puresky_1k.hdr', (t) => { t.mapping = THREE.EquirectangularReflectionMapping; res(t); }, undefined, () => res(null))));
+  return (rainSky ||= new Promise((res) => new RGBELoader().setDataType(THREE.HalfFloatType).load(`./assets/derby/overcast_soil_puresky_${gfxTier() === 'high' ? '1k' : '512'}.hdr`, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; res(t); }, undefined, () => res(null))));
 }

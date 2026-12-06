@@ -289,7 +289,7 @@ export class VoragineGame {
     const stencilOut = { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.KeepStencilOp, stencilFail: THREE.KeepStencilOp };
     const gmat = new THREE.MeshLambertMaterial({ map: gt.tex, ...stencilOut });
     if (tier !== 'low') {
-      const det = this.tex('../tex/asphalt_02_diff_1k.jpg', false);
+      const det = this.tex('../tex/asphalt_02_diff_1k.webp', false);
       gmat.onBeforeCompile = (sh) => {
         sh.uniforms.uDet = { value: det };
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position.xz;');

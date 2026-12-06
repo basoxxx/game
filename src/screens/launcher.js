@@ -31,7 +31,13 @@ function continueCareer() {
 
 // Key art rendered from the games themselves (tools/covers.mjs → public/covers). SVG art is the fallback.
 export const COVERS = { apex: 'covers/apex.webp', voragine: 'covers/voragine.webp', derby: 'covers/derby.webp', orda: 'covers/orda.webp' };
-const coverOf = (id, lazy = false) => (COVERS[id] ? `<img class="bh-cover-img" src="./${COVERS[id]}" alt="" decoding="async" ${lazy ? 'loading="lazy" ' : ''}onerror="this.remove()">` : '');
+// thumb = Home-grid card: the 480-px copy (tools/cover-thumbs.py), falling back to the full art when a game has none yet
+const coverOf = (id, lazy = false, thumb = false) => {
+  const full = COVERS[id]; if (!full) return '';
+  const src = thumb ? full.replace(/\.webp$/, '-480.webp') : full;
+  const onerr = thumb ? `if(!this.dataset.f){this.dataset.f=1;this.src='./${full}'}else this.remove()` : 'this.remove()';
+  return `<img class="bh-cover-img" src="./${src}" alt="" decoding="async" ${lazy ? 'loading="lazy" ' : ''}onerror="${onerr}">`;
+};
 const ART = {
   apex: () => `<svg viewBox="0 0 320 180" aria-hidden="true"><defs><linearGradient id="lg-a" x1="0" x2="1"><stop offset="0" stop-color="#e5141b"/><stop offset="1" stop-color="#ff8a3d"/></linearGradient><filter id="lg-g"><feGaussianBlur stdDeviation="4"/></filter></defs>
     <path d="M30 130 C 60 40, 120 40, 150 90 S 230 150, 260 70 S 300 30, 300 30" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="22" stroke-linecap="round"/>
@@ -155,7 +161,7 @@ const matches = (g, q) => { if (!q) return true; const hay = norm([g.title, g.se
 function card(g, extra = '') {
   const fav = isFav(g.id);
   return `<div class="hb-card" role="button" data-a="bh-game" data-id="${g.id}" style="--acc:${g.accent}" tabindex="0" aria-label="${esc(g.title)}">
-    <div class="lg-art hb-art">${ART[g.id]()}${coverOf(g.id, true)}<div class="bh-cover-shade"></div></div>
+    <div class="lg-art hb-art">${ART[g.id]()}${coverOf(g.id, true, true)}<div class="bh-cover-shade"></div></div>
     <button class="hb-star ${fav ? 'on' : ''}" data-a="hb-fav" data-id="${g.id}" aria-pressed="${fav}" aria-label="${fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}: ${esc(g.title)}">${icon('star')}</button>
     <div class="hb-body"><b>${esc(g.title)}</b>${extra || `<small>${esc(g.genre)}</small>`}</div>
   </div>`;
@@ -272,7 +278,7 @@ registerScreen({
         ${profileChip()}
         <nav class="bh-tabs many" role="tablist" aria-label="Giochi">
           <div class="bh-tab bh-home-tab ${g ? '' : 'on'}" role="tab" aria-selected="${!g}" data-a="bh-game" data-id="home" style="--acc:#ffffff" tabindex="0"><span class="kbd">0</span><b>Home</b><small>Tutto il hub</small></div>
-          ${GAMES.map((x, i) => `<div class="bh-tab ${g && x.id === g.id ? 'on' : ''}" role="tab" aria-selected="${!!g && x.id === g.id}" data-a="bh-game" data-id="${x.id}" style="--acc:${x.accent}${COVERS[x.id] ? `;--thumb:url(${new URL(COVERS[x.id], document.baseURI).href})` : ''}" tabindex="0">${i < 9 ? `<span class="kbd">${i + 1}</span>` : ''}<b>${esc(x.section)}</b><small>${esc(x.title)}</small></div>`).join('')}
+          ${GAMES.map((x, i) => `<div class="bh-tab ${g && x.id === g.id ? 'on' : ''}" role="tab" aria-selected="${!!g && x.id === g.id}" data-a="bh-game" data-id="${x.id}" style="--acc:${x.accent}${COVERS[x.id] ? `;--thumb:url(${new URL(COVERS[x.id].replace(/\.webp$/, '-480.webp'), document.baseURI).href})` : ''}" tabindex="0">${i < 9 ? `<span class="kbd">${i + 1}</span>` : ''}<b>${esc(x.section)}</b><small>${esc(x.title)}</small></div>`).join('')}
         </nav>
       </header>
       ${g ? panel(g) : home()}
