@@ -38,16 +38,16 @@ void main(){
   } else if (uType == 4) {
     // volcano: black basalt, glowing cracks, vents (x, z, radius, level 0 quiet / .5 warning / 1 erupting)
     col = mix(uA, uB, noise(p * 0.12)) * (0.78 + 0.45 * noise(p * 0.7)) * (0.9 + 0.2 * noise(p * 0.05));
-    float cr = smoothstep(0.035, 0.0, abs(noise(p * 0.085) - 0.5)) + smoothstep(0.03, 0.0, abs(noise(p * 0.21 + 9.0) - 0.5)) * 0.6;
-    col += uC * cr * (0.45 + 0.25 * sin(uTime * 1.3 + noise(p * 0.05) * 9.0));
+    float cr = smoothstep(0.02, 0.0, abs(noise(p * 0.085) - 0.5)) + smoothstep(0.016, 0.0, abs(noise(p * 0.21 + 9.0) - 0.5)) * 0.5;
+    col += uC * cr * (0.28 + 0.14 * sin(uTime * 1.3 + noise(p * 0.05) * 9.0));
     for (int i = 0; i < 8; i++) {
       vec4 z = uZ[i]; if (z.z <= 0.0) continue;
       float dd = length(p - z.xy) / z.z; float lv = z.w;
       float pulse = 0.65 + 0.35 * sin(uTime * (lv > 0.9 ? 14.0 : 6.0) + float(i));
-      vec3 core = mix(vec3(0.16, 0.03, 0.02), mix(vec3(1.0, 0.3, 0.04), vec3(1.0, 0.9, 0.4), 1.0 - dd), lv * pulse);
+      vec3 core = mix(vec3(0.16, 0.03, 0.02), mix(vec3(1.0, 0.3, 0.04), vec3(1.0, 0.72, 0.22), 1.0 - dd) * 0.85, lv * pulse);
       col = mix(col, core, smoothstep(1.0, 0.88, dd));
       float halo = smoothstep(1.55, 1.0, dd) * smoothstep(0.95, 1.1, dd);
-      col += vec3(1.0, 0.35, 0.05) * halo * (0.25 + lv * 0.9 * pulse);
+      col += vec3(1.0, 0.3, 0.04) * halo * (0.18 + lv * 0.5 * pulse);
     }
   } else if (uType == 5) {
     // ice floor: frosty plates, white scratches and the glossy slippery patches
@@ -57,9 +57,9 @@ void main(){
     for (int i = 0; i < 8; i++) {
       vec4 z = uZ[i]; if (z.z <= 0.0) continue;
       float dd = length(p - z.xy) / z.z;
-      vec3 sl = vec3(0.62, 0.9, 1.0) * (0.94 + 0.1 * sin((p.x + p.y) * 0.9 + uTime * 0.6));
-      col = mix(col, sl, 0.7 * smoothstep(1.0, 0.82, dd));
-      col += vec3(0.5, 0.8, 1.0) * smoothstep(0.1, 0.0, abs(dd - 0.97)) * 0.5;
+      vec3 sl = vec3(0.7, 0.88, 1.0) * (0.95 + 0.08 * sin((p.x + p.y) * 0.9 + uTime * 0.6));
+      col = mix(col, sl, 0.85 * smoothstep(1.0, 0.86, dd));
+      col = mix(col, vec3(0.2, 0.5, 0.85), smoothstep(0.09, 0.0, abs(dd - 0.95)) * 0.8);
       col += vec3(1.0) * smoothstep(0.06, 0.0, abs(fract((p.x - p.y) * 0.12) - 0.5)) * 0.35 * smoothstep(0.95, 0.6, dd) * step(dd, 1.0);
     }
   } else {
@@ -105,7 +105,7 @@ export function buildArena(scene, cfg, R, tier, seed = 1) {
   const id = cfg.ground;
   const extra = [60, 26, 60, 4, 50, 50][id];
   const C = (h) => new THREE.Color(h);
-  const outCol = ['#2f6f2a', '#e8c98a', '#0a0718', '#1b2130', '#170d0a', '#d4ecf8'][id];
+  const outCol = ['#2f6f2a', '#e8c98a', '#0a0718', '#1b2130', '#170d0a', '#9cc9e4'][id];
   const gmat = new THREE.ShaderMaterial({
     uniforms: { uType: { value: id }, uA: { value: C(cfg.a) }, uB: { value: C(cfg.b) }, uC: { value: C(cfg.c) }, uRim: { value: C(cfg.rim) }, uOut: { value: C(outCol) }, uR: { value: R }, uRing: out.uRing, uTime: out.uTime, uLight: { value: cfg.night ? 1 : 1.02 }, uZ: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) } },
     vertexShader: GROUND_VS, fragmentShader: GROUND_FS,
@@ -127,7 +127,7 @@ export function buildArena(scene, cfg, R, tier, seed = 1) {
     }));
     sea.position.y = -0.05; sea.renderOrder = -3; scene.add(sea);
   } else if (id !== 3) {
-    const far = new THREE.Mesh(new THREE.RingGeometry(R + extra - 1, R + 1200, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ['#2a6526', '', '#07051a', '', '#0d0605', '#c3e2f2'][id] }));
+    const far = new THREE.Mesh(new THREE.RingGeometry(R + extra - 1, R + 1200, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ['#2a6526', '', '#07051a', '', '#0d0605', '#8fbddb'][id] }));
     far.position.y = -0.04; far.renderOrder = -3; scene.add(far);
   }
 

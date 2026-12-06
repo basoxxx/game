@@ -23,7 +23,7 @@ export const ARENAS = {
   spazio: { name: 'Stazione spaziale', sub: 'Pannelli in orbita, stelle e pianeti', sky: '#02030a', fog: '#05081a', ground: 3, a: '#3a4352', b: '#2c3442', c: '#58d0ff', rim: '#ff9f1c', glow: 0.7, sun: '#dfe8ff', amb: 0.7, night: true, pal: ['#58d0ff', '#ffe66d', '#ff6b9a', '#9bff8a', '#c9a0ff', '#ffb36b'] },
   // hazard: 'lava' = vents that erupt on a cycle and shrink whoever sits on them; 'ice' = patches where steering barely bites
   vulcano: { name: 'Vulcano', sub: 'Roccia nera e bocche di lava che si risvegliano: ti fanno rimpicciolire', sky: '#2a0d08', fog: '#4a1a0e', ground: 4, a: '#2b2321', b: '#3a2d29', c: '#ff5a14', rim: '#ff7a1a', glow: 0.8, sun: '#ffb070', amb: 0.62, night: true, hazard: 'lava', pal: ['#ffb000', '#ff5a14', '#ffe28a', '#ff3d6e', '#7cf5ff', '#c6f432'] },
-  ghiaccio: { name: 'Ghiaccio', sub: 'Banchisa lucida con chiazze scivolose dove curvare è un’impresa', sky: '#b9e4ff', fog: '#e4f6ff', ground: 5, a: '#cfeeff', b: '#b4dff5', c: '#7fc6ee', rim: '#5aa8d8', glow: 0.3, sun: '#f2fbff', amb: 1.05, hazard: 'ice', pal: ['#ff4d6d', '#ffd23f', '#a46bff', '#ff8a1c', '#2ee6a6', '#3a86ff'] },
+  ghiaccio: { name: 'Ghiaccio', sub: 'Banchisa lucida con chiazze scivolose dove curvare è un’impresa', sky: '#b9e4ff', fog: '#e4f6ff', ground: 5, a: '#8fc3e3', b: '#79b3da', c: '#4f9ccf', rim: '#3f86c0', glow: 0.3, sun: '#f2fbff', amb: 1.05, hazard: 'ice', pal: ['#ff4d6d', '#ffd23f', '#a46bff', '#ff8a1c', '#2ee6a6', '#3a86ff'] },
 };
 
 export const DIFFS = {

@@ -153,9 +153,9 @@ for (const C of SP) {
 const MP = [
   { name: 'mp2-split-desktop', vp: [1440, 900], n: 2, view: 'diviso', mode: 'battaglia', map: 'prato' },
   { name: 'mp3-split-tablet', vp: [1024, 768], n: 3, view: 'diviso', mode: 'battaglia', map: 'laghi', touch: true },
-  { name: 'mp4-split-desktop', vp: [1440, 900], n: 4, view: 'diviso', mode: 'eliminazione', map: 'cantiere' },
+  { name: 'mp4-split-desktop', vp: [1440, 900], n: 4, view: 'diviso', mode: 'eliminazione', map: 'labirinto' },
   { name: 'mp3-shared-landscape', vp: [844, 390], n: 3, view: 'condiviso', mode: 'squadre', map: 'notte', touch: true, mobile: true },
-  { name: 'mp2-split-portrait', vp: [390, 844], n: 2, view: 'diviso', mode: 'battaglia', map: 'prato', touch: true, mobile: true },
+  { name: 'mp2-split-portrait', vp: [390, 844], n: 2, view: 'diviso', mode: 'battaglia', map: 'isole', touch: true, mobile: true },
 ];
 for (const C of MP) {
   if (only && !only.split(',').includes(C.name)) continue;
