@@ -49,6 +49,7 @@ export const MODES = {
   battaglia: { id: 'battaglia', name: 'Battaglia', sub: '2-4 carri sullo stesso schermo: chi vince più round. I posti vuoti li riempie la CPU.', icon: 'burst' },
   squadre: { id: 'squadre', name: 'Squadre 2 contro 2', sub: 'Blu contro Rossi: i colpi amici non fanno male, le mine sì.', icon: 'users' },
   sfida: { id: 'sfida', name: 'Sfida del giorno', sub: 'Una stanza nuova ogni giorno, con una variante.', icon: 'calendar' },
+  online: { id: 'online', name: 'Online', sub: 'Battaglia o Squadre da 2 a 4, ognuno sul suo dispositivo.', icon: 'globe' },
 };
 export const DIFFS = {
   facile: { name: 'Facile', k: 0.0 },

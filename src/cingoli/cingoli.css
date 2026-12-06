@@ -9,7 +9,7 @@
 .cg-setup h3 { font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: .16em; font-size: 13px; color: var(--muted); margin: 0 0 10px; }
 .cg-k { display: flex; align-items: center; gap: 6px; font-family: var(--display); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; font-size: 12px; color: var(--muted); }
 .cg-k .ico { width: 14px; height: 14px; }
-.cg-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cg-modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .cg-mode { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--s1); border: 1px solid var(--line2); cursor: pointer; transition: border-color .15s, transform .15s, background .15s; }
 .cg-mode:hover, .cg-mode:focus-visible { border-color: var(--line3); transform: translateY(-2px); }
 .cg-mode.on { border-color: var(--cg); background: color-mix(in srgb, var(--cg) 10%, var(--s1)); box-shadow: inset 0 3px 0 var(--cg); }
@@ -155,6 +155,7 @@
 .cg-rank li.win { background: color-mix(in srgb, var(--c) 22%, transparent); }
 .cg-rank li.win span { color: var(--gold); font-weight: 800; }
 
+@media (max-width: 1180px) { .cg-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .cg-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cg-panel { grid-template-columns: 1fr; }
