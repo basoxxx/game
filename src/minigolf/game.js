@@ -93,7 +93,7 @@ export class MinigolfGame {
     if (this.ghost) this.ghost.ball.g.visible = false;
     this.queue = []; this.over.innerHTML = ''; this.phase = 'intro';
     this.ci = 0; this.cur = this.players[0];
-    this.introT = 1.6;
+    this.introT = this.introT0 = 3.1; this.slow = 0;
     const ov = this.overviewPose();
     this.cam.pos.copy(ov.pos); this.cam.look.copy(ov.look);
     this.beginTurn(true);
@@ -138,7 +138,7 @@ export class MinigolfGame {
     this.phase = 'moving'; this.aimA = a; this.power = power;
     this.view.setAim(false);
     this.snd(() => osfx.pop());
-    this.wallT = 0;
+    this.wallT = 0; this.shotJump = false;
     this.drawHud();
     return true;
   }
@@ -146,6 +146,7 @@ export class MinigolfGame {
   advance(dt) {
     this.time += dt;
     if (this.introT > 0) { this.introT -= dt; if (this.introT <= 0 && this.phase === 'intro') { this.phase = 'aim'; this.updateAim(); this.drawHud(); } }
+    if (this.slow > 0) { this.slow -= dt; dt *= 0.28; }
     for (const q of [...this.queue]) { q.t -= dt; if (q.t <= 0) { this.queue.splice(this.queue.indexOf(q), 1); q.f(); } }
     if (this.replay) { this.stepReplay(dt); return; }
     if (this.ghost) this.stepGhost(dt);
@@ -179,7 +180,7 @@ export class MinigolfGame {
       else if (e.type === 'bump') { this.view.bump(e.b); this.snd(() => osfx.gate(2)); }
       else if (e.type === 'blade') this.snd(() => osfx.swat());
       else if (e.type === 'tele') { this.snd(() => sfx.whoosh()); this.view.clearTrail(P.ball); P.ball.last = null; }
-      else if (e.type === 'land') this.snd(() => osfx.hit());
+      else if (e.type === 'land') { this.shotJump = true; this.snd(() => osfx.hit()); }
       else if (e.type === 'penalty') {
         P.strokes++; P.pen++;
         const t = { water: ['Splash!', 'In acqua: +1 colpo'], lava: ['Bruciata!', 'Nella lava: +1 colpo'], out: ['Fuori!', 'Pallina fuori dal percorso: +1 colpo'] }[e.why];
@@ -197,10 +198,26 @@ export class MinigolfGame {
         else if (P.strokes <= this.spec.par) this.snd(() => sfx.ok());
         this.confetti(P.p, P.strokes <= this.spec.par);
         this.phase = 'wait';
-        this.later(1.5, () => { P.ball.g.visible = false; this.afterShot(); });
+        const special = P.strokes === 1 ? 'ace' : this.shotJump && P.shots.length ? 'chip' : null;
+        if (special) this.celebrate(P, special);
+        else this.later(1.5, () => { P.ball.g.visible = false; this.afterShot(); });
       } else if (e.type === 'rest') { this.phase = 'wait'; this.later(0.35, () => this.afterShot()); }
     }
   }
+  // hole in one / chip-in (holed right after a jump): slow motion, more confetti bursts, a golden banner and an
+  // automatic slow replay of the last shot (tap, Space or Esc skips it)
+  celebrate(P, kind) {
+    this.slow = 1.2; // real seconds of slow motion
+    this.flash(`<b>${kind === 'ace' ? 'Buca in uno!' : 'Chip-in!'}</b><span>${kind === 'ace' ? 'Un colpo solo: leggendario' : 'In buca dopo il salto'}</span>`, 'good ace');
+    clearTimeout(this._bt); this._bt = setTimeout(() => this.msgEl.firstChild?.classList.add('out'), 2600);
+    this.later(0.1, () => this.confetti(P.p, true));
+    this.later(0.25, () => { this.confetti(P.p, true); this.snd(() => sfx.levelup?.()); });
+    this.later(0.9, () => {
+      if (this.dead) return;
+      this.startReplay({ P, shots: [P.shots[P.shots.length - 1]], slow: 0.5, done: () => { P.ball.g.visible = false; this.afterShot(); } });
+    });
+  }
+  skipIntro() { if (this.phase === 'intro' && this.introT > 0.05) this.introT = 0.05; }
   later(t, f) { this.queue.push({ t, f }); }
   afterShot() {
     const P = this.cur;
@@ -245,12 +262,13 @@ export class MinigolfGame {
   }
   restartHole() { if (this.replay) this.stopReplay(); for (const p of this.players) p.card[this.hi] = undefined; this.loadHole(this.hi); }
   // ---------- replay of the hole just played (bit-exact: same states, same shots)
-  startReplay() {
-    const best = [...this.players].sort((a, b) => a.strokes - b.strokes)[0];
-    if (!best?.shots.length) return;
+  startReplay(o) {
+    const best = o?.P || [...this.players].sort((a, b) => a.strokes - b.strokes)[0];
+    const shots = o?.shots || best?.shots;
+    if (!best || !shots?.length) { o?.done?.(); return; }
     this.over.classList.add('hide');
     const rs = new Sim(this.spec);
-    this.replay = { sim: rs, shots: best.shots, k: -1, wait: 0.4, acc: 0, P: best, saved: this.view.sim };
+    this.replay = { sim: rs, shots, k: -1, wait: 0.4, acc: 0, P: best, saved: this.view.sim, slow: o?.slow || 1, done: o?.done };
     this.view.sim = rs;
     for (const p of this.players) p.ball.g.visible = false;
     best.ball.g.visible = true; this.view.clearTrail(best.ball); best.ball.last = null;
@@ -258,6 +276,7 @@ export class MinigolfGame {
   }
   stepReplay(dt) {
     const R = this.replay, s = R.sim;
+    dt *= R.slow;
     if (R.wait > 0) {
       R.wait -= dt;
       if (R.wait <= 0) {
@@ -297,6 +316,7 @@ export class MinigolfGame {
     this.view.sim = R.saved; this.replay = null;
     for (const p of this.players) p.ball.g.visible = false;
     this.over.classList.remove('hide');
+    if (R.done) { R.done(); return; }
     requestAnimationFrame(() => this.over.querySelector('.btn.primary')?.focus({ preventScroll: true }));
   }
   // ---------- aim helpers
@@ -328,12 +348,21 @@ export class MinigolfGame {
     if (this.camOverride) { this.camOverride(cam); return; }
     let pos, look;
     const ballP = this.replay ? this.replay.sim.p : this.cur.p;
-    if (C.mode === 'overview' || (this.introT > 0.4 && this.phase === 'intro')) { const o = this.overviewPose(); pos = o.pos; look = o.look; }
-    else {
+    if (C.mode === 'overview') { const o = this.overviewPose(); pos = o.pos; look = o.look; }
+    else if (this.phase === 'intro' && this.introT > 0.6 && !this.replay) {
+      // flyover: from the cup back to the tee along the hole, then hands over to the follow camera
+      const u = clamp(1 - (this.introT - 0.6) / (this.introT0 - 0.6), 0, 1), e = u * u * (3 - 2 * u);
+      const tee = this.sim.teePos, cup = this.sim.cup, yaw = Math.atan2(cup.x - tee[0], -(cup.z - tee[2]));
+      const lk = new THREE.Vector3(cup.x + (tee[0] - cup.x) * e, 0.05, cup.z + (tee[2] - cup.z) * e);
+      const dist = 1.7 + (C.dist - 1.7) * e + Math.sin(u * Math.PI) * 1.8, pitch = 0.5 + Math.sin(u * Math.PI) * 0.45 + (C.pitch - 0.5) * e;
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      pos = new THREE.Vector3(lk.x - Math.sin(yaw) * cp * dist, lk.y + sp * dist, lk.z + Math.cos(yaw) * cp * dist); look = lk;
+      C.pos.copy(pos); C.look.copy(look); cam.position.copy(pos); cam.lookAt(look); return;
+    } else {
       const b = new THREE.Vector3(ballP[0], ballP[1], ballP[2]);
       const moving = this.phase === 'moving' || this.replay;
       const port = this.aspect < 1;
-      const dist = C.dist * (moving ? 1.25 : 1) * (port ? 1.3 : 1);
+      const dist = C.dist * (moving ? 1.25 : 1) * (port ? 1.3 : 1) * (this.slow > 0 ? 0.5 : 1);
       const pitch = port ? Math.min(1.4, C.pitch + 0.18) : C.pitch;
       const cp = Math.cos(pitch), sp = Math.sin(pitch), ahead = port ? 1.5 : 0.6;
       pos = new THREE.Vector3(b.x - Math.sin(C.yaw) * cp * dist, b.y + sp * dist, b.z + Math.cos(C.yaw) * cp * dist);
@@ -381,7 +410,9 @@ export class MinigolfGame {
     let drag = null;
     const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     this.onDown = (e) => {
-      if (this.paused || this.replay) return;
+      if (this.paused) return;
+      if (this.replay) { if (this.replay.done) this.stopReplay(); return; }
+      if (this.phase === 'intro') { this.skipIntro(); return; }
       cv.setPointerCapture?.(e.pointerId);
       const p = pos(e); ptrs.set(e.pointerId, p);
       if (ptrs.size === 2) { drag = { type: 'pinch', d0: dist2(...ptrs.values()), dist: this.cam.dist }; this.view.setAim(this.phase === 'aim', this.cur.p, this.aimA, this.power); return; }
@@ -429,6 +460,10 @@ export class MinigolfGame {
       if (e.type === 'keyup') { this.keys.delete(e.code); return; }
       if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); if (this.replay) this.stopReplay(); else this.togglePause(); return; }
       if (this.paused) return;
+      if (e.type === 'keydown' && !e.repeat && ['Space', 'Enter'].includes(e.code) && !e.target?.closest?.('button')) {
+        if (this.phase === 'intro') { e.preventDefault(); this.skipIntro(); return; }
+        if (this.replay?.done) { e.preventDefault(); this.stopReplay(); return; }
+      }
       this.keys.add(e.code);
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab'].includes(e.code) && !e.target?.closest?.('button')) e.preventDefault();
       if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && this.phase === 'aim' && !e.target?.closest?.('button')) { e.preventDefault(); this.shoot(); }
@@ -451,6 +486,7 @@ export class MinigolfGame {
       else if (a === 'restart') { this.togglePause(false); this.restartHole(); }
       else if (a === 'quit') this.o.onQuit?.();
       else if (a === 'shoot') this.shoot();
+      else if (a === 'skip') this.skipIntro();
     });
   }
   pollPad(dt) {
@@ -470,6 +506,7 @@ export class MinigolfGame {
       if (ch) { this.updateAim(); this.drawPower(); }
       if (edge(0)) this.shoot();
     }
+    if ((this.phase === 'intro' || this.replay?.done) && edge(0)) { if (this.replay) this.stopReplay(); else this.skipIntro(); }
     if (this.phase === 'card' && edge(0)) this.next();
     if (edge(3)) this.setOverview();
     if (ax(2)) this.cam.yaw += ax(2) * 2 * dt;
@@ -498,6 +535,7 @@ export class MinigolfGame {
         ${chips}
         <div class="mg-btns"><button class="mg-ib ${this.cam.mode === 'overview' ? 'on' : ''}" data-mg="overview" aria-label="Panoramica (Tab)" title="Panoramica (Tab)"><svg viewBox="0 0 24 24"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button class="mg-ib" data-mg="pause" aria-label="Pausa (Esc)" title="Pausa (Esc)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3"/></svg></button></div>
       </div>
+      ${this.phase === 'intro' ? '<button class="mg-skip" data-mg="skip">Salta il volo <kbd>Spazio</kbd></button>' : ''}
       <div class="mg-bottom ${this.phase === 'aim' ? '' : 'idle'}"><div class="mg-pow"><i></i><span></span></div><div class="mg-hint">${this.hint()}</div><button class="mg-shoot" data-mg="shoot" aria-label="Tira (Spazio)">Tira</button></div>`;
     this.drawPower();
   }
