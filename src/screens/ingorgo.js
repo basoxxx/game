@@ -7,7 +7,7 @@ import { sfx, music } from '../ui/audio.js';
 import { getSettings } from '../engine/state.js';
 import { gfxTier } from '../ui/quality.js';
 import { igLoad, igSave, nextLevel, totalStars } from '../ingorgo/store.js';
-import { WORLDS, PER_WORLD, TOTAL, campaignLevel, levelName, MECH_NAME, MECH_RULE, SHOP, PAINTS, MODELS, HORN_LIST, THEMES, rewardFor } from '../ingorgo/meta.js';
+import { WORLDS, PER_WORLD, TOTAL, worldSize, worldOf, campaignLevel, levelName, MECH_NAME, MECH_RULE, SHOP, PAINTS, MODELS, HORN_LIST, THEMES, rewardFor } from '../ingorgo/meta.js';
 import { PACKS, MECH_IDS, dailyInfo, dayKey } from '../ingorgo/gen.js';
 import { starLimits, levelCode, parseLevelCode } from '../ingorgo/core.js';
 import { job, stopJobs } from '../ingorgo/jobs.js';
@@ -37,7 +37,7 @@ function wallet(p) {
 const TABS = [['home', 'play', 'Gioca'], ['livelli', 'map', 'Livelli'], ['daily', 'calendar', 'Del giorno'], ['zen', 'sun', 'Zen'], ['corsa', 'hourglass', 'Corsa'], ['garage', 'wrench', 'Garage']];
 
 function homeView(p) {
-  const n = nextLevel(p, TOTAL), done = n > TOTAL, nn = Math.min(n, TOTAL), w = WORLDS[Math.floor((nn - 1) / PER_WORLD)];
+  const n = nextLevel(p, TOTAL), done = n > TOTAL, nn = Math.min(n, TOTAL), w = WORLDS[worldOf(nn)];
   const info = dailyInfo(), dd = p.daily?.key === info.key && p.daily.done;
   return `<section class="ig-hero" style="--acc:${w.color}">
       ${heroArt()}
@@ -65,11 +65,11 @@ function homeView(p) {
 
 function levelsView(p) {
   const n = nextLevel(p, TOTAL);
-  const wsel = G.world ?? Math.min(WORLDS.length - 1, Math.floor((Math.min(n, TOTAL) - 1) / PER_WORLD));
+  const wsel = G.world ?? worldOf(Math.min(n, TOTAL));
   const W = WORLDS[wsel];
-  const wStars = (w) => { let s = 0; for (let k = 1; k <= PER_WORLD; k++) s += p.stars[`c${w * PER_WORLD + k}`] || 0; return s; };
+  const wStars = (w) => { let s = 0; for (let k = 1; k <= worldSize(w); k++) s += p.stars[`c${w * PER_WORLD + k}`] || 0; return s; };
   const tiles = [];
-  for (let k = 1; k <= PER_WORLD; k++) {
+  for (let k = 1; k <= worldSize(wsel); k++) {
     const id = wsel * PER_WORLD + k, st = p.stars[`c${id}`] || 0, open = id <= n;
     const L = campaignLevel(id);
     tiles.push(`<button class="ig-lv ${st ? 'done' : ''} ${open ? '' : 'locked'} ${id === n ? 'next' : ''}" data-a="ig-level" data-n="${id}" ${open ? '' : 'aria-disabled="true"'} aria-label="Livello ${levelName(id)}"><b>${k}</b>${open ? starsHtml(st) : icon('lock')}<small>${open ? `${L.opt} mosse${L.time ? ` · ${fmtT(L.time)}` : ''}` : ''}</small></button>`);
@@ -77,7 +77,7 @@ function levelsView(p) {
   const P = PACKS.find((x) => x.id === G.pack) || PACKS[0], pdone = p.packs[P.id] || 0;
   const ptiles = [];
   for (let k = 1; k <= P.n; k++) { const st = p.stars[`${P.id}-${k}`] || 0, open = k <= pdone + 1; ptiles.push(`<button class="ig-pv ${st ? 'done' : ''} ${open ? '' : 'locked'} ${k === pdone + 1 ? 'next' : ''}" data-a="ig-pack-lv" data-n="${k}" aria-label="${esc(P.name)} ${k}">${k}${st ? `<i>${'★'.repeat(st)}</i>` : ''}</button>`); }
-  return `<nav class="ig-worlds" aria-label="Mondi">${WORLDS.map((w, i) => { const open = i * PER_WORLD + 1 <= n; return `<button class="ig-wt ${i === wsel ? 'on' : ''} ${open ? '' : 'locked'}" data-a="ig-world" data-w="${i}" style="--wc:${w.color}">${icon(open ? w.icon : 'lock')}<b>${i + 1}. ${esc(w.name)}</b><small>★ ${wStars(i)}/${PER_WORLD * 3}</small></button>`; }).join('')}</nav>
+  return `<nav class="ig-worlds" aria-label="Mondi">${WORLDS.map((w, i) => { const open = i * PER_WORLD + 1 <= n; return `<button class="ig-wt ${i === wsel ? 'on' : ''} ${open ? '' : 'locked'}" data-a="ig-world" data-w="${i}" style="--wc:${w.color}">${icon(open ? w.icon : 'lock')}<b>${i + 1}. ${esc(w.name)}</b><small>★ ${wStars(i)}/${worldSize(i) * 3}</small></button>`; }).join('')}</nav>
     <section class="ig-world" style="--wc:${W.color}"><div class="ig-world-h"><div><div class="ig-k">Mondo ${wsel + 1} · ${esc(W.short)}</div><h3>${esc(W.name)}</h3><p>${esc(W.rule)}</p></div></div>
       <div class="ig-lvs">${tiles.join('')}</div></section>
     <section class="ig-packs" id="ig-packs"><h3 class="ig-h">Sfide generate · ${PACKS.length * 100} livelli</h3>
@@ -186,6 +186,7 @@ function results(r, x) {
     ${r.fail ? '<p class="ig-note">Il traffico non aspetta: riprova, ormai conosci la strada.</p>' : P.kind !== 'zen' ? `<p class="ig-note">★★★ entro ${s3} mosse · ★★ entro ${s2}${L.time ? ' · e in fretta' : ''}${r.hinted ? ' · con l’aiuto massimo ★★' : ''}${x.record ? ' · <b>nuovo record!</b>' : ''}</p>` : ''}
     ${x.share ? `<pre class="ig-share" id="ig-share">${esc(x.share)}</pre>` : ''}
     <div class="ig-btns">${next}${x.share ? `<button class="btn ${next ? '' : 'primary'}" data-a="ig-share">${icon('upload')} Copia risultato</button>` : ''}
+      ${r.win && P.kind !== 'corsa' ? `<button class="btn" data-a="ig-watch">${icon('eye')} Guarda la soluzione</button>` : ''}
       <button class="btn ${next || x.share ? '' : 'primary'}" data-a="ig-again">${icon('replay')} Rigioca</button>
       <button class="btn ghost" data-a="ig-code">${icon('upload')} Codice livello</button>
       <button class="btn ghost" data-a="ig-quit">${icon('left')} Menu</button>
@@ -318,7 +319,7 @@ function onEnd(r) {
   if (P.kind === 'pack' && r.win) prefetchPack(P.pack, P.n + 1);
   setTimeout(() => {
     const ov = document.getElementById('ig-over'); if (!ov || !G.play) return;
-    ov.innerHTML = results(r, x);
+    ov.innerHTML = G.resHtml = results(r, x);
     try { r.win ? (r.stars >= 3 || P.kind === 'zen' ? sfx.win() : sfx.ok()) : sfx.bad(); if (x.coins) setTimeout(() => snd.coin(), 500); } catch {}
     requestAnimationFrame(() => ov.querySelector('.btn.primary')?.focus({ preventScroll: true }));
   }, 250);
@@ -357,6 +358,7 @@ registerScreen({
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
       onEnd,
+      onDemoEnd: () => { const ov = document.getElementById('ig-over'); if (ov && G.resHtml) { ov.innerHTML = G.resHtml; requestAnimationFrame(() => ov.querySelector('.btn')?.focus({ preventScroll: true })); } },
     });
     window.__ingorgo = g;
     if (P.kind === 'corsa' && !G.corsaNext) { G.corsaNext = corsaJob(G.corsa.solved + 1); G.corsaNext.catch(() => {}); }
@@ -404,6 +406,15 @@ registerScreen({
       if (!ok) try { await navigator.clipboard.writeText(t); ok = true; } catch {}
       App.toast(ok ? 'Risultato copiato' : 'Copia non riuscita', ok ? 'Incollalo dove vuoi per sfidare gli amici.' : 'Seleziona il testo e copialo a mano.', ok ? 'good' : 'bad');
     },
+    'ig-watch'() {
+      const ov = document.getElementById('ig-over'), g = G.game; if (!ov || !g) return;
+      g.playSolution().then((ok) => {
+        if (!ok) { App.toast('Soluzione non disponibile', 'Il calcolo non è riuscito: riprova tra un attimo.', 'bad'); return; }
+        ov.innerHTML = `<div class="ig-demobar" role="group" aria-label="Soluzione"><span>${icon('eye')} Soluzione ottimale</span><button class="btn" data-a="ig-demo-skip">${icon('ff')} Velocizza</button><button class="btn primary" data-a="ig-demo-close">${icon('x')} Chiudi</button></div>`;
+      });
+    },
+    'ig-demo-skip'() { G.game?.skipDemo(); },
+    'ig-demo-close'() { const g = G.game; if (g?.demo) { g.skipDemo(); } else g?.o.onDemoEnd?.(); },
     'ig-resume'() { G.game?.togglePause(false); },
     'ig-again'() {
       const P = G.play; if (!P) return;
