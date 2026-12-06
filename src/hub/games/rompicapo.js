@@ -1,4 +1,4 @@
-// Baso Hub entry: Rompicapo (a collection of six quick puzzles). Light on purpose: metadata, a store
+// Baso Hub entry: Rompicapo (a collection of seven quick puzzles). Light on purpose: metadata, a store
 // read for the progress line and the daily, lazy screen. See src/hub/registry.js.
 import { rpLoad } from '../../rompicapo/store.js';
 import { dailyInfo, GAMES } from '../../rompicapo/meta-lite.js';
@@ -9,8 +9,8 @@ const doneToday = () => { const p = rpLoad(), k = dailyInfo().key; return p.dail
 
 export default {
   id: 'rompicapo', order: 42, category: 'Puzzle', section: 'Rompicapo', title: 'Rompicapo', genre: 'Puzzle · collezione', accent: '#4cc3ff',
-  desc: 'Sei rompicapo veloci in una scatola: Sudoku, Unisci, Mattoncini, Mahjong, Campo minato senza tiri a indovinare e Nonogrammi con disegni a pixel, con le sfide del giorno, statistiche e temi da sbloccare.',
-  stat: () => { const p = rpLoad(), n = p.sudoku.won + p.mahjong.won + p.unisci.played + p.mattoncini.played + p.campo.played + p.nonogrammi.played; return n ? `${n} partite · ${fmt(p.coins)} monete · sfide di oggi ${doneToday()}/${GAMES.length}${p.streak > 1 ? ` · serie ${p.streak}` : ''}` : 'Sudoku, Unisci, Mattoncini, Mahjong, Campo minato, Nonogrammi e la sfida del giorno'; },
+  desc: 'Sette rompicapo veloci in una scatola: Sudoku, Unisci, Mattoncini, Mahjong, Campo minato senza tiri a indovinare, Nonogrammi con disegni a pixel e Ponti a soluzione unica, con le sfide del giorno, statistiche e temi da sbloccare.',
+  stat: () => { const p = rpLoad(), n = p.sudoku.won + p.mahjong.won + p.unisci.played + p.mattoncini.played + p.campo.played + p.nonogrammi.played + p.ponti.played; return n ? `${n} partite · ${fmt(p.coins)} monete · sfide di oggi ${doneToday()}/${GAMES.length}${p.streak > 1 ? ` · serie ${p.streak}` : ''}` : 'Sudoku, Unisci, Mattoncini, Mahjong, Campo minato, Nonogrammi, Ponti e la sfida del giorno'; },
   cover: 'covers/rompicapo.webp',
   art: () => `<svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="#0e1424"/>
     <g transform="translate(18 26)">${Array.from({ length: 9 }, (_, i) => `<rect x="${(i % 3) * 38}" y="${Math.floor(i / 3) * 38}" width="36" height="36" rx="4" fill="#1a2440" stroke="#2b3a62"/>`).join('')}<text x="57" y="70" font-size="30" font-weight="800" fill="#6fd0ff" text-anchor="middle">7</text></g>
@@ -27,6 +27,7 @@ export default {
     { id: 'mahjong', icon: 'target', name: 'Mahjong', desc: () => { const s = rpLoad().mahjong; return s.won ? `${s.won} tavoli sgombrati` : 'Coppie di tessere libere su 8 disposizioni a strati.'; }, go: (App) => go(App, { tab: 'mahjong' }) },
     { id: 'campo', icon: 'flag', name: 'Campo minato', desc: () => { const s = rpLoad().campo; return s.won ? `${s.won} campi sminati · primo tocco sempre sicuro` : 'Tre campi, nessun tiro a indovinare: si risolve con la logica.'; }, go: (App) => go(App, { tab: 'campo' }) },
     { id: 'nonogrammi', icon: 'palette', name: 'Nonogrammi', desc: () => { const n = Object.keys(rpLoad().nonogrammi.solved).length; return n ? `${n} disegni a pixel risolti` : 'Riempi la griglia seguendo i numeri: 5×5, 10×10 e 15×15.'; }, go: (App) => go(App, { tab: 'nonogrammi' }) },
+    { id: 'ponti', icon: 'link', name: 'Ponti', desc: () => { const s = rpLoad().ponti; return s.won ? `${s.won} mappe collegate · soluzione sempre unica` : 'Unisci le isole con uno o due ponti, senza incroci: 3 difficoltà.'; }, go: (App) => go(App, { tab: 'ponti' }), tag: 'Nuovo' },
     { id: 'daily', icon: 'calendar', name: 'Rompicapo del giorno', desc: () => { const n = doneToday(); return n ? `${n}/${GAMES.length} sfide fatte oggi · le stesse per tutti` : `${GAMES.length} sfide al giorno, uguali per tutti: una per gioco.`; }, get tag() { return doneToday() < GAMES.length ? 'Nuova' : ''; }, go: (App) => go(App, { tab: 'daily' }) },
   ],
   screens: { rompicapo: () => import('../../screens/rompicapo.js') },

@@ -1,4 +1,4 @@
-// Arcade Baso — catalogue: the six games, the shared cosmetics (colours + trails, bought once with the
+// Arcade Baso — catalogue: the seven games, the shared cosmetics (colours + trails, bought once with the
 // coins of every game), the daily challenge and the coin payouts. Pure data: the hub entry imports it.
 import { hashStr, rng, todayKey } from './rng.js';
 import { GAMES, GAME_IDS, TWISTS, dailyGame, dailySpec } from './meta-lite.js';
