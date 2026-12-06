@@ -48,6 +48,10 @@ export function trackReward(lvl) {
 }
 export const matchXp = (r) => Math.round(Math.sqrt(Math.max(0, r.score)) * 1.0 + r.stars * 15 + (r.missions || []).filter((m) => m.done).length * 20);
 
+// cities that open with the progression track: id -> track level
+export const CITY_UNLOCK = { lungomare: 3, industria: 6 };
+export const cityOpen = (id, xp = 0) => !CITY_UNLOCK[id] || trackLevel(xp).lvl >= CITY_UNLOCK[id];
+
 // ---- missions: three per match, picked from the templates that make sense in this city and mode
 const M = (id, text, kinds, ns, coins, text1) => ({ id, type: 'eat', text, kinds, ns, coins, text1 });
 export const MISSION_POOL = [
@@ -64,6 +68,13 @@ export const MISSION_POOL = [
   M('barche', 'Inghiotti {n} barche', ['boat', 'yacht'], [2, 4], [18, 28]),
   M('gru', 'Inghiotti una gru del porto', ['crane'], [1], [35]),
   M('pupazzi', 'Inghiotti {n} pupazzi di neve', ['snowman'], [5, 10, 16], [12, 18, 25]),
+  M('ombrelloni', 'Inghiotti {n} ombrelloni', ['umbrella'], [6, 12, 18], [14, 20, 28]),
+  M('palme', 'Inghiotti {n} palme', ['palm'], [5, 10, 16], [12, 18, 26]),
+  M('lettini', 'Inghiotti {n} lettini o cabine', ['lounger', 'cabin'], [8, 14, 22], [14, 20, 28]),
+  M('silos', 'Inghiotti {n} silos o cisterne', ['silo', 'tank'], [3, 6, 10], [18, 26, 36]),
+  M('barili', 'Inghiotti {n} barili', ['barrel'], [10, 20, 32], [14, 20, 28]),
+  M('camion', 'Inghiotti {n} camion', ['truck'], [1, 2, 3], [18, 28, 38], 'Inghiotti un camion'),
+  M('capannoni', 'Inghiotti {n} capannoni', ['factory', 'warehouse'], [1, 2, 3], [25, 35, 48], 'Inghiotti un capannone'),
   M('negozi', 'Inghiotti {n} negozi', ['shop', 'kiosk'], [3, 6, 10], [15, 22, 30]),
   { id: 'rivale', type: 'rival', text: 'Divora {n} voragini rivali', text1: 'Divora una voragine rivale', ns: [1, 2, 3], coins: [20, 32, 45], vs: true },
   { id: 'combo', type: 'combo', text: 'Fai una combo x{n}', ns: [12, 20, 30], coins: [12, 20, 30] },
@@ -81,7 +92,7 @@ export function pickMissions(rand, kindCounts, mode, landmark) {
     return have >= t.ns[0] * 1.6;
   });
   const out = [];
-  if (landmark && kindCounts[landmark] && rand() < 0.35) out.push({ id: 'monumento', type: 'eat', kinds: [landmark], n: 1, text: landmark === 'ship' ? 'Inghiotti la nave in porto' : landmark === 'bell' ? 'Inghiotti il campanile' : 'Inghiotti il monumento in piazza', coins: 40, have: 0 });
+  if (landmark && kindCounts[landmark] && rand() < 0.35) out.push({ id: 'monumento', type: 'eat', kinds: [landmark], n: 1, text: landmark === 'ship' ? 'Inghiotti la nave in porto' : landmark === 'lighthouse' ? 'Inghiotti il faro' : landmark === 'chimney' ? 'Inghiotti la ciminiera' : landmark === 'bell' ? 'Inghiotti il campanile' : 'Inghiotti il monumento in piazza', coins: 40, have: 0 });
   while (out.length < 3 && ok.length) {
     const t = ok.splice((rand() * ok.length) | 0, 1)[0];
     const have = t.type === 'eat' ? t.kinds.reduce((a, k) => a + (kindCounts[k] || 0), 0) : Infinity;
@@ -97,6 +108,6 @@ export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMont
 export function dailySpec(d = new Date()) {
   const key = dayKey(d);
   let h = 2166136261; for (const c of key) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
-  const cities = ['centro', 'giardino', 'notte', 'porto', 'neve'], modes = ['classica', 'solitaria', 'classica', 'battaglia'];
+  const cities = ['centro', 'giardino', 'notte', 'porto', 'neve', 'lungomare', 'industria'], modes = ['classica', 'solitaria', 'classica', 'battaglia'];
   return { key, seed: h % 100000 + 1000, city: cities[h % cities.length], mode: modes[(h >>> 8) % modes.length], diff: 'normale', reward: 60 };
 }
