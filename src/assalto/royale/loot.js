@@ -24,8 +24,14 @@ export const AMMO_OF = { vespa: 'leggere', zanzara: 'leggere', grifone: 'medie',
 export const ARMOUR_NAME = { 25: 'Corazza leggera', 50: 'Corazza leggera', 75: 'Corazza media', 100: 'Corazza pesante' };
 export const MED = { heal: 50, time: 3, max: 5 };
 export const NADE_MAX = { frag: 4, smoke: 3 };
-const GUN_POOL = [['vespa', 3], ['zanzara', 3], ['tuono', 2.4], ['grifone', 2.6], ['airone', 1]];
-const KIND_POOL = [['g', 0.34], ['a', 0.27], ['c', 0.1], ['m', 0.14], ['f', 0.1], ['s', 0.05]];
+// The tables are data: other packs extend the battle royale at import time (same on every machine, so the loot
+// stays deterministic): registerLootGun('katana', 1.2, null) adds a weapon to the floor guns (ammo class or null
+// for melee); LOOT_SPAWNERS.push((R, spot, L) => ...) lets a pack place its own things at loot spots (vehicles,
+// gadgets, creature nests): call L.add({ k: '<kind>', x, y, z, ... }) and handle the kind in its own pickup / view.
+export const GUN_POOL = [['vespa', 3], ['zanzara', 3], ['tuono', 2.4], ['grifone', 2.6], ['airone', 1]];
+export const KIND_POOL = [['g', 0.34], ['a', 0.27], ['c', 0.1], ['m', 0.14], ['f', 0.1], ['s', 0.05]];
+export const LOOT_SPAWNERS = [];
+export function registerLootGun(id, weight, ammo) { if (!GUN_POOL.some((g) => g[0] === id)) GUN_POOL.push([id, weight]); if (ammo) AMMO_OF[id] = ammo; }
 const CELL = 16;
 const pick = (R, list) => { let s = 0; for (const [, w] of list) s += w; let u = R() * s; for (const [k, w] of list) { u -= w; if (u <= 0) return k; } return list[list.length - 1][0]; };
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -78,6 +84,7 @@ export class Loot {
         else if (k === 'f') this.add({ k, x, y: s.y, z, n: R() < 0.3 ? 2 : 1 });
         else this.add({ k, x, y: s.y, z, n: 1 });
       }
+      for (const f of LOOT_SPAWNERS) f(R, s, this);
     }
     this.n0 = this.it.length;      // the generated items (ids 0..n0-1); drops come after
   }

@@ -80,6 +80,8 @@ const RULES = {
     const B = S.br, L = B.loot, W = S.world;
     for (const p of S.players) {
       if (!p.alive) continue;
+      // open sea: deep water slows you more and the current carries you back towards the island (no map edge to hit)
+      if (p.brPh === 3) { const gd = W.ground(p.x, p.z); if (gd < -2.5) { const cx = S.map.W / 2 - p.x, cz = S.map.D / 2 - p.z, l = Math.hypot(cx, cz) || 1, k = Math.min(1, (-2.5 - gd) / 6) * 0.05; p.x += cx / l * k; p.z += cz / l * k; } }
       // ammo loaded into a gun leaves the pool
       for (const g of p.guns) if (g && g._r0 != null && g.res < g._r0) { const c = AMMO_OF[g.id]; p.brA[c] = Math.max(0, (p.brA[c] || 0) - (g._r0 - g.res)); g._r0 = g.res; }
       if (p.brPh !== 3) continue;
@@ -111,7 +113,7 @@ const RULES = {
     const m = /^m:(\d{1,4}),(\d{1,4})$/.exec(id);
     p.brMark = m ? [clamp(+m[1], 0, S.map.W), clamp(+m[2], 0, S.map.D)] : null;
   },
-  speedMul(S, p) { return (S.world.ground(p.x, p.z) < -0.3 ? 0.62 : 1) * (p.useT > 0 ? 0.45 : 1); },
+  speedMul(S, p) { const gd = S.world.ground(p.x, p.z); return (gd < -2.5 ? 0.45 : gd < -0.3 ? 0.62 : 1) * (p.useT > 0 ? 0.45 : 1); },
   // the deep sea: back to the last dry spot
   outOfWorld(S, p) {
     if (S.mirror) return true;
