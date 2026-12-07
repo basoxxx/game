@@ -76,3 +76,9 @@ the cover (covers/carte.webp, tools/carte-cover.mjs) are original procedural SVG
 
 Scala 40 and Burraco (src/carte/games/scala40*, burraco*): no external assets; they use the Carte Baso French faces
 and jokers. Rules written from common Italian play (two decks + 4 jokers; Burraco pinelle, pozzetti, 2005 points).
+
+Assalto Baso 3D models (assalto/): all CC0 1.0 Public Domain, re-compressed (meshopt GLB, webp). See assalto/CREDITS.md.
+Quaternius (https://quaternius.com): Toon Shooter Game Kit, Zombie Apocalypse Kit, Ultimate Guns, Stylized Nature MegaKit,
+Ultimate Nature Pack, Pirate Kit, Ultimate Monsters, Ultimate Animated Animals, Ultimate Animated Character Pack.
+Kenney (https://kenney.nl): Watercraft Pack, Survival Kit, Pirate Kit. Kay Lousberg (KayKit): Mystery Monthly 4 and 5.
+Terrain textures (assalto/tex): Poly Haven CC0: leafy_grass, coast_sand_01, aerial_beach_01, cliff_side, seaside_rock, forrest_ground_01.

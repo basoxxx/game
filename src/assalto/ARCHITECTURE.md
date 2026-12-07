@@ -23,6 +23,7 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
 | `sound.js` | Turns sim events into sounds. |
 | `store.js` | Persistent progress and options. |
 | `models.js` | Procedural models. |
+| `assets/` | Lazy CC0 asset layer (GLB soldiers, guns, island dressing, optional packs). See [CC0 assets](#cc0-assets-srcassaltoassets). |
 | `melee/` | Shared melee core (blades, guard, parry, stamina, throwables, lock-on, bots, camera, view). See **Melee** below. |
 | `modes/menu.js`, `packs.js` | Menu packs: a group of modes behind one menu card (see **Add a mode pack**). `packs.js` imports each pack's menu module. |
 | `ninja/` | The Ninja pack: `maps.js` (Dojo del Pino, Villaggio dei Tetti), `stealth.js` (light, shadow, sight cones, hearing, memory), `modes.js` (Ombre, Infiltrazione, Duello al dojo, lessons), `menu.js` (the card). |
@@ -396,6 +397,36 @@ A flying `Entity` with no seat is a remotely piloted drone: the owner's body sta
 
 Mode hooks used by drone modes (`modes/droni.js`, `modes/pilota.js`): `rules.droneInput(S, p, inp, g1, g2)`, `droneStep`, `droneEnd(S, e, by)`, `dronePack` / `droneUnpack` (mode state riding in the snapshot `D.m`), `droneBot(S, p, inp)`, `noGadgets`, and the HUD hook `top`. Online, the host simulates every drone; the guest predicts only its own (`AsGuest.predict` and the `own`/`settle` pair around `applySnapshot`) and eases the correction in the camera.
 Tests: `tools/assalto-droni-test.mjs` (node) and `tools/assalto-droni-e2e.mjs` (Playwright, 2-page online).
+
+## CC0 assets (src/assalto/assets/)
+
+Real models and textures (all CC0: Quaternius, Kenney, KayKit, Poly Haven) live in `public/assets/assalto/` (credits in its `CREDITS.md`, about 12 MB core + 11 MB optional packs; meshopt-compressed GLB, webp). They are **view only**: the sim never loads or reads a GLB, colliders stay boxes / capsules in the map data. `game.js` imports `assets/index.js` lazily after the view exists (`game.assetsReady`, `game.assets`); the procedural look stays until the models arrive and whenever they cannot be used: tier `low`, `?assets=0`, `localStorage.baso_assalto_assets = '0'`, Node, or a failed load (it logs a warning and falls back).
+
+| File | Role |
+|---|---|
+| `assets/loader.js` | `assetsOn(tier)`, `loadGLB(path)` (GLTFLoader + `MeshoptDecoder`, cached), `modelLib(path)` (one entry per scene of a merged kit file), `loadTex`, `bakeParts(root, fit)` (a model as `{ geometry, material }` parts for instancing; converts quantized attributes to float first). |
+| `assets/characters.js` | `Figures`: Toon Shooter soldiers (`chars/soldier|enemy|hazmat.glb`) for the nearest players (budget: high 18, medium 10, touch 7–10; within 60–95 m), one `SkinnedMesh` + `AnimationMixer` each, shared clips, far ones at 20 Hz. States: `Idle`, `Idle_Shoot`, `Walk(_Shoot)`, `Run_Gun`, `Run_Shoot`, `Duck` (crouch / riding / downed), `Jump`, `Jump_Idle`, `Death` (then the base view's beam of light). Team colour recolours `Character_Main` / `Pants`; the hand weapon follows `GUN_MAP`. Others keep the instanced procedural figure. |
+| `assets/viewmodel.js` | First-person guns from Ultimate Guns (`VM_MAP`), fitted to the procedural gun's box; gloves, sleeves and muzzle from `models.js`. |
+| `assets/isola.js` | Terrain maps with `biomeAt` (Isola): splat material on `view.ground` (sand, wet sand, grass, cliff, forest floor + the biome vertex colour as a "paved" layer; weights per vertex from `splatWeights(map)`), instanced MegaKit / palm vegetation near the camera with the old low-poly props as far LOD, kit models on existing collider boxes (`cont1/2/3`, `cassa`, `cisterna`) and on `map.poi`, a shader ocean (Gerstner swell, depth colour from the heightfield, shore foam). |
+| `assets/packs.js` | Optional packs registry (below). |
+| `maps/isola-poi.js` | Pure data: Isola POIs (military compound at the hill bunker, harbour stacks, airfield, piazza lamps) as collider boxes (`poi_*` materials, drawn as boxes without assets) + model placements (`map.poi`). |
+
+View hooks used (small, in `view.js`): `view.figs` (`begin(cs)` / `draw(p, i, a, dt, sxz, sy)` → true when drawn / `end(dt)`), `view.vmModel(id, skin, teamColor)` (a first-person model or null), `view.ground` and `mesh.userData.m` on the merged box meshes (so a plugin can hide a material it re-draws).
+
+### Asset packs (optional, lazy per mode)
+
+`assets/packs.js` exposes `ASSET_PACKS`, `registerAssetPack(id, def)`, `loadPackModel(pack, name)` and `spawnPackFigure(pack, name, { height, tier })` → `{ root, mixer, play(clip, { fade, loop, speed }), update(dt), tint(materialName, color), clips, dispose() }` or `null` (then draw your procedural figure). Feet at y = 0, facing +z (add π to a sim yaw). Nothing is loaded until asked; call it from a mode's view plugin.
+
+| Pack | Models | Clips |
+|---|---|---|
+| `zombie` | `Zombie_Basic`, `Zombie_Chubby`, `Zombie_Arm`, `Zombie_Ribcage`, survivors `Characters_Lis/Matt/Sam/Shaun`, `Characters_GermanShepherd` | zombies: `Idle`, `Walk`, `Run`, `Run_Arms`, `Run_Attack`, `Idle_Attack`, `Punch`, `Crawl`, `HitReact`, `Death`, `Jump*`; survivors: Toon Shooter set + `Idle_Gun`, `Walk_Gun`, `Run_Gun`, `Slash`, `Stab`; dog: `Idle`, `Walk`, `Run`, `Attack`, `Eating`, `Death` |
+| `monsters` | `Alien`, `Demon`, `Dino`, `Ninja`, `Orc`, `Yeti`, `Dragon` | `Idle`, `Walk`, `Run`, `Punch`, `Weapon`, `Duck`, `Jump*`, `HitReact`, `Death`, `Wave`; Dragon: `Flying_Idle`, `Fast_Flying`, `Headbutt`, `Punch`, `Death` |
+| `animals` | `Horse`, `Horse_White`, `Wolf` | `Idle`, `Walk`, `Gallop`, `Gallop_Jump`, `Attack_Kick`/`Attack`, `Eating`, `Death`, `Idle_HitReact1/2` |
+| `pirates` | `Characters_Anne`, `_Captain_Barbarossa`, `_Henry`, `_Mako`, `_Sharky`, `_Skeleton`, `_Skeleton_Headless`, `Characters_Shark`, `Characters_Tentacle`, `Enemy_Tentacle` | humans: `Idle`, `Walk`, `Run`, `Sword`, `Punch`, `Duck`, `Jump*`, `HitReact`, `Death`; shark: `Swim`, `Swim_Fast`, `Swim_Bite`; tentacle: `Tentacle_Idle/Attack/Attack2/Poke` |
+| `heroes` | vikings, knights, cowboys, pirates, ninjas, kimono, soldiers, zombies, worker, suit (24, see `ASSET_PACKS.heroes.models`) | shared from `_clips.glb`: `Idle`, `Walk`, `Run`, `Jump`, `Roll`, `Punch`, `SwordSlash`, `Shoot_OneHanded`, `RecieveHit`, `Death`, `Defeat`, `Victory`, `PickUp`, `SitDown`, `StandUp`, `Walk_Carry`, `Run_Carry` |
+| `mech` | `CombatMech`, `Robot_One`, `Robot_Two`, `Ninja` (KayKit) | none (rigged; pose bones in code) |
+
+Keep it non-gory: use `Death` / `Defeat` and then fade or vanish, as the base figures do. Tests: `tools/assalto-assets-test.mjs` (node: POI colliders, splat weights, registry files, fallbacks) and `tools/assalto-assets-e2e.mjs` (browser: models load, fallbacks, phone landscape).
 
 ## Net snapshot fields
 

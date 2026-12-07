@@ -145,7 +145,7 @@ function guide() {
     <div><b>Mouse e tastiera</b><span>WASD muovi · Mouse mira · Sinistro spara · Destro mirino · Spazio salta · Ctrl/C accucciati · Maiusc corri · R ricarica · G granata · 1-4 armi · V lama · Q arma precedente · E usa · F gadget drone · T cambia gadget · B acquisti · Tab classifica · Esc pausa</span></div>
     <div><b>Controller</b><span>Levetta sinistra muovi (premi per correre) · destra mira · RT spara · LT mirino · A salta · B accucciati · X ricarica (tieni: usa) · Y cambia arma · LB granata · RB lama · Start pausa · Back classifica · Croce su acquisti · Croce giù gadget · click levetta destra cambia gadget</span></div>
     <div><b>Touch</b><span>Levetta a sinistra · trascina a destra per mirare · pulsanti per sparare, mirino, salto, accucciarsi, ricarica, cambio arma, granata e azione</span></div>
-  </div><p class="as-hint">${icon('bulb')} Nessun sangue: chi viene colpito troppe volte esce di scena in un lampo di luce e rientra in campo.</p></section>`;
+  </div><p class="as-hint">${icon('bulb')} Nessun sangue: chi viene colpito troppe volte esce di scena in un lampo di luce e rientra in campo.</p><p class="as-hint as-credits">Modelli 3D e texture CC0: Quaternius (Toon Shooter, Stylized Nature, Ultimate Guns e altri), Kenney, Kay Lousberg, Poly Haven. Dettagli in assets/assalto/CREDITS.md.</p></section>`;
 }
 function menu(p) {
   const L = levelOf(p.xp);
