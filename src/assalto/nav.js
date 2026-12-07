@@ -152,7 +152,8 @@ export class Nav {
 }
 export function navFor(map, world, mask = 1) {
   const key = map.id + ':' + mask;
-  if (!cache.has(key)) cache.set(key, new Nav(map, world, mask));
+  // large terrain maps bring their own builder (nav-terrain.js: a coarse grid plus fine cells round buildings)
+  if (!cache.has(key)) cache.set(key, map.navBuild ? map.navBuild(world, mask) : new Nav(map, world, mask));
   return cache.get(key);
 }
 export { R };
