@@ -48,7 +48,7 @@ export class AssaltoSim {
     this.botEnemies = this.def.bots?.enemies || this.rules.botEnemies || null;
     if (this.def.setup) this.def.setup(this); else this.rules.init(this);
     this.nav = null;
-    if (this.players.some((p) => p.bot) || this.rules.needNav) this.nav = navFor(this.map, this.world);
+    if (this.players.some((p) => p.bot) || this.rules.needNav) this.nav = this.rules.nav ? this.rules.nav(this) : navFor(this.map, this.world);   // rules.nav: a mode's own (terrain maps)
     for (const p of this.players) if (p.bot) p.brain = new Bot(this, p);
     this.dir = { x: 0, y: 0, z: 0 };
     this.tmp = blankInput();
@@ -129,7 +129,9 @@ export class AssaltoSim {
     p.yaw = wrapA(inp.yaw); p.pitch = clamp(inp.pitch, -1.45, 1.45);
     if (p.inv > 0) p.inv -= DT;
     const frozen = this.frozen(p);
-    this.move(p, frozen ? 0 : inp.mx, frozen ? 0 : inp.mz, inp, jumpP && !frozen);
+    // a seated player (vehicles/base.js) does not walk: the vehicle carries it and filters its weapon's input
+    if (p.ride && this.ents) inp = this.ents.ride(p, inp);
+    else this.move(p, frozen ? 0 : inp.mx, frozen ? 0 : inp.mz, inp, jumpP && !frozen);
     // weapon select
     if (inp.slot >= 0 && inp.slot !== p.cur) this.select(p, inp.slot);
     if (inp.next) this.cycle(p, inp.next > 0 ? 1 : -1);
@@ -277,6 +279,7 @@ export class AssaltoSim {
     p.recP = Math.min(w.rec.max, p.recP + w.rec.p * (0.85 + this.rng() * 0.3) * (p.cr > 0.5 ? 0.8 : 1));
     p.recY += w.rec.y * yawK;
     if (w.auto) p.bloom = Math.min(0.04, p.bloom + w.spread[0] * 0.08);
+    if (w.launch) { w.launch(this, p, g, w); this.rules.onFire?.(this, p); return; }   // projectiles and gear (vehicles/weapons.js)
     const ey = this.eye(p), d = this.dir;
     const yaw = p.yaw + p.recY, pitch = p.pitch + p.recP * 0.85;
     const mult = (1 + (g.r || 0) * 0.08) * (p.perks.includes('doppio') ? 1.25 : 1);
@@ -303,7 +306,7 @@ export class AssaltoSim {
     let best = tw, bestP = null, head = false, bestH = null, bestId = -1, bestHead = false;
     const back = Math.min(HIST - 2, p.lag | 0);
     for (const q of this.players) {
-      if (q === p || !q.alive || (!this.ffa && q.team === p.team && !this.rules.friendly)) continue;
+      if (q === p || !q.alive || q.ride?.hidden || (!this.ffa && q.team === p.team && !this.rules.friendly)) continue;
       let qx = q.x, qy = q.y, qz = q.z, qh = q.h;
       if (back > 0) { const j = ((this.tick - back) % HIST + HIST) % HIST * 4; qx = q.hist[j]; qy = q.hist[j + 1]; qz = q.hist[j + 2]; qh = q.hist[j + 3]; }
       const hb = 0.17, hy = qy + qh - 0.2;
@@ -403,7 +406,7 @@ export class AssaltoSim {
   explode(x, y, z, dmg, radius, owner, w = 'frag', push = 0) {
     this.ev.push({ k: 'boom', x, y, z, r: radius, w });
     for (const q of this.players) {
-      if (!q.alive) continue;
+      if (!q.alive || q.ride?.hidden) continue;
       const cy = q.y + q.h * 0.5, d = Math.hypot(q.x - x, cy - y, q.z - z);
       if (d > radius) continue;
       if (!this.world.clear(x, y + 0.2, z, q.x, cy, q.z, 1)) continue;

@@ -3,10 +3,13 @@
 // setup(S): builds the mode's state on a fresh sim (usually rules.init); the sim calls it once.
 // rules: the sim hooks (see ARCHITECTURE.md): init(S), tick(S, dt), spawn(S, p), respawn(S, p), onKill(S, v, k, w, head),
 //   result(S) and optional frozen/buy/canBuy/use/dropBomb/scaleDamage/speedMul/down/downTick/fall/outOfWorld/post/
-//   infAmmo/noNades/friendly/needNav/respawnDelay/spawnProtect.
+//   infAmmo/noNades/friendly/needNav/respawnDelay/spawnProtect, and for vehicles (ARCHITECTURE.md "Vehicles"):
+//   nav(S) -> a Nav (terrainNav), vehicleGoal(S, p, vehicle, brain) -> {x,z,r,hold}, passengerOut(S, p, vehicle, brain),
+//   botTweak(S, brain, inp) (last word on a bot's input record).
 // bots: optional { goal(S, p, brain) -> {x,y,z,r,use,look,walk,crouch} | null, enemies(S, p) -> targets }.
 // hud: optional { panel(S, me) -> html, prompt(S, p, game) -> { text, pct, label, touch }, tags(S, p) -> [{x,y,z,c,label,cls}],
-//   radar(S, p) -> [{x,z,c,r}], intro(S, me) -> [title, sub], event(S, e, me, game) -> { banner: [title, sub, cls, t] } | null }.
+//   radar(S, p) -> [{x,z,c,r}], intro(S, me) -> [title, sub], event(S, e, me, game) -> { banner: [title, sub, cls, t] } | null,
+//   top(S, p) -> [a, aSub, b, bSub, centre, centreSub] (the score bar), radarZoom(S, p) -> px per metre }.
 // net: optional { snap(S) -> json, apply(S, json) } extra state in the online snapshots. local: true = no online.
 // To add a mode: create modes/<id>.js, import it here (or call registerMode), add it to MODES in meta.js for the menu.
 import { squadre, tutti, sfida } from './dm.js';

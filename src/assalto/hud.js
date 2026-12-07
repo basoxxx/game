@@ -134,7 +134,9 @@ export class AssaltoHud {
   top() {
     const S = this.sim, E = this.E, p = S.players[this.me];
     let a = '', as = '', b = '', bs = '', c = '', cs = '';
-    if (S.mode === 'bomba') {
+    const T = S.def.hud?.top?.(S, p);   // a mode's own top bar: [a, as, b, bs, c, cs]
+    if (T) [a, as, b, bs, c, cs] = T;
+    else if (S.mode === 'bomba') {
       const atk = S.atk;
       a = String(S.score[0]); as = `${TEAMS[0].name}${atk === 0 ? ' · attacco' : ' · difesa'}`; b = String(S.score[1]); bs = `${TEAMS[1].name}${atk === 1 ? ' · attacco' : ' · difesa'}`;
       c = S.state === 'buy' ? mmss(S.stateT) : S.bomb?.state === 'planted' ? mmss(S.bomb.t) : S.state === 'post' ? '—' : mmss(S.roundT);
@@ -178,7 +180,7 @@ export class AssaltoHud {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 200, 200);
     g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, Math.PI * 2); g.clip();
     g.fillStyle = 'rgba(14,18,24,0.8)'; g.fillRect(0, 0, 200, 200);
-    const zoom = 3.1; // px per metre
+    const zoom = S.def.hud?.radarZoom?.(S, p) ?? 3.1; // px per metre
     g.translate(R, R); g.rotate(ctx.camYaw); g.scale(zoom / k, zoom / k); g.translate(-cam.x * k, -cam.z * k);
     g.drawImage(c, 0, 0);
     g.setTransform(1, 0, 0, 1, 0, 0);

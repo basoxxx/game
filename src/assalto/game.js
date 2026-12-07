@@ -14,6 +14,7 @@ import { AsHost, AsGuest } from './online.js';
 import { WEAPONS, TEAMS, SHOP, skinOf } from './meta.js';
 import { Bot } from './bots.js';
 import { navFor } from './nav.js';
+import { rideInput, rideCamera, rideStop } from './vehicles/client.js';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
 
@@ -148,6 +149,7 @@ export class AssaltoGame {
     if (this.o.touchUI && this.o.autoFire && this.onEnemy && !w.melee) rec.fire = true;
     if (this.hud.buyOn) rec.fire = false;
     rec.yaw = this.yaw; rec.pitch = this.pitch;
+    if (p.ride && S.ents) rideInput(this, rec, dt); else if (this.vride) rideStop(this);   // in a vehicle (vehicles/client.js)
     rec.buy = this.pendingBuy; this.pendingBuy = '';
     // spectating: fire cycles the player watched
     if (!p.alive && !p.down && rec.fire && !this.specFire) this.spec = this.nextSpec(this.spec);
@@ -261,6 +263,10 @@ export class AssaltoGame {
         yaw = this.yaw; pitch = this.pitch;
       }
     }
+    // in a vehicle: the seat's camera (chase / first person), positions eased for online guests
+    S.ents?.frame(dt, me);
+    const rc = p.alive && p.ride && S.ents ? rideCamera(this, dt) : null;
+    if (rc) { cx = rc.x; cy = rc.y; cz = rc.z; yaw = rc.yaw; pitch = rc.pitch; fp = rc.fp; }
     const ww = who.cur <= 2 ? who.guns[who.cur]?.id : who.cur === 3 ? 'lama' : null;
     const w = WEAPONS[S.curId(who)] || WEAPONS.vespa;
     const ads = who === p ? this.adsT : (who.ads ? 1 : 0);
@@ -285,7 +291,7 @@ export class AssaltoGame {
     const spreadPx = Math.tan(sp) / Math.tan(fov * Math.PI / 360) * (this.H || 720) / 2;
     const pr = S.def.hud?.prompt?.(S, p, this) || null;
     const ctx = {
-      spreadPx, ads: this.adsT, scope: !!w.scope && who === p, camYaw: yaw, cam: { x: cx, z: cz }, fp: cs.fp, onEnemy: this.onEnemy, view: V,
+      spreadPx, ads: this.adsT, scope: !!w.scope && who === p, camYaw: yaw, cam: { x: cx, z: cz }, fp: cs.fp || !!rc?.aim, onEnemy: this.onEnemy, view: V,
       prompt: pr?.text || '', usePct: pr?.pct || 0, useLabel: pr?.label || '', respawnIn: p.alive ? 0 : (p.respawnT < 60 ? p.respawnT : 0),
       spectating: !p.alive && who !== p ? who : null, radarExtra: S.def.hud?.radar?.(S, p) || null, tagExtra: S.def.hud?.tags?.(S, p) || null,
     };
@@ -356,6 +362,7 @@ export class AssaltoGame {
     this.finish(this.result(d.res, d.table || this.table()));
   }
   finish(r) {
+    rideStop(this);
     this.root.classList.remove('dz-root');
     this.input.unlock(); this.input.touch?.show(false);
     this.hud.showBuy(false); this.hud.showBoard(false);
@@ -363,7 +370,7 @@ export class AssaltoGame {
     setTimeout(() => this.o.onEnd?.(r), this.o.endDelay ?? 600);
   }
   destroy() {
-    cancelAnimationFrame(this.raf); clearInterval(this.bgT); clearInterval(this.pingT);
+    cancelAnimationFrame(this.raf); clearInterval(this.bgT); clearInterval(this.pingT); rideStop(this);
     this.ro?.disconnect(); document.removeEventListener('visibilitychange', this.onVis);
     try { this.net?.dispose(); } catch {}
     try { this.input?.destroy(); } catch {}

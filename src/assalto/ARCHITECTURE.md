@@ -13,7 +13,7 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
 | `bots.js` | Bots fill the same input record a human does. |
 | `meta.js` | Shared data: weapons, the `MODES` menu entries, map names, XP, daily spec, PRNG. |
 | `modes/` | Mode registry (`index.js`) plus one module per mode. A mode may have a `*-view.js` plugin. |
-| `vehicles/base.js` | Entity / vehicle interface: `Entity`, `Vehicle`, `Entities`, `registerVehicle`. A stub; no vehicle ships yet. |
+| `vehicles/` | Vehicle framework: entities, seats, wheeled physics, mounted weapons, launcher and mines, bot driver, terrain nav, view/HUD helpers. See [Vehicles](#vehicles). |
 | `view.js` | three.js view. It only reads the sim. Its plugins are `view.plugins` ← `def.view()`. |
 | `render/pipeline.js` | The "DLSS-like" pipeline, reusable on any scene/camera (details below). |
 | `game.js` | A live match. Runs the sim accumulator, view, HUD, input, sound, pause and the end of the match. |
@@ -67,32 +67,215 @@ Templates: `zombi.js` (co-op PvE with its own entities, view plugin and net hook
 **Large terrain.** Set `terrain: makeTerrain(w, d, res, (x, z) => h)`. The sim moves players and casts rays on it through `World.ground()`, and the view draws it as a single displaced mesh.
 
 Current limits of large terrain:
-- The nav graph stays box/flat based, so bots on rough terrain need a goal-based mode.
+- The box nav graph is too heavy on big terrain. Use `rules.nav = terrainNav` from `vehicles/terrainnav.js` (see Vehicles).
 - View culling and shadows are tuned for arenas of about 100 m.
 
-## Add an entity / vehicle
+## Vehicles
 
-Subclass `Vehicle` from `vehicles/base.js`:
-- `static kind`, `size`, `hp`, `armour`;
-- `SEATS` (`[{ dx, dy, dz, role: 'drive'|'gun'|'passenger', camera: 'first'|'third' }]`);
-- `NET`, the extra snapshot fields;
-- `step(dt)`, `mapInput(seat, input)` and `camera(seat, yaw, pitch)`.
+Vehicles live in `vehicles/`, along with any other sim entity a player can ride or shoot (drones, turrets, mechs). Like the zombie horde, they are pure deterministic sim objects:
+- the mode steps them;
+- shots and blasts reach them through `S.hittables`;
+- they travel online inside the mode's `net.snap` / `net.apply`;
+- a view plugin draws them.
 
-Then call `registerVehicle(Class)`.
-
-Wire it into a mode:
-
-| Mode hook | What to call |
+| File | Role |
 |---|---|
-| `init` | `S.ents = new Entities(S)`. This registers the hittable for shots and blasts. Then add the vehicles. |
-| `tick` | `S.ents.step(dt)`. Each seat's last input is `p.inp`. |
-| `use` | `S.ents.use(p)` to enter or leave. A seated player has `p.ride = { ent, k }`. |
-| `speedMul` | Return 0 while `p.ride` is set. |
-| `net` | `{ snap: (S) => S.ents.pack(), apply: (S, d) => S.ents.unpack(d) }`. |
+| `vehicles/base.js` | `Entity` and `Vehicle` (seats, mounted guns, damage states, camera). `Entities`, the manager: step, riders, pads, rockets, mines, pickups, locks, hittable, pack/unpack and guest prediction. `VEHICLE_TYPES` / `registerVehicle`. |
+| `vehicles/wheeled.js` | `Wheeled extends Vehicle`: wheeled physics on terrain. The base class for cars, trucks and armoured cars. |
+| `vehicles/weapons.js` | `VWEAPONS` / `registerVWeapon`: mounted weapons (`mitragliera`) and slot-2 gear (the `razzo` launcher with lock-on, the `tagliola` anti-vehicle mine). |
+| `vehicles/driver.js` | `BotDriver`: turns a goal into a driver's input record. |
+| `vehicles/terrainnav.js` | `terrainNav(map, world)`: a coarse walk/drive grid for big terrain maps, where the box nav is far too heavy. |
+| `vehicles/client.js` | The local player's side, called by game.js: camera-mode toggle, chase-camera recentre, aim convergence, engine sound and the seat camera. |
+| `vehicles/view.js` | three.js plugin: `VEHICLE_MODELS` / `registerVehicleModel`. Draws poses, wheels, turrets, smoke/fire/wrecks, rockets, mines, pickups and pads. |
+| `vehicles/hud.js` | Pure HUD helpers: `vehPrompt`, `vehPanel`, `vehTags`, `vehRadar`, `seatLabel`. |
 
-Draw entities with a `def.view` plugin. While the local player rides, its camera comes from `ent.camera(...)`.
+### Add a vehicle type
 
-Entity events are `{ k: 'ent', what: 'enter'|'leave'|'destroyed', ... }`. They are already forwarded online.
+```js
+import { Wheeled } from './wheeled.js';
+import { registerVehicle } from './base.js';
+export class Furgone extends Wheeled {
+  static kind = 'furgone'; static NAME = 'Furgone';
+  static size = [1.1, 2.2, 2.6];               // half x, height, half z (vehicle frame: x right, y up, z back)
+  static hp = 600; static RESIST = { bullet: 0.3, blast: 1 };
+  static MASS = 1.6;
+  static WHEELS = { base: 3.2, track: 1.8, r: 0.45 };
+  static ENGINE = { ...Wheeled.ENGINE, acc: 7, vmax: 18 };
+  static CAM = { dist: 8, up: 2.6, near: 2 };
+  static SEATS = [
+    { dx: -0.45, dy: 1.2, dz: -0.9, role: 'drive', camera: 'third' },
+    { dx: 0.45, dy: 1.2, dz: -0.9, role: 'passenger', shoot: true },
+    { dx: 0, dy: 2.3, dz: 0.8, role: 'gun', weapon: 'mitragliera', mount: [0, 2.3, 0.8], arc: Math.PI },
+  ];
+}
+registerVehicle(Furgone);
+```
+
+Then register a model for the view. Without one, the view draws a plain box on four wheels.
+
+```js
+registerVehicleModel('furgone', ({ THREE, cls, color, tier, rbox }) => ({ root, wheels: [FL, FR, RL, RR], turrets: { 2: { yaw, pitch } }, body: [materials], paint(hex) {} }));
+```
+
+A vehicle that is not wheeled (tracks, rotors, a hull on water, legs) extends `Vehicle` directly and implements the physics hook below. Keep the class (sim) and its model (view) in separate modules, because the sim must not import three.js.
+
+**Class fields.**
+
+| Field | Meaning |
+|---|---|
+| `kind`, `NAME` | Registry id and display name. |
+| `size` | `[halfX, height, halfZ]`: the oriented hit box (`hitRay`). Also used for blast distance and collision. |
+| `hp`, `RESIST` | Health, and the damage multipliers `{ bullet, blast }`. The blast weapons are the `BLAST` set: `frag`, `razzo`, `tagliola`, `veicolo`, `bomba`, `esplosivo`, `urto`. |
+| `SEATS` | The seats (see below). |
+| `NET` | Numeric fields carried online, in order. Extend it with `[...Vehicle.NET, 'myField']`. |
+| `CAM` | Chase camera `{ dist, up, near }`. |
+| `SMOKE`, `BURN`, `WRECK`, `CREW_DMG` | Damage-state thresholds and timings (see below). |
+| `MASS`, `VMAX` | `MASS` sets how hard vehicles push each other. `VMAX` is the top speed used by the HUD, bots and sound. |
+
+### Seats
+
+`SEATS[k] = { dx, dy, dz, role, camera, shoot, hidden, weapon, mount, arc, name }`.
+
+| Seat field | Meaning |
+|---|---|
+| `role` | `'drive'` (one per vehicle; its input moves the vehicle), `'gun'` (works the `weapon` mounted on the seat) or `'passenger'`. |
+| `shoot: true` | A passenger may use its own weapons, but not grenades. Other seats cannot fire, aim down sights or reload personal weapons. |
+| `hidden: true` | The rider is inside the hull: the sim's hitscan and `explode` skip it, and the view hides its figure. Only the vehicle's destruction (`CREW_DMG`) hurts it. |
+| `camera` | The seat's default camera: `'third'` (chase) or `'first'`. |
+| `weapon` / `mount` / `arc` | A `VWEAPONS` id, its pivot in the vehicle frame, and the max yaw off the hull (omit `arc` for 360°). |
+
+How riding works:
+- **Ride state.** A seated player has `p.ride = { ent, k, hidden }`. It is `p.ride`, not `p.seat`.
+- **Movement.** The sim calls `S.ents.ride(p, inp)` instead of `move()`. The rider stays crouched on its seat, and keys 1-4 (slot) change seat. The returned input is filtered for the rider's own weapon.
+- **Enter / leave.** `Entities.use(p)` runs on E, pad Y or the touch button "Sali/Scendi". It leaves the vehicle, or enters the closest vehicle within reach of its hull. `bestSeat` prefers drive, then gun, then passenger.
+- **Teams.** A crew of another team keeps you out. A free vehicle takes the team of whoever gets in.
+- **Leaving.** `leave` finds a free spot beside the hull.
+
+### Mounted weapons
+
+Register one with `registerVWeapon({ id, name, dmg, fall, head, ap, range, rate, spread, heat, cool, turn, pitch: [min, max], len, launch? })`.
+
+`stepGuns` handles each mounted gun:
+- **Aim.** It slews the gun towards the seat's aim at `turn` rad/s, within `arc` and `pitch`.
+- **Fire.** It fires hitscan through `S.hitscan` from the muzzle (`mount` + `len`). Shot events carry `veh: id`, so the guest does not drop them as its own predicted shots.
+- **Heat.** It builds heat with each shot. At 1 the gun overheats until it cools back to 0.
+- **Projectiles.** With `launch(S, p, e, ox, oy, oz, g)` the gun fires a projectile instead. For homing rockets, call `S.ents.launch(owner, x, y, z, dx, dy, dz, { lock, w })`.
+
+Weapon slot 2 holds gear, declared as `weapon: { slot: 2, mag, reserve, reload, launch(S, p) }`. Gear is also registered in `WEAPONS`, so the sim's weapon code reloads it, and `w.launch` replaces the hitscan in `AssaltoSim.fire`. Put gear on the map with `S.ents.addPickup({ kind, x, z, every })`.
+
+- **Martello (`razzo`).** To lock a vehicle, aim down sights on an enemy vehicle for `lock.time` seconds, within `lock.cone` and `lock.range`. Locks are stored in `S.ents.locks`. `lockOf(p)` reads a lock, and `lockedBy(e)` drives the "Agganciato" warning. The rocket homes on the locked vehicle; without a lock it flies straight.
+- **Tagliola (`tagliola`).** Placed at the feet and armed after 1.5 s. People walk over it safely; an enemy hull sets it off.
+
+### Physics step hook
+
+`step(dt)` is the only physics hook. It runs once per tick in `rules.post`, after the players have moved, so it uses the driver's input from the same tick. Before it, `mapInput(k, inp)` turns each seat's input record into controls:
+- **Drive seat (default).** `throttle = mz`, `steer = -mx`, `brake = jump`, `boost = sprint`.
+- **Gun seats.** Aim and fire.
+
+Rules:
+- **Determinism.** Randomness comes only from `S.rng`. Nothing reads the clock.
+- **No tunneling.** Never move more than ~0.2 m per sub-step against the world. `Wheeled.step` splits the step to stay under that.
+- **World queries.** Use `S.world.boxTop(x, z, top, r, mask)`, `ground`, `overlaps` and `raycast` for terrain and boxes.
+- **Blasts.** Blasts call `impulse(dx, dz, power, spin)`.
+
+`Wheeled` does the following per sub-step:
+1. Four wheel rays go down to the heightfield and the walkable box tops (`STEPV`). They give the ground plane. The body eases to its pitch and roll ("suspension-ish").
+2. Gravity pulls the body down, and the ground pushes it up; it is never below the ground. Hard landings hurt.
+3. The engine force fades towards top speed, in the body frame. Brakes, reverse, rolling resistance, drag and the slope's pull also apply.
+4. Steering uses a bicycle model with a speed-sensitive lock. Grip limits the yaw rate and the lateral speed, so the handbrake drifts.
+5. Hull circles collide with the boxes. The vehicle slides along walls and takes crash damage above 9 m/s.
+6. Flip-back: a vehicle on its side or roof rights itself after `FLIP_T` s, or after 1.2 s with the handbrake held.
+
+### Camera modes
+
+`camera(k, aimYaw, aimPitch, mode, out)` returns `{ x, y, z, yaw, pitch, fp, aim, first, px, py, pz }`. It reads the display state (`dx/dy/dz/dyaw + err`), never the raw sim state.
+
+| `mode` | Camera |
+|---|---|
+| `'third'` | Orbits a pivot above the hull (a gunner orbits its turret). Free look with the mouse or stick. |
+| `'first'` | At the seat, or at the weapon mount. |
+
+`vehicles/client.js` adds the local player's behaviour:
+- C (crouch, pad B) toggles the mode.
+- The driver's chase camera swings back behind the vehicle after 0.8 s without looking around.
+- The camera is pulled in front of walls and kept above the terrain.
+- A gunner's aim converges on whatever the crosshair covers.
+
+Override `camera` for cockpits, periscopes or a bomb sight.
+
+### Damage, explosion, respawn pads
+
+- **Smoke and fire.** Below `SMOKE` (0.5) of its health a vehicle smokes. Below `BURN` (0.25) it burns and loses 4.5% per second until it blows up. The last attacker gets the kill.
+- **Destruction.** The crew leaves, and everyone still aboard takes `CREW_DMG`. An explosion (`S.explode`) hurts what is around. The killer scores the crew kills and a vehicle kill (`p.vkills`). The wreck stays for `WRECK` s, then is gone.
+- **Other damage.** Running over enemies above 4 m/s hurts them (`'veicolo'`). Crashes hurt the vehicle (`'urto'`). Water drowns the engine.
+- **No gore.** Damage shows only as smoke, fire, a charred hull and debris.
+- **Pads.** `S.ents.addPad({ kind, team, x, z, yaw, delay = 25 })` spawns the vehicle now, and a fresh one `delay` s after it is destroyed. A vehicle abandoned more than 30 m from its pad for 60 s goes back to it.
+
+Events:
+- `{ k: 'ent', what, id, ... }`, where `what` is one of `'enter'`, `'leave'`, `'seat'`, `'destroyed'`, `'gone'`, `'respawn'`, `'crash'`, `'flip'`, `'launch'`, `'mine'`, `'lock'`, `'overheat'` or `'pickup'`.
+- `hit` events with `v: -1, veh: id`, for the hit marker.
+
+### Bots
+
+- **Mode hooks.** `rules.vehicleGoal(S, p, e, brain) → { x, z, r, hold } | null` says where a bot driver goes. `rules.passengerOut(S, p, e, brain) → bool` says when a passenger gets out. To get a bot in, `bots.goal` returns a goal with `use: true` at the vehicle, as for any `use`. `rules.botTweak(S, brain, inp)` has the last word on the input, for example to switch to the launcher against vehicles.
+- **Riding.** `Entities.botRide` runs first in `Bot.think` for a seated bot:
+  - A driver gets `BotDriver.drive(e, goal, inp, p)`, which fills the input record.
+  - Gunners and shooting passengers fall through to the usual brain, which aims and shoots.
+  - Other passengers move to a free gun or to an empty driver seat.
+  - Everyone bails out of a burning or overturned vehicle.
+- **Driver interface.** `BotDriver(S).drive(vehicle, goal, inp, player)` fills `mz/mx/jump/sprint`. It plans on the `'drive'` layer of `S.nav` when there is one, then smooths the path. It slows into bends, feels ahead with whisker rays, reverses out when stuck and brakes on arrival. A flying or floating vehicle supplies its own driver with the same signature.
+- **Nav on terrain.** `rules.nav = (S) => terrainNav(S.map, S.world)` replaces the box nav with a 3–6 m grid that has `walk` and `drive` layers. It has the interface `Bot.follow` uses (`n`, `x/y/z`, `nearest`, `path`), plus `clearLine` and `free`.
+
+### Wire vehicles into a mode
+
+| Hook | What to call |
+|---|---|
+| `rules.init` | `new Entities(S)`. This sets `S.ents` and registers the hittable. Then call `addPad(...)`, `add(new Kind(S, {...}))` and `addPickup(...)`. |
+| `rules.post` | `S.ents.step(dt)`. |
+| `rules.use` | `if (pressed) S.ents.use(p)`. |
+| `rules.nav` | `terrainNav`, on big terrain maps. |
+| `net` | `snap: (S) => ({ ..., e: S.ents.pack() })` and `apply: (S, d) => S.ents.unpack(d.e)`. |
+| `hud` | `vehPanel`, `vehPrompt`, `vehTags` and `vehRadar` from `vehicles/hud.js`. |
+| `view` | A plugin that calls `attach(view, S)` from `vehicles/view.js` and forwards `update` / `onEvent` / `dispose`. |
+
+### Net snapshot fields and guest prediction
+
+`S.ents.pack()` returns `{ V, R, M, P, L, D }`:
+
+| Field | Contents |
+|---|---|
+| `V[i]` | `[id, kind, flags (alive \| gone<<1), team, ...NET, seats, guns]`. `Vehicle.NET` is x, y, z, yaw, pitch, roll, vx, vy, vz, hp, throttle, steer, flipT, burnT. `seats` holds a player index or -1 per seat. `guns` holds `[yaw, pitch, heat, overheated]` per seat (0 = no gun). |
+| `R` | Rockets: `[id, x, y, z, vx, vy, vz, lock, owner]`. |
+| `M` | Mines: `[id, team, x, y, z, armed, owner]`. |
+| `P` | Pickup timers. |
+| `L` | Locks: `[player, vehicle, t]`. |
+| `D` | Pad timers. |
+
+`unpack` creates missing vehicles from `VEHICLE_TYPES` and rebuilds every `p.ride` from the seats, so the host decides who sits where.
+
+**Guest prediction and reconciliation.**
+1. In `AsGuest.predict`, a seated guest goes through `S.ents.predictRide(p, inp)`. The seat logic runs locally. For the drive seat, the vehicle itself is stepped with the same `mapInput` + `step` the host runs.
+2. On each snapshot, `preSnap` remembers the predicted pose, and the snapshot overwrites the vehicle.
+3. The pending inputs are replayed, which steps the vehicle again.
+4. `postSnap` turns the difference between the old and new pose into `e.err`.
+5. `frame(dt, me)` eases that error away in about 100 ms, so small corrections are invisible. A jump of more than 4 m snaps.
+
+Vehicles the guest does not drive are extrapolated from their last snapshot velocity (up to 0.3 s) and eased, and their riders sit on the displayed pose. A mounted gun is predicted only for the guest's own gun seat; all shots come from the host.
+
+### Shared hooks added for vehicles
+
+| File | Hook |
+|---|---|
+| `sim.js` | `rules.nav`. `stepPlayer` calls `S.ents.ride` for riders. `w.launch` in `fire`. Hitscan and explode skip `ride.hidden`. |
+| `bots.js` | `S.ents.botRide` at the start of `think`, `rules.botTweak` at the end. |
+| `online.js` | `predictRide`, `preSnap` / `postSnap`. Shot events with `veh` are not filtered as the guest's own. |
+| `game.js` | `rideInput`, `S.ents.frame`, `rideCamera`, `rideStop`. |
+| `hud.js` | `def.hud.top`, `def.hud.radarZoom`. |
+| `input.js` | Digit5 → slot 2. |
+| `models.js` | `WEAPON_MODELS[id]`, for first-person models of new weapons. |
+| `view.js` | No figure for hidden riders. |
+
+**Tests.** `tools/assalto-veicoli-test.mjs` defines its own test vehicle, map and mode. It covers physics invariants, seats, damage states, weapons, the bot driver and online guest driving. Copy it as the template for a new vehicle type.
 
 ## Net snapshot fields
 
@@ -122,6 +305,7 @@ Entity events are `{ k: 'ent', what: 'enter'|'leave'|'destroyed', ... }`. They a
 | `tools/assalto-test.mjs` | Node unit/sim tests: movement, weapons, modes, bots finishing matches, determinism, online over an in-memory room, zombie mode, extensions. Copy a `section(...)` block. | `node tools/assalto-test.mjs` |
 | `tools/assalto-e2e.mjs` | Playwright on a built preview: every menu mode on desktop and phone landscape. | `node tools/assalto-e2e.mjs <url> <outDir>` |
 | `tools/assalto-net-e2e.mjs` | Two browser pages playing online. | `node tools/assalto-net-e2e.mjs <url>` |
+| `tools/assalto-veicoli-test.mjs` | Vehicle framework: physics invariants, seats, damage states, weapons, bot driver, guest driving online. Template for a new vehicle type. | `node tools/assalto-veicoli-test.mjs` (`ONLY=fisica` for one section) |
 | `tools/assalto-zombi-e2e.mjs` | Template for a mode with a view plugin and online co-op. | `node tools/assalto-zombi-e2e.mjs <url> <outDir>` |
 | `tools/assalto-shot.mjs` | Screenshots. | |
 

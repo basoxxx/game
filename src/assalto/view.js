@@ -363,7 +363,7 @@ export class AssaltoView {
     const F = this.fig; for (const k in F) F[k].begin();
     S.players.forEach((p, i) => {
       const a = this.anim[i];
-      if (i === me && ((cs.fp && p.alive) || p.down)) return;
+      if ((i === me && ((cs.fp && p.alive) || p.down)) || p.ride?.hidden) return;
       if (!p.alive && !p.down) { if (a.dieT < 0 || a.dieT > 0.6) return; a.dieT += dt; }
       const sp = Math.hypot(p.vx, p.vz);
       a.walk += ((p.ground ? Math.min(1, sp / 4.5) : 0.3) - a.walk) * Math.min(1, dt * 10);

@@ -117,7 +117,7 @@ export class AsGuest {
       if (this.cur && d.n < this.cur.n) return; // late packet
       const t = nowMs(); if (this.cur) this.gap = this.gap * 0.8 + Math.min(250, t - this.curAt) * 0.2;
       this.prev = this.cur; this.cur = d; this.curAt = t; this.got++; this.fresh = true;
-    } else if (k === 'ev' && Array.isArray(d)) { for (const e of d) if (!(OWN.has(e.k) && e.p === this.me)) this.evq.push(e); }
+    } else if (k === 'ev' && Array.isArray(d)) { for (const e of d) if (!(OWN.has(e.k) && e.p === this.me && !e.veh)) this.evq.push(e); }
     else if (k === 'end') this.onEnd?.(d);
   }
   get ready() { return !!this.cur; }
@@ -138,7 +138,8 @@ export class AsGuest {
     const jumpP = pressed(1, inp.jump), reloadP = pressed(2, inp.reload), nadeP = pressed(4, inp.nade), fireP = pressed(8, inp.fire);
     p.yaw = inp.yaw; p.pitch = Math.max(-1.45, Math.min(1.45, inp.pitch));
     const frozen = M.frozen(p);
-    M.move(p, frozen ? 0 : inp.mx, frozen ? 0 : inp.mz, inp, jumpP && !frozen);
+    if (p.ride && M.ents) inp = M.ents.predictRide(p, inp);   // a seat; the vehicle it drives is predicted too
+    else M.move(p, frozen ? 0 : inp.mx, frozen ? 0 : inp.mz, inp, jumpP && !frozen);
     if (!live) { M.ev.length = n; return; }
     if (inp.slot >= 0 && inp.slot !== p.cur) M.select(p, inp.slot);
     if (inp.next) M.cycle(p, inp.next > 0 ? 1 : -1);
@@ -152,7 +153,7 @@ export class AsGuest {
     const M = this.M, me = this.me, b = this.cur, a = this.prev, p = M.players[me];
     if (this.fresh) {
       this.fresh = false;
-      const ox = p.x, oy = p.y, oz = p.z, wasAlive = p.alive, prevBits = p.prev;
+      const ox = p.x, oy = p.y, oz = p.z, wasAlive = p.alive, prevBits = p.prev, veh = M.ents?.preSnap(me);
       M.applySnapshot(b, me);
       // replay the inputs the host has not consumed yet (movement only)
       const ack = b.a?.[me] | 0, at = this.ring.buf.find((x) => x.seq === ack);
@@ -161,6 +162,7 @@ export class AsGuest {
       p.prev = (prevBits & ~1) | (at && at.input[4] & 4 ? 1 : 0);
       if (p.alive) for (const x of this.ring.pending()) this.predict(unpackInput(x, this.tmp), false);
       p.prev = prevBits;
+      M.ents?.postSnap(me, veh);
       if (wasAlive && p.alive) {
         const ex = ox - p.x, ey = oy - p.y, ez = oz - p.z;
         if (Math.hypot(ex, ey, ez) < 2) { this.err.x += ex; this.err.y += ey; this.err.z += ez; } else this.err.x = this.err.y = this.err.z = 0;

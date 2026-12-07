@@ -50,6 +50,7 @@ export class AssaltoInput {
         const n = +c.slice(5) - 1;
         if (this.o.buyOpen?.()) { this.slot = n; return; }   // the game reads it as a shop item
         if (n <= 3) this.slot = [0, 1, 3, 4][n];           // 1 main, 2 pistol, 3 knife, 4 grenades
+        if (n === 4) this.slot = 2;                        // 5 gear (launcher, mines: vehicles/weapons.js)
       }
       if (c === 'KeyV') this.slot = 3;
       if (c === 'KeyQ') this.slot = -2;
