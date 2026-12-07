@@ -107,6 +107,7 @@ export class AssaltoSim {
       const p = P[i];
       let inp = inputs[i];
       if (p.bot || !inp) { inp = this.tmp; if (p.bot && p.brain) p.brain.think(inp); else Object.assign(inp, blankInput(), { yaw: p.yaw, pitch: p.pitch }); }
+      Object.assign(p.inp ||= blankInput(), inp);   // the last input, for entities a player drives (vehicles/base.js)
       this.stepPlayer(p, inp);
     }
     this.stepNades();

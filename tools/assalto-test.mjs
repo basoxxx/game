@@ -488,6 +488,35 @@ section('Zombi: ondate, economia, rianimazione, IA, rete');
   }
 }
 
+section('estensioni: entità/veicoli, terreno, mappe registrate');
+{
+  const { Vehicle, Entities, registerVehicle } = await import('../src/assalto/vehicles/base.js');
+  const { makeTerrain, registerMap } = await import('../src/assalto/maps.js');
+  class Carretto extends Vehicle { static kind = 'carretto'; static size = [1, 1.4, 1.8]; step(dt) { this.yaw += this.steer * dt; this.x -= Math.sin(this.yaw) * this.throttle * 8 * dt; this.z -= Math.cos(this.yaw) * this.throttle * 8 * dt; } }
+  registerVehicle(Carretto);
+  const mk = () => { const S = new AssaltoSim({ seed: 3, mode: 'allenamento', map: 'poligono', players: [{ name: 'Tu' }] }); S.ents = new Entities(S); return S; };
+  const S = mk(), p = S.players[0];
+  const car = S.ents.add(new Carretto(S, { x: p.x + 1.5, y: p.y, z: p.z }));
+  ok(S.ents.use(p) && p.ride?.ent === car.id && car.seats[0] === 0, 'E enters the free seat');
+  const inp = { ...blankInput(), mz: 1, yaw: p.yaw };
+  for (let i = 0; i < 60; i++) { S.step(DT, [inp]); S.ents.step(DT); }
+  ok(car.throttle === 1 && Math.hypot(p.x - car.seatPos(0).x, p.z - car.seatPos(0).z) < 1e-6, 'the driver input moves the vehicle and carries the seat');
+  const cam = car.camera(0, 0, 0); ok(Number.isFinite(cam.x) && cam.y > car.y, 'third-person camera hook');
+  const H = S.hittables[S.hittables.length - 1], r = H.ray(car.x, car.y + 0.7, car.z + 10, 0, 0, -1, 50);
+  ok(r && Math.abs(r.t - (10 - 1.8)) < 1e-6, 'shots hit the vehicle through S.hittables');
+  H.damage(r.id, 1e4, p, 'test'); ok(!car.alive && S.ev.some((e) => e.k === 'ent' && e.what === 'destroyed'), 'a vehicle can be destroyed');
+  const G = mk(); G.ents.unpack(S.ents.pack()); const c2 = G.ents.get(car.id);
+  ok(c2 instanceof Carretto && c2.x === Math.round(car.x * 1000) / 1000 && !c2.alive && c2.seats[0] === 0, 'pack/unpack rebuilds the vehicle on the guest');
+  ok(S.ents.use(p) && !p.ride, 'E again leaves the seat');
+  const T = makeTerrain(65, 65, 2, (x, z) => 3 + Math.sin(x / 20) * 2 + z * 0.02);
+  registerMap('collina', () => ({ id: 'collina', W: 128, D: 128, boxes: [], spawns: [[[20, 0, 20, 0]], [[100, 0, 100, 0]]], ffa: [[60, 0, 60, 0]], terrain: T, sky: ['#9fd0f0', '#e8f2f6'], fog: ['#cfe3ee', 60, 300], sun: [0.5, 1, 0.3], ground: 'grass' }));
+  const S3 = new AssaltoSim({ seed: 1, mode: 'tutti', map: 'collina', players: [{ name: 'Tu' }] });
+  const g = S3.world.ground(40, 40), q = S3.players[0];
+  ok(Math.abs(g - (3 + Math.sin(2) * 2 + 0.8)) < 0.05, 'terrain heightfield sampling');
+  q.x = 40; q.z = 40; q.y = 20; for (let i = 0; i < 180; i++) S3.step(DT, [blankInput()]);
+  ok(Math.abs(q.y - S3.world.ground(q.x, q.z)) < 0.05, 'players stand on the terrain of a registered map');
+}
+
 section('sfida del giorno, livelli, store');
 {
   const d1 = dailySpec(new Date(2026, 3, 1)), d2 = dailySpec(new Date(2026, 3, 1)), d3 = dailySpec(new Date(2026, 3, 2));

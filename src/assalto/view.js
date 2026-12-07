@@ -260,7 +260,11 @@ export class AssaltoView {
     });
     // ground
     const GD = GROUND[map.ground] || GROUND.asphalt, pad = 60;
-    const gg = new THREE.PlaneGeometry(map.W + pad * 2, map.D + pad * 2); gg.rotateX(-Math.PI / 2); gg.translate(map.W / 2, 0, map.D / 2);
+    const T = map.terrain;   // large maps: a heightfield { w, d, res, h: Float32Array(w*d) } (see makeTerrain in maps.js)
+    const gg = T ? new THREE.PlaneGeometry((T.w - 1) * T.res, (T.d - 1) * T.res, T.w - 1, T.d - 1) : new THREE.PlaneGeometry(map.W + pad * 2, map.D + pad * 2);
+    gg.rotateX(-Math.PI / 2);
+    if (T) { gg.translate((T.w - 1) * T.res / 2, 0, (T.d - 1) * T.res / 2); const P = gg.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, T.h[i]); gg.computeVertexNormals(); }
+    else gg.translate(map.W / 2, 0, map.D / 2);
     const gm = low ? new THREE.MeshStandardMaterial({ color: GD[0], roughness: GD[2] }) : triMat(GD[1], { color: GD[0], roughness: GD[2], scale: GD[3], key: 'asg' + map.ground });
     const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = this.tier === 'high'; this.scene.add(ground);
     if (map.water) {

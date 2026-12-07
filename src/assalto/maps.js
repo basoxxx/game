@@ -281,7 +281,20 @@ function lunapark() {
   };
 }
 
+// Large outdoor maps (optional "terrain" type): a heightfield of w x d samples every `res` metres, row-major
+// (z rows, x columns), read by World.ground() for movement / rays and drawn by the view as one displaced mesh.
+// fn(x, z) gives the height in metres. Put it on map data as `terrain`; boxes then sit on top as usual
+// (give them a0 y = makeTerrain's height at their footprint). Example:
+//   terrain: makeTerrain(257, 257, 4, (x, z) => 6 * Math.sin(x / 90) * Math.cos(z / 70)), W: 1024, D: 1024
+export function makeTerrain(w, d, res, fn) {
+  const h = new Float32Array(w * d);
+  for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) h[z * w + x] = fn(x * res, z * res);
+  return { w, d, res, h };
+}
+
 const BUILD = { porto, borgo, uffici, poligono, lunapark };
 const cache = {};
 export function getMap(id) { return cache[id] || (cache[id] = (BUILD[id] || porto)()); }
+// another package (or a mode) can add a map at runtime: registerMap('isola', () => ({ id: 'isola', W, D, boxes, ... }))
+export function registerMap(id, build) { BUILD[id] = build; delete cache[id]; if (!MAP_BUILDERS.includes(id)) MAP_BUILDERS.push(id); }
 export const MAP_BUILDERS = Object.keys(BUILD);
