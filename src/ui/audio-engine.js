@@ -1787,3 +1787,26 @@ export const dsfx = {
   gate() { if (!dfree('dgt', 60)) return; const t = now(); bell(mtof(84), t, 0.25, 0.03, { ratio: 2, index: 0.5 }); bell(mtof(91), t + 0.07, 0.3, 0.025, { ratio: 2, index: 0.5 }); },
 };
 for (const k of Object.keys(dsfx)) { const f = dsfx[k]; dsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('dsfx', k, e); } }; }
+
+// ---------------------------------------------------------------------------
+// ALIENI (Assalto Baso, alien modes) — synth kit alsfx: energy bolts, the beam-down of a new alien, the sniper's
+// charge and shot, blink, dissolving into light, the gravity well, pickups, cloak and jetpack. v = loudness, p = pan.
+// ---------------------------------------------------------------------------
+export const alsfx = {
+  beam(p = 0, v = 0.6) { if (!afree('beam', 120)) return; const t = now(); osc('sine', 300, t, 0.7, 0.04 * v, { slide: 3.2, slideT: 0.6, pan: p }); osc('triangle', 900, t + 0.1, 0.5, 0.015 * v, { slide: 0.5, pan: p }); },
+  bolt(p = 0, v = 0.6, big = false) { if (!afree('abolt' + (big ? 'b' : ''), 45)) return; const t = now(); osc('sawtooth', big ? 260 : 700, t, big ? 0.3 : 0.14, 0.035 * v, { slide: 0.3, cut: 3500, pan: p }); osc('sine', big ? 90 : 160, t, 0.12, 0.05 * v, { slide: 0.5, pan: p }); },
+  charge(p = 0, v = 0.6) { if (!afree('achg', 200)) return; const t = now(); osc('sine', 260, t, 0.5, 0.03 * v, { slide: 3, slideT: 0.5, pan: p }); osc('square', 520, t, 0.5, 0.01 * v, { slide: 2.5, cut: 2400, pan: p }); },
+  lock() { if (!afree('alock', 600)) return; const t = now(); [0, 0.18, 0.36].forEach((d, i) => osc('square', 1500 + i * 220, t + d, 0.06, 0.03, { cut: 4000 })); },
+  snipe(p = 0, v = 1) { const t = now(); duck(0.3, 0.5, ['music']); osc('sawtooth', 1800, t, 0.3, 0.06 * v, { slide: 0.15, cut: 5000, pan: p }); nz(0.35, 0.1 * v, { t, type: 'highpass', f: 2500, sweep: 700, pan: p, rev: 0.3 }); osc('sine', 80, t, 0.3, 0.12 * v, { slide: 0.4, pan: p }); },
+  blink(p = 0, v = 0.6) { if (!afree('ablink', 90)) return; const t = now(); osc('sine', 2400, t, 0.18, 0.035 * v, { slide: 0.2, pan: p }); nz(0.15, 0.04 * v, { t, f: 3500, q: 2, sweep: 600, pan: p }); },
+  dissolve(p = 0, v = 0.6) { if (!afree('adis', 40)) return; const t = now(); osc('sine', 500, t, 0.4, 0.035 * v, { slide: 3.5, slideT: 0.35, pan: p }); bell(mtof(88 + Math.floor(rnd(0, 6))), t + 0.05, 0.3, 0.02 * v, { ratio: 3, index: 0.8, pan: p }); },
+  shield(p = 0, v = 0.6) { if (!afree('ashield', 80)) return; const t = now(); bell(rnd(500, 700), t, 0.4, 0.03 * v, { ratio: 2.7, index: 1.5, pan: p }); nz(0.25, 0.03 * v, { t, f: 2000, q: 1, sweep: 5000, pan: p }); },
+  zip(p = 0, v = 0.6) { if (!afree('azip', 80)) return; nz(0.1, 0.04 * v, { f: 2800, q: 2, sweep: 6000, pan: p }); },
+  stomp(p = 0, v = 1) { const t = now(); duck(0.4, 0.7, ['music']); osc('sine', 55, t, 0.7, 0.2 * v, { slide: 0.4, pan: p }); nz(0.7, 0.14 * v, { t, type: 'lowpass', f: 700, sweep: 90, a: 0.004, pan: p, rev: 0.2 }); },
+  well(p = 0, v = 0.8) { const t = now(); osc('sine', 700, t, 0.9, 0.05 * v, { slide: 0.18, slideT: 0.8, pan: p }); osc('triangle', 120, t, 1.2, 0.06 * v, { slide: 2, slideT: 1.0, pan: p }); },
+  wellEnd(p = 0, v = 0.8) { const t = now(); osc('sine', 110, t, 0.6, 0.12 * v, { slide: 0.3, pan: p }); nz(0.4, 0.09 * v, { t, type: 'lowpass', f: 1600, sweep: 150, pan: p }); },
+  pick(k = '') { const t = now(); const base = k === 'cura' ? 76 : k === 'gravita' ? 64 : k === 'munizioni' ? 72 : 79; [0, 4, 7].forEach((n, i) => bell(mtof(base + n), t + i * 0.06, 0.4, 0.03, { ratio: 2.5, index: 0.9 })); },
+  cloak(on = true, p = 0, v = 0.7) { const t = now(); osc('sine', on ? 900 : 300, t, 0.5, 0.035 * v, { slide: on ? 0.25 : 3, slideT: 0.45, pan: p }); nz(0.4, 0.03 * v, { t, f: 4000, q: 1, sweep: on ? 500 : 6000, pan: p }); },
+  jet(p = 0, v = 0.5) { if (!afree('ajet', 110)) return; nz(0.14, 0.04 * v, { type: 'lowpass', f: 900, sweep: 300, pan: p, voice: 'low' }); },
+};
+for (const k of Object.keys(alsfx)) { const f = alsfx[k]; alsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('alsfx', k, e); } }; }

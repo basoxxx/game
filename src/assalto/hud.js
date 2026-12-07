@@ -93,7 +93,7 @@ export class AssaltoHud {
     this.set('ar', E.ar.querySelector('b'), String(Math.ceil(p.armour)));
     this.cls('arv', E.ar, 'off', p.armour <= 0);
     const arw = `${Math.min(100, p.armour)}%`; if (this.cache.arw !== arw) { this.cache.arw = arw; E.ar.querySelector('i').style.width = arw; }
-    const money = S.mode === 'bomba' ? `${p.credits.toLocaleString('it-IT')} cr` : S.zb ? `${Math.floor(p.pts).toLocaleString('it-IT')} punti` : '';
+    const money = S.mode === 'bomba' ? `${p.credits.toLocaleString('it-IT')} cr` : S.zb || S.def.coop ? `${Math.floor(p.pts).toLocaleString('it-IT')} punti` : '';
     this.set('money', E.money, money);
     // ammo
     const id = S.curId(p), g = S.curGun(p);
@@ -135,8 +135,8 @@ export class AssaltoHud {
   top() {
     const S = this.sim, E = this.E, p = S.players[this.me];
     let a = '', as = '', b = '', bs = '', c = '', cs = '';
-    const mt = S.def.hud?.top?.(S, p);
-    if (mt) [a, as, b, bs, c, cs] = mt;
+    const HT = S.def.hud?.top?.(S, p);   // a mode can write its own header (Alieni)
+    if (HT) [a, as, b, bs, c, cs] = HT;
     else if (S.mode === 'bomba') {
       const atk = S.atk;
       a = String(S.score[0]); as = `${TEAMS[0].name}${atk === 0 ? ' · attacco' : ' · difesa'}`; b = String(S.score[1]); bs = `${TEAMS[1].name}${atk === 1 ? ' · attacco' : ' · difesa'}`;
@@ -218,13 +218,13 @@ export class AssaltoHud {
     if (this.cache.tags !== h) { this.cache.tags = h; this.E.tags.innerHTML = h; }
   }
   board() {
-    const S = this.sim, bomba = S.mode === 'bomba', zb = !!S.zb;
+    const S = this.sim, bomba = S.mode === 'bomba', zb = !!S.zb || !!S.def.coop;
     const row = (q) => `<tr class="${q.i === this.me ? 'me' : ''} ${q.alive ? '' : 'out'}"><td><i style="background:${this.color(q.i)}"></i>${esc(this.name(q.i))}${q.bot ? ' <small>bot</small>' : ''}</td><td>${q.kills}</td><td>${q.deaths}</td><td>${q.assists}</td>${bomba ? `<td>${q.credits}</td>` : ''}${zb ? `<td>${Math.floor(q.pts)}</td>` : ''}<td>${this.o.ping?.(q.i) ?? ''}</td></tr>`;
     const head = `<tr><th>Giocatore</th><th>E</th><th>U</th><th>A</th>${bomba ? '<th>Crediti</th>' : ''}${zb ? '<th>Punti</th>' : ''}<th></th></tr>`;
     const sorted = (L) => [...L].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     let html = `<h3>${esc(MODES[S.mode]?.name || 'Classifica')} · ${esc(S.map.id === 'poligono' ? 'Poligono' : (S.mapName || ''))}</h3>`;
     if (S.ffa || zb) html += `<table>${head}${sorted(S.players).map(row).join('')}</table>`;
-    else for (const t of [0, 1]) html += `<div class="as-bt" style="--c:${TEAMS[t].color}"><h4>${TEAMS[t].name} <b>${S.score[t]}</b></h4><table>${head}${sorted(S.players.filter((q) => q.team === t)).map(row).join('')}</table></div>`;
+    else for (const t of [0, 1]) html += `<div class="as-bt" style="--c:${TEAMS[t].color}"><h4>${S.def.teamNames?.[t] || TEAMS[t].name} <b>${S.score[t]}</b></h4><table>${head}${sorted(S.players.filter((q) => q.team === t)).map(row).join('')}</table></div>`;
     if (this.cache.board !== html) { this.cache.board = html; this.E.board.innerHTML = html; }
   }
   buyMenu(force) {

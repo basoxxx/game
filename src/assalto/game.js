@@ -34,7 +34,7 @@ export class AssaltoGame {
     const o = this.o, root = this.root;
     root.classList.add('dz-root', 'as-live');
     root.innerHTML = '<canvas class="as-cv"></canvas>';
-    const S = this.sim = new AssaltoSim({ seed: this.seed, mode: o.mode, map: o.map, players: o.players, diff: o.diff, target: o.target, timeLimit: o.timeLimit, daily: o.daily, drill: o.drill, primary: o.primary, gadgets: o.gadgets, course: o.course });
+    const S = this.sim = new AssaltoSim({ seed: this.seed, mode: o.mode, map: o.map, players: o.players, diff: o.diff, target: o.target, timeLimit: o.timeLimit, daily: o.daily, drill: o.drill, primary: o.primary, gadgets: o.gadgets, course: o.course, mission: o.mission });
     S.mapName = o.mapName || '';
     const me = this.me, p = S.players[me];
     this.yaw = p.yaw; this.pitch = 0;
