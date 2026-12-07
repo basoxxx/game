@@ -132,6 +132,8 @@ export class Bot {
       }
     }
     inp.yaw = yaw; inp.pitch = Math.max(-1.2, Math.min(1.2, pitch)); inp.mx = mx; inp.mz = mz;
+    // a mode may refine the decision (melee fighting, patrols...): S.def.bots.think(S, p, brain, inp)
+    S.def.bots?.think?.(S, p, this, inp);
     S.rules.botTweak?.(S, this, inp);   // a mode's last word (gear, vehicles...)
     // stuck detection (moving but not getting anywhere)
     if ((S.tick + this.think0) % 30 === 0) {

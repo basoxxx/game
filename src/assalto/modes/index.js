@@ -17,8 +17,12 @@ import allenamento from './allenamento.js';
 import bomba from './bomba.js';
 import zombi from './zombi.js';
 import conquista from './conquista.js';
+import droni from './droni.js';
+import pilota from './pilota.js';
 import { alieni, invasione, umani } from './alieni.js';
+import { NINJA_MODES } from '../ninja/modes.js';   // melee packs (src/assalto/melee/): ombre, infiltrazione, dojo...
+import { SAMURAI_MODES } from '../samurai/modes.js';   // duello, assedio, ronin, samurai-ninja
 
-export const MODE_DEFS = { squadre, tutti, sfida, allenamento, bomba, zombi, alieni, invasione, umani, conquista };
+export const MODE_DEFS = { squadre, tutti, sfida, allenamento, bomba, zombi, alieni, invasione, umani, conquista, droni, pilota, ...NINJA_MODES, ...SAMURAI_MODES };
 export function registerMode(def) { MODE_DEFS[def.id] = def; }
 export const modeDef = (id) => MODE_DEFS[id] || squadre;

@@ -2,6 +2,7 @@
 // attenuation and stereo pan from the listener, plus controller rumble for the local player.
 import { asfx, alsfx, music } from '../ui/audio.js';
 import { rumble } from '../ui/gamepad.js';
+import { droneSound } from './drones/sound.js';
 import { WEAPONS } from './meta.js';
 
 const KIND = { vespa: 'pistol', zanzara: 'smg', grifone: 'rifle', tuono: 'shotgun', airone: 'sniper' };
@@ -51,6 +52,7 @@ export class AssaltoSound {
         case 'buy': if (e.p === me) asfx.buy(); break;
         case 'tgtdown': asfx.hit(e.head, true); break;
         case 'z': this.zombi(e, me, S); break;
+        case 'drone': case 'dshot': droneSound(this, e, me); break;
         case 'al': this.alieni(e, me, S); break;
       }
     } catch {}
