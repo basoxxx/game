@@ -146,6 +146,7 @@ export class AssaltoSim {
   }
   // ───────── movement
   move(p, mx, mz, inp, jump) {
+    if (this.rules.locomotion?.(this, p, inp, jump)) return;   // a mode's own movement (flying, gliding...)
     // a mode may take over (dodge, grapple...) or adjust (double jump, wall-run) the movement: true = done
     if (this.rules.move?.(this, p, mx, mz, inp, jump)) return;
     const W = this.world, dt = DT;
