@@ -221,7 +221,7 @@ export function attach(view, S) {
         if (!q.on) continue;
         const c = PICKS[q.k] ? hex(PICKS[q.k].color) : [1, 1, 1], bob = Math.sin(t * 2.4 + q.x) * 0.1;
         P.gem.put(q.x, q.y + 0.9 + bob, q.z, t * 1.6, 0.26, 0.36, 0.26, c[0] * 2.2, c[1] * 2.2, c[2] * 2.2, 0.3 * Math.sin(t), 0);
-        P.beam.put(q.x, q.y, q.z, 0, 0.4, 3.2, 0.4, c[0] * 0.8, c[1] * 0.8, c[2] * 0.8);
+        P.beam.put(q.x, q.y, q.z, 0, 0.2, 2.6, 0.2, c[0] * 0.7, c[1] * 0.7, c[2] * 0.7);
         P.ring.put(q.x, q.y + 0.05, q.z, 0, 0.7 + 0.08 * Math.sin(t * 3 + q.z), 1, 0.7 + 0.08 * Math.sin(t * 3 + q.z), c[0], c[1], c[2]);
       }
       // objectives
