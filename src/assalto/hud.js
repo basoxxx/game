@@ -135,7 +135,9 @@ export class AssaltoHud {
   top() {
     const S = this.sim, E = this.E, p = S.players[this.me];
     let a = '', as = '', b = '', bs = '', c = '', cs = '';
-    if (S.mode === 'bomba') {
+    const mt = S.def.hud?.top?.(S, p);
+    if (mt) [a, as, b, bs, c, cs] = mt;
+    else if (S.mode === 'bomba') {
       const atk = S.atk;
       a = String(S.score[0]); as = `${TEAMS[0].name}${atk === 0 ? ' · attacco' : ' · difesa'}`; b = String(S.score[1]); bs = `${TEAMS[1].name}${atk === 1 ? ' · attacco' : ' · difesa'}`;
       c = S.state === 'buy' ? mmss(S.stateT) : S.bomb?.state === 'planted' ? mmss(S.bomb.t) : S.state === 'post' ? '—' : mmss(S.roundT);

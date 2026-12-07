@@ -85,6 +85,8 @@ export const MODES = {
   bomba: { id: 'bomba', name: 'Bomba', short: 'Bomba', icon: 'burst', sub: 'Round senza rientro: le Volpi piazzano l’ordigno in un sito, i Corvi lo difendono o lo disinnescano. Crediti e acquisti tra un round e l’altro.', teams: true },
   allenamento: { id: 'allenamento', name: 'Allenamento', short: 'Poligono', icon: 'target', sub: 'Poligono di tiro: bersagli a scomparsa, precisione, colpi alla testa e tempi di reazione.', teams: false },
   sfida: { id: 'sfida', name: 'Sfida del giorno', short: 'Sfida', icon: 'calendar', sub: 'Uguale per tutti oggi: una mappa, un’arma e una regola speciale.', teams: false },
+  droni: { id: 'droni', name: 'Guerra di droni', short: 'Guerra di droni', icon: 'radio', sub: 'Dalla base comandi una flotta di droni: ricognitore, armato e due FPV esplosivi. Distruggi i tre ripetitori nemici, difendi i tuoi. Cambia drone al volo.', teams: true },
+  pilota: { id: 'pilota', name: 'Pilota di droni', short: 'Pilota di droni', icon: 'chequered', sub: 'Cronometro in prima persona: passa negli anelli con il drone da corsa su quattro percorsi. Medaglie e record.', teams: false },
   zombi: { id: 'zombi', name: 'Zombi', short: 'Zombi', icon: 'moon', sub: 'Ondate di non-morti al Luna Park Spento: da solo, con bot alleati o in co-op online da 2 a 4. Punti, cancelli, barricate, vantaggi e la cassa misteriosa.', teams: false },
 };
 export const DIFFS = {
@@ -134,6 +136,7 @@ export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
 export function matchXp(r) {
   if (!r) return 0;
   if (r.mode === 'allenamento') return Math.min(120, Math.round((r.score || 0) / 25));
+  if (r.mode === 'pilota') return Math.round(30 + (r.rings || 0) * 6 + (r.done ? 40 : 0) + [0, 120, 80, 50][r.medal || 0]);
   if (r.mode === 'zombi') return Math.round(30 + (r.waves || 0) * 25 + (r.kills || 0) * 2 + (r.boss || 0) * 100 + (r.daily ? 40 : 0));
   let x = 40 + (r.kills || 0) * 12 + (r.heads || 0) * 4 + (r.plants || 0) * 25 + (r.defuses || 0) * 30 + (r.won ? 80 : 0);
   if (r.mode === 'sfida' && r.won) x += 60;

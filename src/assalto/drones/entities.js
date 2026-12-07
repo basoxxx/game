@@ -112,8 +112,9 @@ export class Drone extends Entity {
     const fl = W.ground(this.x, this.z) + 0.04;
     if (this.y - r < fl) { this.y = fl + r; if (this.vy < 0) { impact = Math.max(impact, -this.vy); this.vy = 0; } }
     const mw = S.map.W, md = S.map.D;
-    if (this.x < 0.4) { this.x = 0.4; impact = Math.max(impact, Math.abs(this.vx)); this.vx = 0; } else if (this.x > mw - 0.4) { this.x = mw - 0.4; impact = Math.max(impact, Math.abs(this.vx)); this.vx = 0; }
-    if (this.z < 0.4) { this.z = 0.4; impact = Math.max(impact, Math.abs(this.vz)); this.vz = 0; } else if (this.z > md - 0.4) { this.z = md - 0.4; impact = Math.max(impact, Math.abs(this.vz)); this.vz = 0; }
+    // the edge of the map is a soft limit (the geofence): no crash
+    if (this.x < 0.4) { this.x = 0.4; this.vx = Math.max(0, this.vx); } else if (this.x > mw - 0.4) { this.x = mw - 0.4; this.vx = Math.min(0, this.vx); }
+    if (this.z < 0.4) { this.z = 0.4; this.vz = Math.max(0, this.vz); } else if (this.z > md - 0.4) { this.z = md - 0.4; this.vz = Math.min(0, this.vz); }
     if (this.y > 40) { this.y = 40; if (this.vy > 0) this.vy = 0; }
     if (predicted) return;
     // consequences
