@@ -584,6 +584,16 @@ function meleeMove(S, p, mx, mz, inp, jump) {
   if (m.hk) {
     m.hT += dt;
     const ty = p.y + 1.0, dx = m.hx - p.x, dy = m.hy - ty, dz = m.hz - p.z, d = Math.hypot(dx, dy, dz);
+    // near the edge (or stalled under it): pull up onto the ledge if there is room
+    const mantle = () => {
+      const ly = ledgeAt(S, p, m.hx, m.hz, m.hy);
+      if (ly == null || ly < p.y + 0.3 || d > 3.2) return false;
+      p.x = m.hx; p.z = m.hz; p.y = ly; p.vx = p.vy = p.vz = 0; p.ground = true;
+      m.hk = 0; m.hkCd = MCFG.hookCd; m.jumps = 0;
+      if (!S.mirror) S.ev.push({ k: 'mel', t: 'hook', p: p.i, on: 0 });
+      return true;
+    };
+    if (d < 1.1 && p.alive && !m.stag && mantle()) return true;
     if (d < 1.1 || m.hT > MCFG.hookT || (jump && m.hT > 0.15) || !p.alive || m.stag > 0) {
       m.hk = 0; m.hkCd = MCFG.hookCd;
       p.vy = Math.max(p.vy * 0.5, 5.2); p.vx *= 0.6; p.vz *= 0.6; p.ground = false; m.jumps = 0;
@@ -594,7 +604,7 @@ function meleeMove(S, p, mx, mz, inp, jump) {
     p.vx += (dx / d * sp - p.vx) * k; p.vy += (dy / d * sp - p.vy) * k; p.vz += (dz / d * sp - p.vz) * k;
     const ox = p.x, oz = p.z;
     ownMove(S, p, p.vx, p.vz, true);
-    if (Math.hypot(p.x - ox, p.z - oz) < 0.01 && Math.abs(dy) < 0.6 && m.hT > 0.3) { m.hk = 0; m.hkCd = MCFG.hookCd; p.vy = 5.5; }
+    if (Math.hypot(p.x - ox, p.z - oz) < 0.01 && m.hT > 0.2 && !mantle() && (Math.abs(dy) < 0.6 || m.hT > 0.6)) { m.hk = 0; m.hkCd = MCFG.hookCd; p.vy = Math.max(p.vy, 0); }
     return true;
   }
   if (p.ground) { m.jumps = 0; m.wall = 0; m.wallT = 0; return false; }
@@ -656,6 +666,11 @@ function ownMove(S, p, vx, vz, fly = false) {
     else { p.y = ny; p.ground = false; }
   }
 }
+// a standing spot on top of the boxes at (x, z), not above yMax, with head room (null if none)
+function ledgeAt(S, p, x, z, yMax) {
+  const W = S.world, ly = W.boxTop(x, z, yMax, R, 1);
+  return W.overlaps(x - R, ly + 0.02, z - R, x + R, ly + (p.h || 1.8), z + R, 1) < 0 ? ly : null;
+}
 function grapple(S, p) {
   const m = p.m; if (m.hk || m.hkCd > 0 || m.act) return false;
   const c = Math.cos(p.pitch), dx = -Math.sin(p.yaw) * c, dy = Math.sin(p.pitch), dz = -Math.cos(p.yaw) * c, ey = S.eye(p);
@@ -664,7 +679,14 @@ function grapple(S, p) {
   m.hk = 1; m.hT = 0; m.hx = p.x + dx * (t - 0.35); m.hy = ey + dy * t; m.hz = p.z + dz * (t - 0.35);
   // a roof edge: aim just above the top so the ninja lands on it
   const top = S.world.y1[S.world.hit.i];
-  if (top - m.hy < 1.2 && S.world.hit.ny === 0) m.hy = top + 0.4;
+  // (a wall face or the underside of the eaves close below the top): look for a free spot on top, past the edge
+  if (top - m.hy < 1.6 && S.world.hit.ny <= 0) {
+    const h = Math.hypot(dx, dz) || 1, ux = dx / h, uz = dz / h, bx = p.x + dx * t, bz = p.z + dz * t;
+    for (let k = 0.45; k <= 2.1; k += 0.3) {
+      const lx = bx + ux * k, lz = bz + uz * k, ly = ledgeAt(S, p, lx, lz, top + 1.4);
+      if (ly != null && ly > top - 0.5) { m.hx = lx; m.hz = lz; m.hy = ly + 0.4; break; }
+    }
+  }
   p.ground = false;
   S.ev.push({ k: 'mel', t: 'hook', p: p.i, on: 1, x: m.hx, y: m.hy, z: m.hz });
   return true;

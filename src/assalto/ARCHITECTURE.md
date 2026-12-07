@@ -24,6 +24,8 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
 | `store.js` | Persistent progress and options. |
 | `models.js` | Procedural models. |
 | `melee/` | Shared melee core (blades, guard, parry, stamina, throwables, lock-on, bots, camera, view). See **Melee** below. |
+| `modes/menu.js`, `packs.js` | Menu packs: a group of modes behind one menu card (see **Add a mode pack**). `packs.js` imports each pack's menu module. |
+| `ninja/` | The Ninja pack: `maps.js` (Dojo del Pino, Villaggio dei Tetti), `stealth.js` (light, shadow, sight cones, hearing, memory), `modes.js` (Ombre, Infiltrazione, Duello al dojo, lessons), `menu.js` (the card). |
 
 **Render pipeline tiers.** Choose a tier with `new Pipeline(renderer, { tier, sr })`, then call `setScene` / `addOverlay` / `resize` / `render(dt)`.
 
@@ -50,6 +52,16 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
    - Extra targets go in `S.hittables.push({ ray, damage, blast })`. See `horde()` in `zombi.js`.
 2. **Register it.** Import it in `modes/index.js`, or call `registerMode(def)`.
 3. **Add it to the menu.** Add a `MODES[id]` entry in `meta.js`. Add it to `MENU` / `NET_MODES` in `src/screens/assalto.js` if it is playable from the menu or online.
+
+### Add a mode pack
+
+For a family of modes with its own card (Ninja, Samurai...), skip steps 3 above and register a pack instead:
+
+1. Spread the sim modes into `MODE_DEFS` in `modes/index.js` (e.g. `...NINJA_MODES`).
+2. Write `<pack>/menu.js`. It must stay light (no sim, no three.js) and call `registerPack({ id, icon, name, sub, info, modes, panel, run, net, results, record, achievements, hub })`. The shape is documented in `modes/menu.js`.
+3. Import it in `src/assalto/packs.js`.
+
+The menu splices one card per pack before "Allenamento". `panel(p, H)` builds the options with `H.pkSeg(title, key, list, cur)`, and the choices are saved in `p.pk['<pack>.<key>']`. `run` returns the match config. Modes with `net: true` join the online mode list, and `net()` returns the online config (`teams` gives a team per seat). `?mode=<sim mode id>` opens the pack with that mode chosen. The Baso Hub card lists `hub` entries and achievements.
 
 Templates: `zombi.js` (co-op PvE with its own entities, view plugin and net hooks), `bomba.js` (rounds and economy), `dm.js` (the smallest).
 
@@ -176,6 +188,8 @@ New gear goes in through `registerKit({ id, style, weapons, ammo, guard, stances
 | `tools/assalto-net-e2e.mjs` | Two browser pages playing online. | `node tools/assalto-net-e2e.mjs <url>` |
 | `tools/assalto-zombi-e2e.mjs` | Template for a mode with a view plugin and online co-op. | `node tools/assalto-zombi-e2e.mjs <url> <outDir>` |
 | `tools/assalto-melee-test.mjs` | The melee core: rules of a blow, swept hits, stances, throwables, bots-only duels, online. | `node tools/assalto-melee-test.mjs` |
+| `tools/assalto-ninja-test.mjs` | The Ninja pack: maps (free spawns, nav paths to every scroll and patrol leg), stealth rules, grapple / wall-run / double jump, Infiltrazione (scrolls, the guard's call and the gong, lives, escape), Ombre, lessons, bots-only matches, menu and online configs. | `node tools/assalto-ninja-test.mjs` |
+| `tools/assalto-ninja-e2e.mjs` | Ninja in the browser (desktop and phone landscape): card, panel, Infiltrazione, Ombre, dojo, lessons, plus Infiltrazione online on two pages. | `node tools/assalto-ninja-e2e.mjs <url> <outDir>` |
 | `tools/assalto-shot.mjs` | Screenshots. | |
 
 The e2e tests read the dev hook `window.__assalto` (`sim`, `game`, `step`, `render`, `hold`).

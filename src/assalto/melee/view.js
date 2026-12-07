@@ -90,6 +90,8 @@ export function attach(view, S) {
     gong: new Inst(group, new THREE.CylinderGeometry(0.5, 0.5, 0.06, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b98a3a', metalness: 0.85, roughness: 0.35 }), 8, { color: false }),
     post: new Inst(group, new THREE.BoxGeometry(0.12, 1, 0.12).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#5a3a26', roughness: 0.8 }), 32, { color: false }),
     cloth: new Inst(group, new THREE.BoxGeometry(0.7, 1.6, 0.03).translate(0.35, -0.8, 0), new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), 16),
+    // vision cones (Infiltrazione guards): a fan on the ground, built for a half-angle of 1 rad, scaled per guard
+    cone: new Inst(group, new THREE.CircleGeometry(1, 18, Math.PI / 2 - 1, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: low ? 0.1 : 0.14, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), 24, { order: 5 }),
   };
   // ───────── first-person blade
   const vm = new THREE.Group(); view.vmScene.add(vm);
@@ -303,6 +305,7 @@ export function attach(view, S) {
         else if (q.kind === 'zone') { const r = q.r || 3; MK.zone.put(q.x, q.y + 0.05, q.z, 0, r, 1, r, C.r, C.g, C.b); MK.fill.put(q.x, q.y + 0.04, q.z, 0, r * Math.max(0.02, q.p ?? 1), 1, r * Math.max(0.02, q.p ?? 1), C.r, C.g, C.b); }
         else if (q.kind === 'exit') { MK.beam.put(q.x, q.y, q.z, 0, q.r || 1.6, 5, q.r || 1.6, C.r * 0.8, C.g * 0.8, C.b * 0.8); MK.zone.put(q.x, q.y + 0.05, q.z, 0, q.r || 1.6, 1, q.r || 1.6, C.r, C.g, C.b); }
         else if (q.kind === 'gong') { MK.post.put(q.x - 0.65, q.y, q.z, q.yaw || 0, 1, 2.1, 1); MK.post.put(q.x + 0.65, q.y, q.z, q.yaw || 0, 1, 2.1, 1); MK.gong.put(q.x, q.y + 1.2 + (q.hit ? Math.sin(t * 30) * 0.03 : 0), q.z, q.yaw || 0); }
+        else if (q.kind === 'cone') { const r = q.r || 12, k = 0.6 + Math.min(1, q.p || 0) * 0.9; MK.cone.put(q.x, q.y + 0.07, q.z, q.yaw || 0, r * (q.fov || 1), 1, r, C.r * k, C.g * k, C.b * k); }
         else if (q.kind === 'flag') { MK.post.put(q.x, q.y, q.z, 0, 1, 3.6, 1); MK.cloth.put(q.x + 0.06, q.y + 3.5, q.z, q.yaw ?? t * 0.3, 1, 1, 1, C.r, C.g, C.b, 0, Math.sin(t * 2 + q.x) * 0.05); }
       }
       for (const k in MK) MK[k].end();

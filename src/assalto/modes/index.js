@@ -13,7 +13,8 @@ import { squadre, tutti, sfida } from './dm.js';
 import allenamento from './allenamento.js';
 import bomba from './bomba.js';
 import zombi from './zombi.js';
+import { NINJA_MODES } from '../ninja/modes.js';   // melee packs (src/assalto/melee/): ombre, infiltrazione, dojo...
 
-export const MODE_DEFS = { squadre, tutti, sfida, allenamento, bomba, zombi };
+export const MODE_DEFS = { squadre, tutti, sfida, allenamento, bomba, zombi, ...NINJA_MODES };
 export function registerMode(def) { MODE_DEFS[def.id] = def; }
 export const modeDef = (id) => MODE_DEFS[id] || squadre;

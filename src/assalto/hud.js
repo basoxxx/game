@@ -221,7 +221,7 @@ export class AssaltoHud {
     const row = (q) => `<tr class="${q.i === this.me ? 'me' : ''} ${q.alive ? '' : 'out'}"><td><i style="background:${this.color(q.i)}"></i>${esc(this.name(q.i))}${q.bot ? ' <small>bot</small>' : ''}</td><td>${q.kills}</td><td>${q.deaths}</td><td>${q.assists}</td>${bomba ? `<td>${q.credits}</td>` : ''}${zb ? `<td>${Math.floor(q.pts)}</td>` : ''}<td>${this.o.ping?.(q.i) ?? ''}</td></tr>`;
     const head = `<tr><th>Giocatore</th><th>E</th><th>U</th><th>A</th>${bomba ? '<th>Crediti</th>' : ''}${zb ? '<th>Punti</th>' : ''}<th></th></tr>`;
     const sorted = (L) => [...L].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-    let html = `<h3>${esc(MODES[S.mode]?.name || 'Classifica')} · ${esc(S.map.id === 'poligono' ? 'Poligono' : (S.mapName || ''))}</h3>`;
+    let html = `<h3>${esc(MODES[S.mode]?.name || S.def?.name || 'Classifica')} · ${esc(S.map.id === 'poligono' ? 'Poligono' : (S.mapName || ''))}</h3>`;
     if (S.ffa || zb) html += `<table>${head}${sorted(S.players).map(row).join('')}</table>`;
     else for (const t of [0, 1]) html += `<div class="as-bt" style="--c:${TEAMS[t].color}"><h4>${TEAMS[t].name} <b>${S.score[t]}</b></h4><table>${head}${sorted(S.players.filter((q) => q.team === t)).map(row).join('')}</table></div>`;
     if (this.cache.board !== html) { this.cache.board = html; this.E.board.innerHTML = html; }

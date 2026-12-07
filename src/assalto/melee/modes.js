@@ -19,7 +19,7 @@ export function meleeDef(d) {
   const rules = withMelee(d.rules, d.cfg || {});
   const think = d.bots?.think;
   return {
-    melee: true, figures: false, camera: meleeCamera, music: d.music || 'orda', local: false,
+    melee: true, figures: false, camera: meleeCamera, music: d.music || 'kumo', local: false,
     view: () => import('./view.js'),
     ...d,
     rules,
