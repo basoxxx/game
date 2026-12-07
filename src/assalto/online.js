@@ -22,11 +22,12 @@ import { navFor } from './nav.js';
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 export const SNAP_HZ = 20, SEND_HZ = 30;
 const BITS = ['fire', 'ads', 'jump', 'crouch', 'sprint', 'walk', 'reload', 'use', 'nade'];
-// compact input: [mx, mz, yaw, pitch, bits, slot, next, buy]
+// compact input: [mx, mz, yaw, pitch, bits, slot, next, buy, x] (x: the mode's extra action bits, see sim.js)
 export function packInput(r) {
   let b = 0; BITS.forEach((k, j) => { if (r[k]) b |= 1 << j; });
   const a = [Math.round(r.mx * 100), Math.round(r.mz * 100), Math.round(r.yaw * 1000), Math.round(r.pitch * 1000), b, r.slot, r.next | 0];
-  if (r.buy) a.push(String(r.buy).slice(0, 12));
+  if (r.buy || r.x) a.push(r.buy ? String(r.buy).slice(0, 12) : '');
+  if (r.x) a.push(r.x & 255);
   return a;
 }
 export function unpackInput(a, out = blankInput()) {
@@ -35,10 +36,11 @@ export function unpackInput(a, out = blankInput()) {
   out.mx = c(a[0] / 100, -1, 1); out.mz = c(a[1] / 100, -1, 1); out.yaw = wrapA((+a[2] || 0) / 1000); out.pitch = c(a[3] / 1000, -1.5, 1.5);
   const b = a[4] | 0; BITS.forEach((k, j) => { out[k] = !!(b & (1 << j)); });
   out.slot = Number.isInteger(a[5]) && a[5] >= -1 && a[5] <= 4 ? a[5] : -1; out.next = Math.sign(a[6] | 0); out.buy = typeof a[7] === 'string' ? a[7] : '';
+  out.x = (a[8] | 0) & 255;
   return out;
 }
 // the events the guests need (cosmetic or HUD); the high-rate ones are rounded
-const NET_EV = new Set(['shot', 'impact', 'hit', 'kill', 'spawn', 'step', 'land', 'jump', 'throw', 'bounce', 'boom', 'smoke', 'plant', 'defuse', 'bombboom', 'bombdrop', 'bombpick', 'round', 'roundEnd', 'go', 'over', 'half', 'buy', 'knife', 'clang', 'reload', 'reloaded', 'switch', 'empty', 'tgtdown', 'z', 'ent']);
+const NET_EV = new Set(['shot', 'impact', 'hit', 'kill', 'spawn', 'step', 'land', 'jump', 'throw', 'bounce', 'boom', 'smoke', 'plant', 'defuse', 'bombboom', 'bombdrop', 'bombpick', 'round', 'roundEnd', 'go', 'over', 'half', 'buy', 'knife', 'clang', 'reload', 'reloaded', 'switch', 'empty', 'tgtdown', 'z', 'ent', 'mel']);
 const rnd = (e) => { const o = {}; for (const k in e) { const v = e[k]; o[k] = typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v; } return o; };
 
 export class AsHost {
@@ -67,7 +69,7 @@ export class AsHost {
       const Q = this.q[i];
       for (const a of list) Q.push(a);
       // far behind (a stall): fold the extra inputs, keeping their presses
-      while (Q.length > 8) { const a = Q.shift(), b = Q[0]; if (Array.isArray(a) && Array.isArray(b)) { b[4] |= a[4] & (4 | 64 | 256); if (a[5] >= 0 && b[5] < 0) b[5] = a[5]; if (a[7] && !b[7]) b[7] = a[7]; } this.cons[i]++; }
+      while (Q.length > 8) { const a = Q.shift(), b = Q[0]; if (Array.isArray(a) && Array.isArray(b)) { b[4] |= a[4] & (4 | 64 | 256); if (a[5] >= 0 && b[5] < 0) b[5] = a[5]; if (a[7] && !b[7]) b[7] = a[7]; if (a[8]) { while (b.length < 8) b.push(b.length === 7 ? '' : 0); b[8] = (b[8] | 0) | a[8]; } } this.cons[i]++; }
       if (this.gone.has(i)) this.away(i, false);
     } else if (k === 'hi') { this.acc.last[seat] = 0; this.room.sendTo?.(seat, 'w', this.snapshot()); }
   }

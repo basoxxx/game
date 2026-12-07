@@ -150,7 +150,7 @@ export class AssaltoView {
       });
       bulbs.end();
     }
-    if (this.tier !== 'low') applyHDRI(r, scene, HDRI[map.id] || 'day', { background: true, intensity: map.night ? 0.35 : 0.75 }).then((ok) => { if (ok && map.night) scene.backgroundIntensity = 0.5; });
+    if (this.tier !== 'low') applyHDRI(r, scene, map.hdri || HDRI[map.id] || 'day', { background: true, intensity: map.night ? 0.35 : 0.75 }).then((ok) => { if (ok && map.night) scene.backgroundIntensity = 0.5; });
     this.buildWorld();
     // figures
     const P = figureParts();
@@ -234,7 +234,7 @@ export class AssaltoView {
     for (const m in groups) {
       const G = groups[m], geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3));
-      const D = MATS[m] || ['#bbbbbb', null, 0.8, 0, 1];
+      const D = map.mats?.[m] || MATS[m] || ['#bbbbbb', null, 0.8, 0, 1];   // a map may bring its own materials
       let mat;
       if (m === 'glass') mat = new THREE.MeshPhysicalMaterial({ color: D[0], roughness: 0.05, metalness: 0, transparent: true, opacity: 0.32, vertexColors: true, depthWrite: false });
       else if (D[1] && !low) mat = triMat(D[1], { color: D[0], roughness: D[2], metalness: D[3], scale: D[4], vertexColors: true, key: 'as' + m });
@@ -259,7 +259,7 @@ export class AssaltoView {
       this.scene.add(mesh); this.dyn.push({ i, mesh, bar: b.bar, door: b.door });
     });
     // ground
-    const GD = GROUND[map.ground] || GROUND.asphalt, pad = 60;
+    const GD = map.groundMat || GROUND[map.ground] || GROUND.asphalt, pad = 60;
     const T = map.terrain;   // large maps: a heightfield { w, d, res, h: Float32Array(w*d) } (see makeTerrain in maps.js)
     const gg = T ? new THREE.PlaneGeometry((T.w - 1) * T.res, (T.d - 1) * T.res, T.w - 1, T.d - 1) : new THREE.PlaneGeometry(map.W + pad * 2, map.D + pad * 2);
     gg.rotateX(-Math.PI / 2);
@@ -364,6 +364,7 @@ export class AssaltoView {
     S.players.forEach((p, i) => {
       const a = this.anim[i];
       if (i === me && ((cs.fp && p.alive) || p.down)) return;
+      if (S.def.figures === false) return;   // the mode's view plugin draws the players (melee/view.js)
       if (!p.alive && !p.down) { if (a.dieT < 0 || a.dieT > 0.6) return; a.dieT += dt; }
       const sp = Math.hypot(p.vx, p.vz);
       a.walk += ((p.ground ? Math.min(1, sp / 4.5) : 0.3) - a.walk) * Math.min(1, dt * 10);
@@ -379,7 +380,7 @@ export class AssaltoView {
     for (const k in F) F[k].end();
     // beams of light for tagged-out players
     this.beamI.begin();
-    S.players.forEach((p, i) => { const a = this.anim[i]; if (!p.alive && a.dieT >= 0 && a.dieT < 0.6) { const k = a.dieT / 0.6, c = this.colors[i]; this.beamI.put(p.x, p.y, p.z, 0, 0.9 * (1 - k * 0.6), 6 * (0.3 + k), 0.9 * (1 - k * 0.6), c.r * (1 - k), c.g * (1 - k), c.b * (1 - k)); } });
+    if (S.def.figures !== false) S.players.forEach((p, i) => { const a = this.anim[i]; if (!p.alive && a.dieT >= 0 && a.dieT < 0.6) { const k = a.dieT / 0.6, c = this.colors[i]; this.beamI.put(p.x, p.y, p.z, 0, 0.9 * (1 - k * 0.6), 6 * (0.3 + k), 0.9 * (1 - k * 0.6), c.r * (1 - k), c.g * (1 - k), c.b * (1 - k)); } });
     this.beamI.end();
     // tracers
     this.tracers.begin();

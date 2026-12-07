@@ -59,7 +59,7 @@ export class AssaltoGame {
       onBuy: (id) => { this.pendingBuy = id; }, onCloseBuy: () => this.hud.showBuy(false),
     });
     this.input = new AssaltoInput(root, {
-      touchUI: o.touchUI, sens: o.sens, padSens: o.padSens, invertY: o.invertY, autoFire: o.autoFire, noLock: o.noLock,
+      touchUI: o.touchUI, sens: o.sens, padSens: o.padSens, invertY: o.invertY, autoFire: o.autoFire, noLock: o.noLock, melee: !!S.def.melee,
       onPause: () => this.togglePause(), onScore: (on) => this.hud.showBoard(on),
       onBuy: () => { if (S.rules.canBuy) this.hud.showBuy(!this.hud.buyOn); }, buyOpen: () => this.hud.buyOn,
       onUnlock: () => { if (!this.paused && !this.over && !this.hud.buyOn) this.togglePause(true); },
@@ -273,6 +273,8 @@ export class AssaltoGame {
       x: cx, y: cy, z: cz, yaw, pitch, fp: fp && !(who.down), fov, ads, scope: !!w.scope, weapon: ww, skin: who.skin, team: who.team, teamColor: col || '#ff7a2f',
       speed: Math.hypot(who.vx, who.vz), ground: who.ground, reload: who.reloadT > 0 ? reload : 0, sprint: who.sprint, kick: 0,
     };
+    // a mode's camera (melee third person, lock-on): may move cs and turn the local view angles
+    if (S.def.camera) { S.def.camera(S, who, cs, this, dt); cx = cs.x; cz = cs.z; yaw = cs.yaw; }
     V.update(dt, cs);
     this.snd.listener(cx, cz, yaw);
     // bomb beeps

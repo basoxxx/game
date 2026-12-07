@@ -131,6 +131,8 @@ export class Bot {
       }
     }
     inp.yaw = yaw; inp.pitch = Math.max(-1.2, Math.min(1.2, pitch)); inp.mx = mx; inp.mz = mz;
+    // a mode may refine the decision (melee fighting, patrols...): S.def.bots.think(S, p, brain, inp)
+    S.def.bots?.think?.(S, p, this, inp);
     // stuck detection (moving but not getting anywhere)
     if ((S.tick + this.think0) % 30 === 0) {
       const moved = Math.hypot(p.x - this.lx, p.z - this.lz); this.lx = p.x; this.lz = p.z;

@@ -23,6 +23,7 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
 | `sound.js` | Turns sim events into sounds. |
 | `store.js` | Persistent progress and options. |
 | `models.js` | Procedural models. |
+| `melee/` | Shared melee core (blades, guard, parry, stamina, throwables, lock-on, bots, camera, view). See **Melee** below. |
 
 **Render pipeline tiers.** Choose a tier with `new Pipeline(renderer, { tier, sr })`, then call `setScene` / `addOverlay` / `resize` / `render(dt)`.
 
@@ -94,6 +95,57 @@ Draw entities with a `def.view` plugin. While the local player rides, its camera
 
 Entity events are `{ k: 'ent', what: 'enter'|'leave'|'destroyed', ... }`. They are already forwarded online.
 
+## Melee
+
+`melee/` is a shared hand-to-hand core. The ninja and samurai modes use it, and so can any later melee pack (vikings, knights, gladiators). It is deterministic sim code plus a client camera, a view plugin and a bot brain. It plugs in through the hooks below; nothing in `sim.js` knows about blades.
+
+| File | Role |
+|---|---|
+| `melee/core.js` | The sim side: kits, weapons, projectiles, attacks, guard, parry, stamina, stagger, dodge, lock-on, takedowns, ninja movement, net snapshot. |
+| `melee/modes.js` | Mode building blocks: `meleeDef(d)` (a full mode def), `teamRules(o)`, `duelRules(o)` (best of N), `mspawn`, HUD helpers (`teamTop`, `duelTop`, `duelEvent`, `meleePrompt`). |
+| `melee/bot.js` | `meleeThink(S, p, brain, inp)`: the fighting brain on top of the base `Bot` (which still perceives, paths and follows the mode's goal). Difficulty table `MB`. |
+| `melee/camera.js` | `meleeCamera`: over-the-shoulder third person (T toggles, remembered in `baso_assalto_cam3`) and lock-on easing of the local view. |
+| `melee/view.js` | three.js plugin: fighters by style, weapons posed from `bladeAt`, trails, sparks, parries, projectiles, rope, lock marker, defeats (smoke for ninja, kneel + petals for the others), first-person blade, map `deco`, mode `markers`, the DOM overlay (stamina, weapons, guard/stance, incoming-blow arrows, counter cue). Sounds: `msfx` in `src/ui/audio.js`. |
+| `melee/build.js` | Map helpers for box maps: walls with gaps, stairs, walkable tiered roofs, houses, sheds, lanterns, bamboo, trees, `MMATS` / `GROUNDS` materials, a seeded `mrng`. |
+
+**Hooks it uses (small, additive).**
+
+- `rules.weapon(S, p, inp, fireP, reloadP, nadeP, frozen)` → `true` skips the gun code; `rules.move(S, p, mx, mz, inp, jump)` → `true` means the hook moved the player.
+- `def.bots.think(S, p, brain, inp)` runs after the base bot.
+- `def.camera(S, who, cs, game, dt)` may move the camera and turn `game.yaw/pitch`.
+- `def.figures === false` stops `view.js` drawing the default soldiers; `def.melee` turns on the melee input bits; `def.hud.wname(id)` and `def.hud.top(S, p)` name kill-feed weapons and fill the top bar.
+- Maps may carry `mats`, `groundMat`, `hdri`, `deco` and `duel`.
+
+**Input.** The record gains `x` (packed online as `a[8]`): `1` heavy (F, pad RB, touch ✦), `2` dodge (X, or jump while guarding), `4` lock-on (Z, middle click, R3). Light = fire, guard = aim (held), quick throw = grenade, ability = reload (ninja grapple; stance kits: next weapon), next = next weapon (stance kits: next stance), slots 1-4 pick weapons, use = takedown.
+
+**Rules of a blow.** `resolve(blow, defender, o)` is pure and returns `miss | parry | block | break | hit`:
+
+- Dodge frames → `miss`. From behind, or staggered → `hit`. A counter (`kind 'k'`) is unblockable.
+- Free-line kits guard a line (left / top / right, chosen with A/D while guarding). Lights are blocked on any line unless `cfg.strict`. Heavies need the right line.
+- A guard raised at most `MCFG.parry` (0.2 s) before the impact is a perfect parry: the attacker staggers and the defender gets `MCFG.kiaiWin` to counter (the next attack is a fast unblockable "kiai").
+- Stance kits (`kit.stances`) guard with their stance (alto / medio / basso) without holding anything; switching into the line at the last moment parries. The stance that beats the defender's (`BEATS`) hits harder. `CROSS` maps lines between free-line and stance kits.
+- Stamina pays for attacks, blocks, dodges and sprinting; at zero the fighter is exhausted (`ex`) and guards break.
+
+**Hits.** The blade is the segment hilt → tip from `bladeAt(p, u)`, swept through the active phase in 3 sub-steps per tick. Each sub-step is tested against the target capsules (lag-rewound with `p.hist` like hitscan) and against `S.hittables` by a ray. A wall right in front at the start of the swing clangs. Projectiles (`S.mel.proj`) are stepped in `rules.post`.
+
+**Make a melee mode.**
+
+```js
+import { meleeDef, teamRules, teamTop } from '../melee/modes.js';
+export default meleeDef({
+  id: 'vichinghi', name: 'Vichinghi', desc: '...',
+  rules: teamRules({ target: 20, kitFor: (S, p) => 'vichingo' }),   // or duelRules({ rounds: 3 }) or your own
+  hud: { top: teamTop(['Lupi', 'Orsi']) },                          // + intro, panel, event...
+  markers: (S, me) => [{ kind: 'zone', x, y, z, r, c, p }],         // drawn by melee/view.js
+});
+```
+
+New gear goes in through `registerKit({ id, style, weapons, ammo, guard, stances?, jumps?, wallRun?, grapple?, speed, hp, kiai })`, `registerMeleeWeapon({ id, type: 'blade'|'bow'|'throw', reach, arc, thrust?, shield?, light, heavy, block })` and `registerProjectile`. A shield (`shield: true` on the guard weapon) widens the guard arc and enables the bash (heavy while guarding). A new look needs a style in `STYLE` / `drawFighter` in `melee/view.js`.
+
+**Net.** `meleeNet` (the default `def.net`) sends each player's melee fields (`MF` in `core.js`: phase, timers, stamina, guard, stance, lock, hook...) plus ammo and the projectiles. Guests never run `meleeTick`: their actions come from the host. Guests do run the movement hook (dodges, wall-run, double jump, grapple pull), so their prediction matches. Melee events are `{ k: 'mel', t }` and are relayed (`'mel'` is in `NET_EV`).
+
+**Tests.** `node tools/assalto-melee-test.mjs` covers the rules, the swept hits, parries, stances, throwables, takedowns, double jump, snapshots, determinism, bots-only duels and team matches, and a guest's blow over an in-memory room.
+
 ## Net snapshot fields
 
 `S.snapshot()` is sent at 20 Hz and is about 1 kB.
@@ -123,6 +175,7 @@ Entity events are `{ k: 'ent', what: 'enter'|'leave'|'destroyed', ... }`. They a
 | `tools/assalto-e2e.mjs` | Playwright on a built preview: every menu mode on desktop and phone landscape. | `node tools/assalto-e2e.mjs <url> <outDir>` |
 | `tools/assalto-net-e2e.mjs` | Two browser pages playing online. | `node tools/assalto-net-e2e.mjs <url>` |
 | `tools/assalto-zombi-e2e.mjs` | Template for a mode with a view plugin and online co-op. | `node tools/assalto-zombi-e2e.mjs <url> <outDir>` |
+| `tools/assalto-melee-test.mjs` | The melee core: rules of a blow, swept hits, stances, throwables, bots-only duels, online. | `node tools/assalto-melee-test.mjs` |
 | `tools/assalto-shot.mjs` | Screenshots. | |
 
 The e2e tests read the dev hook `window.__assalto` (`sim`, `game`, `step`, `render`, `hold`).

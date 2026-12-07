@@ -1769,3 +1769,32 @@ export const asfx = {
   down() { const t = now(); duck(0.5, 1.2, ['music']); osc('sawtooth', 300, t, 0.9, 0.03, { slide: 0.4, cut: 900 }); },
 };
 for (const k of Object.keys(asfx)) { const f = asfx[k]; asfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('asfx', k, e); } }; }
+
+// ---------------------------------------------------------------------------
+// ASSALTO MELEE kit (msfx): blade swishes (light / heavy, v = loudness, p = pan), steel on steel (block), the
+// bright ring of a perfect parry, a guard breaking, a soft body thud (no gore), whooshes for dodges, throws and
+// double jumps, the grapple rope, a kiai shout (a short vocal-like formant), the takedown, the smoke puff of a
+// defeated ninja, the petals chime of a defeated samurai, the gong (alarms, rounds), stance clicks, the bow.
+// ---------------------------------------------------------------------------
+export const msfx = {
+  swish(heavy = false, v = 1, p = 0) { if (!afree('msw' + (heavy ? 'h' : ''), 45)) return; const t = now(); nz(heavy ? 0.26 : 0.14, (heavy ? 0.07 : 0.05) * v, { t, f: heavy ? 900 : 1600, q: 1.3, sweep: heavy ? 3200 : 5200, a: heavy ? 0.06 : 0.025, pan: p }); },
+  steel(v = 1, p = 0) { if (!afree('mst', 40)) return; const t = now(); bell(rnd(1500, 1900), t, 0.35, 0.045 * v, { ratio: 2.71, index: 2, pan: p, rev: 0.12 }); bell(rnd(2600, 3100), t + 0.005, 0.22, 0.02 * v, { ratio: 1.6, index: 1, pan: p }); nz(0.05, 0.05 * v, { t, type: 'highpass', f: 3500, pan: p }); },
+  parry(p = 0) { const t = now(); duck(0.3, 0.4, ['music']); bell(2350, t, 0.9, 0.06, { ratio: 3.01, index: 2.6, pan: p, rev: 0.35 }); bell(3520, t + 0.02, 0.7, 0.03, { ratio: 2, index: 1, pan: p, rev: 0.3 }); nz(0.08, 0.06, { t, type: 'highpass', f: 5000, pan: p }); },
+  brk(p = 0) { const t = now(); bell(900, t, 0.3, 0.04, { ratio: 1.41, index: 3, pan: p }); nz(0.2, 0.07, { t, type: 'lowpass', f: 1200, sweep: 300, pan: p }); osc('sine', 120, t, 0.18, 0.06, { slide: 0.5, pan: p }); },
+  thud(v = 1, p = 0, heavy = false) { if (!afree('mth', 40)) return; const t = now(); osc('sine', heavy ? 85 : 120, t, heavy ? 0.2 : 0.12, (heavy ? 0.12 : 0.08) * v, { slide: 0.55, pan: p }); nz(0.08, 0.05 * v, { t, type: 'lowpass', f: 900, pan: p }); },
+  whoosh(v = 1, p = 0) { if (!afree('mwh', 60)) return; nz(0.28, 0.05 * v, { f: 500, q: 0.8, sweep: 1800, a: 0.06, pan: p }); },
+  throw(kind = 'shuriken', p = 0) { if (!afree('mthr', 40)) return; const t = now(); if (kind === 'freccia') { osc('triangle', 220, t, 0.1, 0.04, { slide: 0.5, pan: p }); nz(0.2, 0.04, { t, f: 2600, q: 2, sweep: 900, pan: p }); } else nz(0.16, 0.04, { t, f: kind === 'shuriken' ? 4200 : 2200, q: 3, sweep: kind === 'shuriken' ? 2000 : 900, pan: p }); },
+  stick(p = 0) { if (!afree('msti', 50)) return; const t = now(); osc('triangle', rnd(320, 420), t, 0.08, 0.035, { slide: 0.7, pan: p }); nz(0.04, 0.03, { t, f: 2500, q: 2, pan: p }); },
+  rope(on = true) { const t = now(); if (on) { nz(0.35, 0.05, { t, f: 1800, q: 4, sweep: 600 }); bell(1200, t + 0.3, 0.2, 0.02, { ratio: 2.2, index: 0.8 }); } else nz(0.12, 0.03, { t, f: 900, q: 2 }); },
+  kiai(p = 0) { const t = now(); duck(0.35, 0.5, ['music']); const f0 = rnd(170, 210); osc('sawtooth', f0, t, 0.32, 0.05, { slide: 0.8, cut: 1100, q: 4, pan: p, a: 0.02 }); osc('sawtooth', f0 * 1.5, t + 0.01, 0.28, 0.02, { slide: 0.75, cut: 2400, q: 6, pan: p, a: 0.02 }); nz(0.2, 0.03, { t, f: 2400, q: 3, pan: p }); },
+  takedown(p = 0) { const t = now(); osc('sine', 140, t, 0.18, 0.08, { slide: 0.5, pan: p }); nz(0.1, 0.04, { t, type: 'lowpass', f: 700, pan: p }); bell(660, t + 0.12, 0.5, 0.02, { ratio: 2, index: 0.4, pan: p }); },
+  poof(p = 0) { if (!afree('mpoof', 60)) return; const t = now(); nz(0.7, 0.07, { t, f: 700, q: 0.6, sweep: 2200, a: 0.02, pan: p, rev: 0.2 }); osc('sine', 260, t, 0.3, 0.025, { slide: 2.2, slideT: 0.25, pan: p }); },
+  petals(p = 0) { const t = now(); [79, 84, 86, 91].forEach((n, i) => bell(mtof(n), t + i * 0.09, 0.9, 0.022, { ratio: 2, index: 0.5, pan: p + (i - 1.5) * 0.15, rev: 0.4 })); },
+  gong(v = 1) { const t = now(); duck(0.4, 1.2, ['music']); bell(98, t, 3.2, 0.11 * v, { ratio: 1.48, index: 3.2, rev: 0.5 }); bell(147, t + 0.01, 2.4, 0.05 * v, { ratio: 2.76, index: 1.5, rev: 0.4 }); },
+  stance() { if (!afree('mstn', 50)) return; const t = now(); nz(0.04, 0.03, { t, f: 2200, q: 2 }); osc('triangle', 520, t, 0.04, 0.015, { slide: 1.4 }); },
+  draw() { if (!afree('mdr', 200)) return; const t = now(); osc('triangle', 140, t, 0.5, 0.02, { slide: 1.6, slideT: 0.5, cut: 900 }); },
+  exhausted() { if (!afree('mex', 400)) return; const t = now(); nz(0.5, 0.03, { t, f: 600, q: 1, sweep: 300, a: 0.15 }); },
+  alarm() { if (!afree('mal', 700)) return; const t = now(); for (let i = 0; i < 3; i++) bell(mtof(81), t + i * 0.22, 0.4, 0.035, { ratio: 3.5, index: 2 }); },
+  pickup() { const t = now(); [76, 83, 88].forEach((n, i) => bell(mtof(n), t + i * 0.07, 0.5, 0.03, { ratio: 2, index: 0.7 })); },
+};
+for (const k of Object.keys(msfx)) { const f = msfx[k]; msfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('msfx', k, e); } }; }

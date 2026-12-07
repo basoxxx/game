@@ -1,0 +1,37 @@
+/* Assalto Baso — melee HUD overlay and touch buttons (melee/view.js, input.js .melee) */
+.as-hud.mel .as-ammo { display: none; }
+.mel-hud { position: absolute; inset: 0; pointer-events: none; font-family: system-ui, sans-serif; color: #fff; }
+.mel-bot { position: absolute; left: 50%; bottom: 3.5%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.mel-st { width: min(300px, 46vw); height: 7px; border-radius: 4px; background: rgba(10, 12, 18, .5); overflow: hidden; border: 1px solid rgba(255, 255, 255, .18); }
+.mel-st b { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #7fd36a, #c8f07a); transition: width .08s linear; }
+.mel-st.low b { background: linear-gradient(90deg, #f0a03a, #f0c85a); }
+.mel-st.ex b { background: #d8584a; animation: mel-blink .35s steps(2) infinite; }
+.mel-ws { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; font-size: 12px; }
+.mel-ws span { padding: 3px 8px; border-radius: 12px; background: rgba(10, 12, 18, .45); border: 1px solid rgba(255, 255, 255, .15); opacity: .75; white-space: nowrap; }
+.mel-ws span.on { opacity: 1; border-color: rgba(255, 214, 120, .9); background: rgba(60, 40, 10, .55); }
+.mel-ws span.out { opacity: .35; }
+.mel-ws em { font-style: normal; font-size: 10px; opacity: .6; margin-right: 4px; }
+.mel-ws b { color: #ffd678; }
+.mel-guard { display: flex; align-items: center; gap: 4px; min-height: 16px; font-size: 12px; text-shadow: 0 1px 2px #000; }
+.mel-guard i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .4); background: rgba(10, 12, 18, .35); transform: rotate(45deg); }
+.mel-guard:not(.stance):not(.up) i { opacity: .25; }
+.mel-guard i.on { background: #8fd0ff; border-color: #dff2ff; box-shadow: 0 0 8px #8fd0ff; }
+.mel-guard span { margin-left: 6px; opacity: .9; }
+.mel-inc { position: absolute; top: 50%; left: 50%; width: 0; height: 0; opacity: 0; transition: opacity .06s; border: 14px solid transparent; }
+.mel-inc.on { opacity: .85; }
+.mel-inc.heavy { opacity: 1; filter: drop-shadow(0 0 6px #ff5a3a); }
+.mel-inc.l { transform: translate(-90px, -50%); border-right: 22px solid #ffd27a; border-left: 0; }
+.mel-inc.r { transform: translate(68px, -50%); border-left: 22px solid #ffd27a; border-right: 0; }
+.mel-inc.t { transform: translate(-50%, -88px); border-bottom: 22px solid #ffd27a; border-top: 0; }
+.mel-inc.heavy.l { border-right-color: #ff6a4a; } .mel-inc.heavy.r { border-left-color: #ff6a4a; } .mel-inc.heavy.t { border-bottom-color: #ff6a4a; }
+.mel-ki { position: absolute; left: 50%; top: 36%; transform: translateX(-50%) scale(.8); font-weight: 800; letter-spacing: .12em; font-size: 22px; color: #ffdf8a; text-shadow: 0 0 10px #ff6a3a, 0 2px 3px #000; opacity: 0; transition: opacity .08s, transform .08s; }
+.mel-ki.on { opacity: 1; transform: translateX(-50%) scale(1); }
+.mel-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(255, 255, 255, .8); box-shadow: 0 0 3px #000; }
+.mel-hint { position: absolute; right: 12px; bottom: 10px; font-size: 11px; opacity: .45; text-shadow: 0 1px 2px #000; }
+@keyframes mel-blink { 50% { opacity: .4; } }
+/* touch: three extra buttons around the fire button */
+.as-tb.mheavy { right: calc(7% + 4px); bottom: calc(20% + 170px); background: rgba(255, 150, 60, .35); }
+.as-tb.mdodge { right: calc(7% + 160px); bottom: calc(16% + 70px); background: rgba(120, 200, 255, .3); }
+.as-tb.mlock { left: 6%; top: calc(30% + 74px); width: 46px; height: 46px; font-size: 16px; }
+.as-tb.mlock.on { background: rgba(255, 90, 74, .55); }
+@media (max-height: 460px) { .mel-ws { font-size: 10px; } .mel-bot { bottom: 2%; } .mel-hint { display: none; } }

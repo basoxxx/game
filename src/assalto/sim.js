@@ -4,7 +4,8 @@
 //   S.step(dt, inputs)      inputs[i] = input record of player i (bots: ignored, the sim drives them)
 //   S.ev                    events of the last step(s) (the game drains it): shot, hit, kill, nade, boom, ...
 //   S.snapshot() / S.applySnapshot(s)   compact state for the online guests (src/assalto/online.js)
-// Input record: { mx, mz, yaw, pitch, fire, ads, jump, crouch, sprint, walk, reload, use, nade, slot, next, buy }
+// Input record: { mx, mz, yaw, pitch, fire, ads, jump, crouch, sprint, walk, reload, use, nade, slot, next, buy, x }
+//   x: extra action bits for mode packages (melee/core.js: 1 heavy, 2 dodge, 4 lock-on, 8 spare), held state
 //   mx/mz in -1..1 (strafe right / forward), yaw/pitch absolute radians (yaw 0 looks to -z, + turns left),
 //   jump/reload/nade/next are presses (edges are taken here), slot = 0..4 to select (-1 none), buy = shop id.
 // Players are vertical boxes (half-width R) against the map's boxes: axis-separated moves, step-up,
@@ -22,7 +23,7 @@ export const R = 0.32, H_STAND = 1.8, H_CROUCH = 1.2, EYE_STAND = 1.62, EYE_CROU
 export const RUN = 5.0, SPRINT = 1.32, HIST = 40;
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const blankInput = () => ({ mx: 0, mz: 0, yaw: 0, pitch: 0, fire: false, ads: false, jump: false, crouch: false, sprint: false, walk: false, reload: false, use: false, nade: false, slot: -1, next: 0, buy: '' });
+export const blankInput = () => ({ mx: 0, mz: 0, yaw: 0, pitch: 0, fire: false, ads: false, jump: false, crouch: false, sprint: false, walk: false, reload: false, use: false, nade: false, slot: -1, next: 0, buy: '', x: 0 });
 export const dirOf = (yaw, pitch, out = {}) => { const c = Math.cos(pitch); out.x = -Math.sin(yaw) * c; out.y = Math.sin(pitch); out.z = -Math.cos(yaw) * c; return out; };
 export const wrapA = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 export const gun = (id, extra = {}) => (id && WEAPONS[id] ? { id, mag: WEAPONS[id].mag, res: WEAPONS[id].reserve, r: 0, ...extra } : null);
@@ -138,6 +139,8 @@ export class AssaltoSim {
   }
   // ───────── movement
   move(p, mx, mz, inp, jump) {
+    // a mode may take over (dodge, grapple...) or adjust (double jump, wall-run) the movement: true = done
+    if (this.rules.move?.(this, p, mx, mz, inp, jump)) return;
     const W = this.world, dt = DT;
     // crouch with headroom check
     const wantC = inp.crouch ? 1 : 0;
@@ -221,6 +224,8 @@ export class AssaltoSim {
   }
   cycle(p, d) { for (let k = 1; k <= 5; k++) { const s = (p.cur + d * k + 25) % 5; if (this.hasSlot(p, s)) { this.select(p, s); return; } } }
   weapon(p, inp, fireP, reloadP, nadeP, frozen) {
+    // a mode with its own weapons (melee/core.js) handles them: true = done
+    if (this.rules.weapon?.(this, p, inp, fireP, reloadP, nadeP, frozen)) return;
     const dt = DT;
     if (p.fireCd > 0) p.fireCd -= dt;
     if (p.switchT > 0) p.switchT -= dt;

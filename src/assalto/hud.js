@@ -61,7 +61,7 @@ export class AssaltoHud {
   kill(e) {
     const S = this.sim, row = document.createElement('div'); row.className = 'as-kf';
     const k = e.p >= 0 ? `<b style="color:${this.color(e.p)}">${esc(this.name(e.p))}</b>` : '';
-    const w = WEAPONS[e.w]?.name || (e.w === 'frag' ? 'Granata' : e.w === 'bomba' ? 'Ordigno' : e.w === 'world' ? 'Fuori mappa' : e.w || '');
+    const w = WEAPONS[e.w]?.name || S.def.hud?.wname?.(e.w) || (e.w === 'frag' ? 'Granata' : e.w === 'bomba' ? 'Ordigno' : e.w === 'world' ? 'Fuori mappa' : e.w || '');
     row.innerHTML = `${k}<span class="w">${esc(w)}${e.head ? ' <i class="hs">◉</i>' : ''}</span><b style="color:${this.color(e.v)}">${esc(this.name(e.v))}</b>`;
     if (e.p === this.me || e.v === this.me) row.classList.add('me');
     this.E.feed.prepend(row);
@@ -134,7 +134,9 @@ export class AssaltoHud {
   top() {
     const S = this.sim, E = this.E, p = S.players[this.me];
     let a = '', as = '', b = '', bs = '', c = '', cs = '';
-    if (S.mode === 'bomba') {
+    const T = S.def.hud?.top?.(S, p);   // a mode's own score bar: [a, aSub, clock, clockSub, b, bSub]
+    if (T) [a, as, c, cs, b, bs] = T;
+    else if (S.mode === 'bomba') {
       const atk = S.atk;
       a = String(S.score[0]); as = `${TEAMS[0].name}${atk === 0 ? ' · attacco' : ' · difesa'}`; b = String(S.score[1]); bs = `${TEAMS[1].name}${atk === 1 ? ' · attacco' : ' · difesa'}`;
       c = S.state === 'buy' ? mmss(S.stateT) : S.bomb?.state === 'planted' ? mmss(S.bomb.t) : S.state === 'post' ? '—' : mmss(S.roundT);
