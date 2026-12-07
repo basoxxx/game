@@ -11,9 +11,10 @@ import * as THREE from 'three';
 import { Inst } from '../view.js';
 import { rbox } from '../models.js';
 import { TEAMS } from '../meta.js';
+import { MODELS } from './models.js';
 import './vehicles.css';
 
-export const VEHICLE_MODELS = {};
+export const VEHICLE_MODELS = { ...MODELS };   // the Grillo and the Tasso (models.js); other packages register theirs
 export function registerVehicleModel(kind, build) { VEHICLE_MODELS[kind] = build; }
 const C = new THREE.Color(), C2 = new THREE.Color();
 const SMOKE = new THREE.Color('#8d8d8a'), DARK = new THREE.Color('#2e2b29'), FIRE = new THREE.Color('#ffb347'), FIRE2 = new THREE.Color('#ff6a20'), DUST = new THREE.Color('#b59c78');

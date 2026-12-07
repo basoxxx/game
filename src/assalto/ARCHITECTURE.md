@@ -88,6 +88,8 @@ Vehicles live in `vehicles/`, along with any other sim entity a player can ride 
 | `vehicles/client.js` | The local player's side, called by game.js: camera-mode toggle, chase-camera recentre, aim convergence, engine sound and the seat camera. |
 | `vehicles/view.js` | three.js plugin: `VEHICLE_MODELS` / `registerVehicleModel`. Draws poses, wheels, turrets, smoke/fire/wrecks, rockets, mines, pickups and pads. |
 | `vehicles/hud.js` | Pure HUD helpers: `vehPrompt`, `vehPanel`, `vehTags`, `vehRadar`, `seatLabel`. |
+| `vehicles/jeep.js`, `vehicles/blindo.js` | The Grillo (open four-seat jeep: three passengers shoot) and the Tasso (armoured car: hidden crew, a manned turret). |
+| `vehicles/models.js` | Their three.js models (`MODELS`, seeding `VEHICLE_MODELS`) and the first-person models of the launcher and the mine. |
 
 ### Add a vehicle type
 
@@ -114,10 +116,11 @@ registerVehicle(Furgone);
 Then register a model for the view. Without one, the view draws a plain box on four wheels.
 
 ```js
+import { registerVehicleModel } from './view.js';
 registerVehicleModel('furgone', ({ THREE, cls, color, tier, rbox }) => ({ root, wheels: [FL, FR, RL, RR], turrets: { 2: { yaw, pitch } }, body: [materials], paint(hex) {} }));
 ```
 
-A vehicle that is not wheeled (tracks, rotors, a hull on water, legs) extends `Vehicle` directly and implements the physics hook below. Keep the class (sim) and its model (view) in separate modules, because the sim must not import three.js.
+A vehicle that is not wheeled (tracks, rotors, a hull on water, legs) extends `Vehicle` directly and implements the physics hook below. Keep the class (sim) and its model (view) in separate modules, because the sim must not import three.js. `jeep.js` / `blindo.js` (classes) and `models.js` (their models) are the worked examples.
 
 **Class fields.**
 

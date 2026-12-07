@@ -13,6 +13,8 @@ import { Entities, VEHICLE_TYPES, registerVehicle } from '../src/assalto/vehicle
 import { Wheeled } from '../src/assalto/vehicles/wheeled.js';
 import { VWEAPONS } from '../src/assalto/vehicles/weapons.js';
 import { terrainNav } from '../src/assalto/vehicles/terrainnav.js';
+import { Jeep } from '../src/assalto/vehicles/jeep.js';
+import { Blindo } from '../src/assalto/vehicles/blindo.js';
 import { AsHost, AsGuest } from '../src/assalto/online.js';
 
 let fails = 0, passes = 0;
@@ -284,6 +286,52 @@ if (want('rete')) {
   ok(Math.hypot(gv.x - hv.x, gv.z - hv.z) < 0.15 && Math.abs(gv.yaw - hv.yaw) < 0.02, `after stopping, the predicted vehicle matches the host (${Math.hypot(gv.x - hv.x, gv.z - hv.z).toFixed(3)} m)`);
   ok(worst < 1.5, `while driving the prediction stays ahead by about the latency (worst extra ${worst.toFixed(2)} m)`);
   H.dispose(); Gu.dispose();
+}
+
+if (want('mezzi')) {
+  section('mezzi: Grillo (jeep) e Tasso (blindato)');
+  const top = (C) => {
+    const T = mk(1), q = T.players[0], c = veh(T, 30, 30, Math.PI, -1, C), o = c.toWorld(C.size[0] + 0.8, 0);
+    run(T, 1); put(q, o.x, o.z); T.ents.use(q);
+    let v = 0, under = 0; const g4 = [0, 0, 0, 0];
+    run(T, 9, () => { v = Math.max(v, c.speed); return [inp({ mz: 1, yaw: q.yaw })]; });
+    c.reset(125, T.world.ground(125, 150), 150, -Math.PI / 2); T.ents.use(q); put(q, 125, 150 + C.size[0] + 0.8); T.ents.use(q);
+    run(T, 7, (i) => { c.contact(g4); under = Math.max(under, (g4[0] + g4[1] + g4[2] + g4[3]) / 4 - c.y); return [inp({ mz: 1, mx: Math.sin(i / 40) * 0.3, yaw: q.yaw })]; });
+    return { v, under, x: c.x, rider: !!q.ride };
+  };
+  const J = top(Jeep), B = top(Blindo);
+  ok(J.v > Jeep.ENGINE.vmax * 0.85 && J.v <= Jeep.ENGINE.vmax * 1.01, `the Grillo reaches its top speed (${J.v.toFixed(1)} m/s)`);
+  ok(B.v > Blindo.ENGINE.vmax * 0.85 && B.v < J.v, `the Tasso is slower (${B.v.toFixed(1)} < ${J.v.toFixed(1)} m/s)`);
+  ok(J.under < 0.02 && B.under < 0.02 && J.x > 150 && B.x > 145 && J.rider && B.rider, `both cross the hills without sinking (${J.under.toFixed(3)} / ${B.under.toFixed(3)} m, x ${J.x.toFixed(0)} / ${B.x.toFixed(0)}, riders ${J.rider} / ${B.rider})`);
+
+  const S = mk(6, { teams: [0, 0, 0, 0, 1, 0] }), [a, b, c, d, f, g] = S.players;
+  const j = veh(S, 30, 40, Math.PI, -1, Jeep), t = veh(S, 70, 40, Math.PI, -1, Blindo);
+  run(S, 1);
+  ok(Math.abs(j.y - 2) < 0.03 && Math.abs(t.y - 2) < 0.03, `both rest on the ground (${j.y.toFixed(3)}, ${t.y.toFixed(3)})`);
+  const side = (e) => e.toWorld(e.constructor.size[0] + 0.8, 0);
+  for (const p of [a, b, c, d]) { const o = side(j); put(p, o.x, o.z); S.ents.use(p); }
+  ok(j.seats.join() === [a.i, b.i, c.i, d.i].join(), `four aboard the Grillo (${j.seats.join()})`);
+  const fires = [a, b, c, d].map((p) => S.ents.ride(p, inp({ fire: true, yaw: p.yaw })).fire);
+  ok(!fires[0] && fires[1] && fires[2] && fires[3], `on the Grillo the driver drives, the three others shoot (${fires.join()})`);
+  ok([a, b, c, d].every((p) => !p.ride.hidden), 'nobody is hidden on the open jeep');
+  { const o = side(t); put(g, o.x, o.z); S.ents.use(g); }
+  ok(g.ride?.ent === t.id && g.ride.k === 0 && g.ride.hidden, 'the Tasso driver sits inside the hull');
+  t.switchSeat(g, 1); S.ents.placeRiders(t);
+  ok(g.ride.k === 1 && t.seat(1).weapon === 'mitragliera' && g.ride.hidden, 'the turret seat works the Mitragliera from inside');
+  // bullets barely scratch it, a blast does real damage
+  const hp0 = t.hp;
+  for (let i = 0; i < 20; i++) t.damage(30, f, 'grifone');
+  const bullets = hp0 - t.hp;
+  S.explode(t.x + 2, t.y + 1, t.z, 140, 5, f, 'razzo');
+  const blast = hp0 - bullets - t.hp;
+  ok(bullets < 50 && blast > 80, `armour: 20 rifle hits ${bullets.toFixed(0)} hp, one rocket blast ${blast.toFixed(0)} hp`);
+  // the turret hits an enemy in front of it
+  t.yaw = Math.PI; put(f, t.x, t.z + 18);
+  const m = t.mountPos(1), fy = f.y + 1.1;
+  const ay = Math.atan2(-(f.x - m.x), -(f.z - m.z)), ap = Math.atan2(fy - m.y, Math.hypot(f.x - m.x, f.z - m.z));
+  const fh = f.hp;
+  run(S, 1.5, () => { const r = []; r[g.i] = inp({ fire: true, yaw: ay, pitch: ap }); return r; });
+  ok(f.hp < fh || !f.alive, `the turret gunner hits an enemy (${fh} -> ${f.alive ? Math.round(f.hp) : 'down'})`);
 }
 
 console.log(`\n${passes} ok, ${fails} falliti`);
