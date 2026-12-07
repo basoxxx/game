@@ -82,9 +82,13 @@ async function splatMaterial(view, map, o) {
       vec3 cGrass = two(tGrass, vSP.xz, 0.22, 0.047, sFar), cForest = two(tForest, vSP.xz, 0.25, 0.05, sFar);
       vec3 tw = pow(abs(vSN), vec3(4.0)); tw /= (tw.x + tw.y + tw.z);
       vec3 cCliff = texture2D(tCliff, vSP.zy * 0.12).rgb * tw.x + texture2D(tCliff, vSP.xz * 0.12).rgb * tw.y + texture2D(tCliff, vSP.xy * 0.12).rgb * tw.z;
-      // biome tint on grass (dry hills, lush meadow), the paved layer keeps the biome colour with a grain
-      cGrass *= mix(vec3(1.0), clamp(vColor.rgb / uMeadow, 0.5, 1.8), 0.5) * 1.05;
-      vec3 cPaved = vColor.rgb * (0.68 + 0.75 * sLum(cSand));
+      // stylised: each layer leans towards the biome colour (vertex colours of the map) keeping the photo's
+      // luminance detail; grass most (the scans are leafy / dry), cliffs least
+      cGrass = mix(cGrass, vColor.rgb * clamp(sLum(cGrass) / 0.239, 0.35, 2.0) * 0.9, 0.84);
+      cSand = mix(cSand, vColor.rgb * clamp(sLum(cSand) / 0.178, 0.4, 1.9), 0.55);
+      cWet = mix(cWet, vColor.rgb * 0.8 * clamp(sLum(cWet) / 0.2, 0.4, 1.9), 0.4);
+      cForest = mix(cForest, vColor.rgb * clamp(sLum(cForest) / 0.237, 0.35, 2.0), 0.45);
+      vec3 cPaved = vColor.rgb * (0.5 + 0.55 * sLum(cSand)) * 0.92;
       // weights: noisy borders, height-aware blend (bright grains win at the edges)
       float wSand = vW0.x, wWet = vW0.y, wGrass = vW0.z, wCliff = vW1.x, wForest = vW1.y, wPaved = vW1.z;
       float fb = clamp(wForest + (sn - 0.5) * 0.9, 0.0, 1.0); float fg = wForest + wGrass; wForest = min(fg, fb * fg); wGrass = fg - wForest;
@@ -97,7 +101,7 @@ async function splatMaterial(view, map, o) {
       wa /= ws; wb /= ws;
       vec3 sAlb = cSand * wa.x + cWet * wa.y + cGrass * wa.z + cCliff * wa.w + cForest * wb.x + cPaved * wb.y;
       // stylised: a little more saturation, less photographic noise far away
-      float sl = sLum(sAlb); sAlb = mix(vec3(sl), sAlb, 1.12);
+      float sl = sLum(sAlb); sAlb = mix(vec3(sl), sAlb, 1.05);
       // wet band breathes with the waves
       float sWet = wa.y + wa.x * (1.0 - smoothstep(0.0, 0.5, vSP.y - uSea - 0.25 - 0.18 * sin(uTime * 0.8 + vSP.x * 0.05)));
       sAlb *= 1.0 - 0.25 * clamp(sWet - wa.y, 0.0, 1.0);
@@ -151,7 +155,7 @@ function foliage(mat, time, amp) {
 
 const VEG = {
   pine: { lib: 'nature/megakit.glb', names: ['Pine_1', 'Pine_2', 'Pine_3', 'Pine_4', 'Pine_5'], fit: { height: 8.6 }, wind: 0.35 },
-  oak: { lib: 'nature/megakit.glb', names: ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5'], fit: { height: 8.2 }, wind: 0.35 },
+  oak: { lib: 'nature/megakit.glb', names: ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5'], fit: { height: 8.2 }, wind: 0.35, xz: 0.8 },
   palm: { lib: 'nature/palms.glb', names: ['PalmTree_1', 'PalmTree_2', 'PalmTree_4'], fit: { height: 7.4 }, wind: 0.5 },
   bush: { lib: 'nature/megakit.glb', names: ['Bush_Common', 'Bush_Common_Flowers', 'Fern_1', 'Plant_1_Big'], fit: { width: 2.2 }, wind: 0.6 },
   rock: { lib: 'nature/megakit.glb', names: ['Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3'], fit: { width: 2.7 }, wind: 0 },
@@ -206,7 +210,7 @@ async function vegetation(view, S, o, oldProps) {
       const m = vars[Math.floor(hash(i) * vars.length)]; if (!m || m.parts[0].n >= m.parts[0].max) continue;
       const s = p.s, c = tints[i];
       if (p.k === 'rock') m.put(p.x, p.y - 0.25 * s, p.z, p.r, s, s * 0.85, s, c);
-      else m.put(p.x, p.y - 0.12, p.z, p.r, s, s, s, c);
+      else { const w = VEG[p.k].xz || 1; m.put(p.x, p.y - 0.12, p.z, p.r, s * w, s, s * w, c); }
       nearSet.add(i); tris += m.tris; small ? ns++ : nt++;
     }
     nearN = nearSet.size;
@@ -347,7 +351,7 @@ function ocean(view, S, o) {
 
 // ───────── attach
 export async function attachIsola(view, S, o = {}) {
-  const map = S.map, time = { value: 0 };
+  const map = S.map, time = { value: 0 }, t0 = performance.now(), tm = {};
   o = { ...o, time };
   const base = view.plugins.find((p) => p && p.props && p.sea);   // isola-view.js
   const out = { veg: null, sea: null, props: null, splat: false };
@@ -355,14 +359,14 @@ export async function attachIsola(view, S, o = {}) {
   // terrain
   if (view.ground && map.terrain) jobs.push(splatMaterial(view, map, o).then((mat) => {
     if (!mat) return;
-    const W = splatWeights(map), g = view.ground.geometry;
+    tm.splatTex = Math.round(performance.now() - t0); const W = splatWeights(map), g = view.ground.geometry; tm.splatW = Math.round(performance.now() - t0);
     g.setAttribute('aW0', new THREE.Float32BufferAttribute(W.w0, 3)); g.setAttribute('aW1', new THREE.Float32BufferAttribute(W.w1, 3));
     const old = view.ground.material; view.ground.material = mat; old.dispose?.(); out.splat = true;
   }));
   // vegetation
-  jobs.push(vegetation(view, S, o, base?.props).then((v) => { out.veg = v; }));
+  jobs.push(vegetation(view, S, o, base?.props).then((v) => { out.veg = v; tm.veg = Math.round(performance.now() - t0); }));
   // props on colliders
-  jobs.push(boxProps(view, S).then((p) => { out.props = p; }));
+  jobs.push(boxProps(view, S).then((p) => { out.props = p; tm.props = Math.round(performance.now() - t0); }));
   // ocean (replaces the flat sea of isola-view.js)
   if (map.waterY != null || map.hooks?.sea) {
     const oc = ocean(view, S, o);
@@ -370,6 +374,7 @@ export async function attachIsola(view, S, o = {}) {
     out.sea = oc;
   }
   await Promise.all(jobs.map((j) => j.catch((e) => console.warn('[assalto assets] isola', e))));
+  out.ms = Math.round(performance.now() - t0);
   return {
     ...out,
     update(v, dt) {
@@ -378,7 +383,7 @@ export async function attachIsola(view, S, o = {}) {
       out.veg?.update(cs, dt); out.sea?.update(cs);
       if (base?.sea) base.sea.visible = false;
     },
-    stats: () => ({ splat: out.splat, veg: out.veg?.stats(), props: out.props?.n || 0 }),
+    stats: () => ({ tm, splat: out.splat, veg: out.veg?.stats(), props: out.props?.n || 0, poi: (map.poi || []).length }),
     dispose() { out.veg?.dispose(); out.sea?.dispose(); out.props?.dispose(); },
   };
 }

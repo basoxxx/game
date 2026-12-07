@@ -492,7 +492,8 @@ export class AssaltoView {
     const key = `${cs.weapon}|${cs.skin}|${cs.team}`;
     if (vm.id !== key) {
       if (vm.model) this.vmRoot.remove(vm.model);
-      vm.model = this.vmModel?.(cs.weapon, cs.skin, cs.teamColor || '#ff7a2f') || weaponModel(cs.weapon, cs.skin, cs.teamColor || '#ff7a2f');   // vmModel: assets/viewmodel.js this.vmRoot.add(vm.model); vm.id = key; vm.switchT = Math.max(vm.switchT, 0.3);
+      vm.model = this.vmModel?.(cs.weapon, cs.skin, cs.teamColor || '#ff7a2f') || weaponModel(cs.weapon, cs.skin, cs.teamColor || '#ff7a2f'); this.vmRoot.add(vm.model);   // vmModel: assets/viewmodel.js
+      vm.id = key; vm.switchT = Math.max(vm.switchT, 0.3);
       vm.model.userData.muzzle.add(this.vmFlash); this.vmFlash.position.set(0, 0, -0.05);
     }
     const m = vm.model;

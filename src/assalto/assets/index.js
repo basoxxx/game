@@ -11,10 +11,11 @@ export async function attachAssets(view, S, game) {
   if (!assetsOn(view.tier)) return null;
   const touch = !!game?.o?.touchUI;
   const plug = { figs: null, isola: null, stats: assetStats, ready: false };
-  const jobs = [];
-  if (S.def.figures !== false) jobs.push(import('./characters.js').then((m) => m.loadFigures(view, S, { touch })).then((f) => { if (f && !view.disposed) { view.figs = f; plug.figs = f; } }));
-  jobs.push(import('./viewmodel.js').then((m) => m.loadViewmodels()).then((fn) => { if (fn) { view.vmModel = fn; view.vm.id = ''; } }));
-  if (S.map.terrain && S.map.biomeAt) jobs.push(import('./isola.js').then((m) => m.attachIsola(view, S, { touch })).then((x) => { plug.isola = x; }));
+  const jobs = [], t0 = performance.now(), T = (k) => () => { plug.times[k] = Math.round(performance.now() - t0); };
+  plug.times = {};
+  if (S.def.figures !== false) jobs.push(import('./characters.js').then((m) => m.loadFigures(view, S, { touch })).then((f) => { if (f && !view.disposed) { view.figs = f; plug.figs = f; } }).then(T('figs')));
+  jobs.push(import('./viewmodel.js').then((m) => m.loadViewmodels()).then((fn) => { if (fn) { view.vmModel = fn; view.vm.id = ''; } }).then(T('vm')));
+  if (S.map.terrain && S.map.biomeAt) jobs.push(import('./isola.js').then((m) => m.attachIsola(view, S, { touch })).then((x) => { plug.isola = x; }).then(T('isola')));
   plug.update = (v, dt) => { plug.isola?.update?.(v, dt); };
   plug.onEvent = (v, e) => { plug.figs?.onEvent(e); };
   plug.dispose = () => { plug.figs?.dispose(); plug.isola?.dispose?.(); };

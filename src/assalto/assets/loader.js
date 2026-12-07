@@ -53,7 +53,7 @@ export function modelLib(path) {
     const out = new Map();
     g.scenes.forEach((s, i) => {
       const root = s.children.length === 1 ? s.children[0] : s;
-      const nm = names?.[i] || (s.name && s.name !== 'Scene' && s.name !== 'Root Scene' ? s.name : root.name);
+      const nm = names?.[i] || (root !== s && root.name && root.name !== 'RootNode' ? root.name : s.name);
       if (nm) out.set(nm, root);
     });
     return out;
@@ -78,11 +78,11 @@ export function loadTex(path, o = {}) {
 // normalised by fit(): { height } or { width } in metres, base on y = 0, centred in x/z. Used for instancing.
 export function bakeParts(root, fit = {}) {
   root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const inv = root.parent ? new THREE.Matrix4().copy(root.parent.matrixWorld).invert() : new THREE.Matrix4();   // keep the root's own transform (axis fixes)
   const byMat = new Map();
   root.traverse((o) => {
     if (!o.isMesh || o.isSkinnedMesh) return;
-    const g = o.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    const g = floatGeo(o.geometry); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     if (mats.length > 1 && g.groups.length) {
@@ -106,6 +106,19 @@ export function bakeParts(root, fit = {}) {
   const M = new THREE.Matrix4().makeScale(s, s, s).multiply(new THREE.Matrix4().makeTranslation(-cx, -box.min.y, -cz));
   for (const p of parts) { p.geometry.applyMatrix4(M); p.geometry.computeBoundingSphere(); }
   return { parts, size: size.multiplyScalar(s), tris: parts.reduce((n, p) => n + (p.geometry.index ? p.geometry.index.count : p.geometry.attributes.position.count) / 3, 0) };
+}
+// meshopt / quantized GLBs store positions and normals as normalised ints: transforming them in place would clamp
+// them to [-1, 1], so bake on a float copy
+export function floatGeo(src) {
+  const g = src.clone();
+  for (const k of Object.keys(g.attributes)) {
+    const a = g.attributes[k];
+    if (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute) continue;
+    const n = a.count, s = a.itemSize, f = new Float32Array(n * s);
+    for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) f[i * s + c] = a.getComponent ? a.getComponent(i, c) : [a.getX(i), a.getY(i), a.getZ(i), a.getW(i)][c];
+    g.setAttribute(k, new THREE.BufferAttribute(f, s));
+  }
+  return g;
 }
 function push(map, m, g) { if (!map.has(m)) map.set(m, []); map.get(m).push(g); }
 function subIndexed(g, start, count) {

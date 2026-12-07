@@ -23,14 +23,16 @@ export async function loadViewmodels() {
       o.updateMatrix(); o.geometry.computeBoundingBox(); B.union(B2.copy(o.geometry.boundingBox).applyMatrix4(o.matrix)); g.remove(o);
     }
     if (B.isEmpty()) return g;
-    const gun = src.clone(true);
+    const gun = new THREE.Group(); gun.add(src.clone(true));   // keep the model root's own transform
     gun.rotation.set(0, Math.PI / 2, 0);   // the kit's barrels point along +x; ours along -z
     const wrap = new THREE.Group(); wrap.add(gun); wrap.updateMatrixWorld(true);
     B2.setFromObject(wrap);
-    const k = (B.max.z - B.min.z) / Math.max(1e-3, B2.max.z - B2.min.z) * 1.05;
+    // a little shorter than the procedural gun (the kit's guns are chunkier), muzzle at the same point, the
+    // receiver at the height of the hands
+    const k = (B.max.z - B.min.z) / Math.max(1e-3, B2.max.z - B2.min.z) * 0.78;
     wrap.scale.setScalar(k); wrap.updateMatrixWorld(true); B2.setFromObject(wrap);
     B.getCenter(V); B2.getCenter(V2);
-    wrap.position.set(V.x - V2.x, V.y - V2.y + (B.max.y - B.min.y) * 0.08, V.z - V2.z);
+    wrap.position.set(V.x - V2.x, B.max.y - B2.max.y + 0.01, B.min.z - B2.min.z - 0.02);
     wrap.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; o.material = o.material.clone(); o.material.envMapIntensity = 1.1; } });
     g.add(wrap);
     return g;
