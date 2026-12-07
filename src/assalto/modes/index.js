@@ -14,7 +14,8 @@ import allenamento from './allenamento.js';
 import bomba from './bomba.js';
 import zombi from './zombi.js';
 import royale from './royale.js';
+import { alieni, invasione, umani } from './alieni.js';
 
-export const MODE_DEFS = { squadre, tutti, sfida, allenamento, bomba, zombi, royale };
+export const MODE_DEFS = { squadre, tutti, sfida, allenamento, bomba, zombi, alieni, invasione, umani, royale };
 export function registerMode(def) { MODE_DEFS[def.id] = def; }
 export const modeDef = (id) => MODE_DEFS[id] || squadre;

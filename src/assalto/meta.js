@@ -86,6 +86,9 @@ export const MODES = {
   allenamento: { id: 'allenamento', name: 'Allenamento', short: 'Poligono', icon: 'target', sub: 'Poligono di tiro: bersagli a scomparsa, precisione, colpi alla testa e tempi di reazione.', teams: false },
   sfida: { id: 'sfida', name: 'Sfida del giorno', short: 'Sfida', icon: 'calendar', sub: 'Uguale per tutti oggi: una mappa, un’arma e una regola speciale.', teams: false },
   royale: { id: 'royale', name: 'Ultimo in Piedi', short: 'Ultimo in Piedi', icon: 'compass', sub: 'Battaglia sull’Isola da 16 a 24, da soli o in coppia: salta dall’aereo, raccogli armi e corazze, resisti alla zona che si stringe. Vince l’ultimo in piedi.', teams: false },
+  alieni: { id: 'alieni', name: 'Alieni', short: 'Alieni', icon: 'burst', sub: 'Ondate di alieni di luce all’Isolato Sette o sull’astronave: armi al plasma, raggi e granate gravitazionali. Da solo, con bot o in co-op da 2 a 4.', teams: false },
+  invasione: { id: 'invasione', name: 'Invasione', short: 'Invasione', icon: 'flag', sub: 'La campagna: sei missioni brevi, dalla difesa del quartiere all’assalto dell’astronave a gravità bassa.', teams: false },
+  umani: { id: 'umani', name: 'Umani contro alieni', short: 'Umani vs alieni', icon: 'users', sub: 'Squadre asimmetriche: gli alieni spariscono col mimetismo e volano col jetpack, gli umani hanno armi e armatura.', teams: true },
   zombi: { id: 'zombi', name: 'Zombi', short: 'Zombi', icon: 'moon', sub: 'Ondate di non-morti al Luna Park Spento: da solo, con bot alleati o in co-op online da 2 a 4. Punti, cancelli, barricate, vantaggi e la cassa misteriosa.', teams: false },
 };
 export const DIFFS = {
@@ -102,6 +105,8 @@ export const MAP_IDS = MAPS.map((m) => m.id);
 // maps of a single mode (not in the match map picker)
 export const MODE_MAPS = [
   { id: 'lunapark', name: 'Luna Park Spento', sub: 'Giostre ferme, autoscontri e la grande ruota, di notte. Quattro zone dietro cancelli.', color: '#8a6bff', mode: 'zombi' },
+  { id: 'cittadella', name: 'Isolato Sette', sub: 'Un isolato di notte: quattro palazzi con i tetti accessibili e la piazza del generatore. Portali alieni ai quattro lati.', color: '#7dffd8', mode: 'alieni' },
+  { id: 'astronave', name: 'Ponte del Sciame', sub: 'L’interno dell’astronave: nove sale, gravità bassa e piattaforme a cui arrivi solo saltando.', color: '#ff7ad8', mode: 'alieni' },
   { id: 'poligono', name: 'Poligono', sub: 'Il campo di tiro della Lega.', color: '#9ce04a', mode: 'allenamento' },
   { id: 'isola', name: 'Isola', sub: 'Spiagge, campi, un paese, colline e boschi: la grande isola dell’Ultimo in Piedi.', color: '#5fb87a', mode: 'royale' },
 ];
@@ -137,6 +142,8 @@ export function matchXp(r) {
   if (!r) return 0;
   if (r.mode === 'allenamento') return Math.min(120, Math.round((r.score || 0) / 25));
   if (r.mode === 'royale') { const n = Math.max(2, r.teams || 16), pl = Math.min(n, r.places?.[r.me] || n); return Math.round(40 + (r.kills || 0) * 15 + (r.heads || 0) * 3 + 140 * (n - pl) / (n - 1) + (r.won ? 120 : 0)); }
+  if (r.mode === 'alieni') return Math.round(30 + (r.waves || 0) * 22 + (r.akills || 0) * 2 + (r.boss || 0) * 100);
+  if (r.mode === 'invasione') return Math.round(40 + (r.won ? 120 + (r.mission || 0) * 20 : 0) + (r.akills || 0) * 2);
   if (r.mode === 'zombi') return Math.round(30 + (r.waves || 0) * 25 + (r.kills || 0) * 2 + (r.boss || 0) * 100 + (r.daily ? 40 : 0));
   let x = 40 + (r.kills || 0) * 12 + (r.heads || 0) * 4 + (r.plants || 0) * 25 + (r.defuses || 0) * 30 + (r.won ? 80 : 0);
   if (r.mode === 'sfida' && r.won) x += 60;
@@ -187,4 +194,8 @@ export const ACHIEVEMENTS = [
   { id: 'zw10', name: 'Notte lunga', desc: 'Arriva all’ondata 10 degli Zombi' },
   { id: 'zboss', name: 'Domatore domato', desc: 'Fai sbriciolare il Domatore' },
   { id: 'zrev', name: 'Mano tesa', desc: 'Rialza un compagno a terra negli Zombi' },
+  { id: 'aw10', name: 'Notte di luce', desc: 'Arriva all’ondata 10 degli Alieni' },
+  { id: 'acamm', name: 'Camminatore a terra', desc: 'Dissolvi il grande Camminatore' },
+  { id: 'ainv', name: 'Invasione respinta', desc: 'Completa tutte e sei le missioni dell’Invasione' },
+  { id: 'apvp', name: 'Caccia all’ombra', desc: 'Vinci una partita Umani contro alieni' },
 ];
