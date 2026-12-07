@@ -61,6 +61,7 @@ export const tsfx = lazyObj('tsfx', true);
 export const csfx = lazyObj('csfx', true);
 export const bsfx = lazyObj('bsfx', true);
 export const asfx = lazyObj('asfx', true);
+export const alsfx = lazyObj('alsfx', true);
 export const music = lazyObj('music', false);
 
 export const applyVolumes = () => { if (eng) eng.applyVolumes(); };   // nothing to apply before the engine exists (it reads the settings at creation)
