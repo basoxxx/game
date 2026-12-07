@@ -59,6 +59,8 @@ function mats(skin) {
 const cyl = (r, l, seg = 10) => new THREE.CylinderGeometry(r, r, l, seg).rotateX(Math.PI / 2);
 function part(g, geo, m, x, y, z) { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; }
 
+// first-person models added by other packages: WEAPON_MODELS[id] = ({ g, M, part, rbox, cyl, glove, sleeve, muzzle, THREE }) => {...}
+export const WEAPON_MODELS = {};
 export function weaponModel(id, skinId = 'base', team = '#ff7a2f') {
   const s = skinOf(skinId), M = mats(s), g = new THREE.Group();
   const muzzle = new THREE.Object3D();
@@ -71,7 +73,8 @@ export function weaponModel(id, skinId = 'base', team = '#ff7a2f') {
     part(g, rbox(0.08, 0.08, 0.11, 0.025), glove, fx, fy, fz);
     part(g, rbox(0.085, 0.085, 0.32, 0.03), sleeve, fx - 0.08, fy - 0.06, fz + 0.2).rotation.set(0.35, -0.5, 0);
   };
-  switch (id) {
+  if (WEAPON_MODELS[id]) WEAPON_MODELS[id]({ g, M, part, rbox, cyl, glove, sleeve, muzzle, THREE });
+  else switch (id) {
     case 'vespa':
       part(g, rbox(0.045, 0.06, 0.22, 0.012), M.body, 0, 0.02, -0.05);
       part(g, rbox(0.04, 0.1, 0.06, 0.012), M.grip, 0, -0.045, 0.03).rotation.x = -0.2;

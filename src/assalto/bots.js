@@ -42,6 +42,7 @@ export class Bot {
   }
   think(inp) {
     const S = this.S, p = this.p, D = this.D, dt = 1 / 60;
+    if (p.ride && S.ents?.botRide(this, inp)) return inp;   // driving a vehicle (vehicles/base.js)
     inp.fire = false; inp.ads = false; inp.jump = false; inp.reload = false; inp.use = false; inp.nade = false; inp.slot = -1; inp.next = 0; inp.buy = ''; inp.sprint = false; inp.walk = false;
     inp.crouch = this.crouchT > 0; if (this.crouchT > 0) this.crouchT -= dt;
     // shopping (Bomba)
@@ -131,6 +132,9 @@ export class Bot {
       }
     }
     inp.yaw = yaw; inp.pitch = Math.max(-1.2, Math.min(1.2, pitch)); inp.mx = mx; inp.mz = mz;
+    // a mode may refine the decision (melee fighting, patrols...): S.def.bots.think(S, p, brain, inp)
+    S.def.bots?.think?.(S, p, this, inp);
+    S.rules.botTweak?.(S, this, inp);   // a mode's last word (gear, vehicles...)
     // stuck detection (moving but not getting anywhere)
     if ((S.tick + this.think0) % 30 === 0) {
       const moved = Math.hypot(p.x - this.lx, p.z - this.lz); this.lx = p.x; this.lz = p.z;

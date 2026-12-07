@@ -14,6 +14,7 @@ import { AsHost, AsGuest } from './online.js';
 import { WEAPONS, TEAMS, SHOP, skinOf } from './meta.js';
 import { Bot } from './bots.js';
 import { navFor } from './nav.js';
+import { rideInput, rideCamera, rideStop } from './vehicles/client.js';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
 
@@ -34,7 +35,7 @@ export class AssaltoGame {
     const o = this.o, root = this.root;
     root.classList.add('dz-root', 'as-live');
     root.innerHTML = '<canvas class="as-cv"></canvas>';
-    const S = this.sim = new AssaltoSim({ seed: this.seed, mode: o.mode, map: o.map, players: o.players, diff: o.diff, target: o.target, timeLimit: o.timeLimit, daily: o.daily, drill: o.drill, primary: o.primary, mission: o.mission, ext: o.ext });
+    const S = this.sim = new AssaltoSim({ seed: this.seed, mode: o.mode, map: o.map, players: o.players, diff: o.diff, target: o.target, timeLimit: o.timeLimit, daily: o.daily, drill: o.drill, primary: o.primary, gadgets: o.gadgets, course: o.course, mission: o.mission, ext: o.ext });
     S.mapName = o.mapName || '';
     const me = this.me, p = S.players[me];
     this.yaw = p.yaw; this.pitch = 0;
@@ -44,6 +45,9 @@ export class AssaltoGame {
     // the map's and the mode's own drawables (props, zombies...): view plugins loaded on demand
     if (S.map.view) { const m = await S.map.view(); if (this.view) this.view.plugins.push(m.attach(this.view, S, this)); }
     if (S.def.view) { const m = await S.def.view(); if (this.view) this.view.plugins.push(m.attach(this.view, S, this)); }
+    // drones (gadgets, UAV, the drone modes): their own view plugin and HUD overlay, loaded on demand
+    let DroneHud = null;
+    if (S.drones) { const [vm, hm] = await Promise.all([import('./drones/view.js'), import('./drones/hud.js')]); if (this.view) this.view.plugins.push(vm.attach(this.view, S)); DroneHud = hm.DroneHud; }
     this.guard = new FrameGuard([
       { fps: 52, run: () => this.view.setQuality('scale') },
       { fps: 46, run: () => this.view.setQuality('ao') },
@@ -59,8 +63,9 @@ export class AssaltoGame {
       me, names, touchUI: o.touchUI, onPause: () => this.togglePause(), ping: (i) => this.ping(i),
       onBuy: (id) => { this.pendingBuy = id; }, onCloseBuy: () => this.hud.showBuy(false),
     });
+    if (DroneHud) this.dhud = new DroneHud(root, S, { me, touchUI: o.touchUI });
     this.input = new AssaltoInput(root, {
-      touchUI: o.touchUI, sens: o.sens, padSens: o.padSens, invertY: o.invertY, autoFire: o.autoFire, noLock: o.noLock,
+      touchUI: o.touchUI, sens: o.sens, padSens: o.padSens, invertY: o.invertY, autoFire: o.autoFire, noLock: o.noLock, melee: !!S.def.melee,
       onPause: () => this.togglePause(), onScore: (on) => this.hud.showBoard(on),
       onBuy: () => { if (S.rules.canBuy) this.hud.showBuy(!this.hud.buyOn); }, buyOpen: () => this.hud.buyOn,
       onUnlock: () => { if (!this.paused && !this.over && !this.hud.buyOn && !this.modal) this.togglePause(true); },
@@ -137,7 +142,7 @@ export class AssaltoGame {
     const zoom = this.adsT > 0.5 ? w.zoom : 1;
     // input (the look delta is applied to the local view angles straight away)
     this.input.enabled = !this.over && !(this.paused && !this.online);
-    this.input.read(rec, dt, { fovK: zoom, cur: p.cur, assist: this.o.aimAssist !== false ? (a, b) => this.assist(a, b) : null });
+    this.input.read(rec, dt, { fovK: zoom, cur: p.cur, drone: p.pilot ? (S.drones?.fpvLike(p) ? 'fpv' : 'level') : '', assist: this.o.aimAssist !== false && !p.pilot ? (a, b) => this.assist(a, b) : null });
     if (this.paused || this.over) Object.assign(rec, { mx: 0, mz: 0, fire: false, ads: false, jump: false, reload: false, nade: false, use: false, slot: -1, next: 0 });
     if (this.hud.buyOn && rec.slot >= 0) { const it = SHOP[rec.slot]; if (it) this.pendingBuy = it.id; rec.slot = -1; }
     if (this.hud.buyOn && !S.rules.canBuy?.(S, p)) this.hud.showBuy(false);
@@ -146,9 +151,10 @@ export class AssaltoGame {
       this.yaw = wrapA(this.yaw + this.input.look.dyaw);
       this.pitch = clamp(this.pitch + this.input.look.dpitch, -1.45, 1.45);
     }
-    if (this.o.touchUI && this.o.autoFire && this.onEnemy && !w.melee) rec.fire = true;
+    if (this.o.touchUI && this.o.autoFire && this.onEnemy && !w.melee && !p.pilot && S.ents?.autoFireOk(p) !== false) rec.fire = true;
     if (this.hud.buyOn) rec.fire = false;
     rec.yaw = this.yaw; rec.pitch = this.pitch;
+    if (p.ride && S.ents) rideInput(this, rec, dt); else if (this.vride) rideStop(this);   // in a vehicle (vehicles/client.js)
     rec.buy = this.pendingBuy; this.pendingBuy = '';
     // spectating: fire cycles the player watched
     if (!p.alive && !p.down && rec.fire && !this.specFire) this.spec = this.nextSpec(this.spec);
@@ -215,7 +221,7 @@ export class AssaltoGame {
   }
   // the crosshair is over an enemy (red crosshair, touch auto-fire)
   aimOnEnemy() {
-    const S = this.sim, p = S.players[this.me]; if (!p.alive) return false;
+    const S = this.sim, p = S.players[this.me]; if (!p.alive || p.pilot) return false;
     const w = WEAPONS[S.curId(p)]; if (!w) return false;
     const ey = S.eye(p), d = dirOf(this.yaw + p.recY, this.pitch + p.recP * 0.85, D);
     const wall = S.world.raycast(p.x, ey, p.z, d.x, d.y, d.z, Math.min(80, w.range), 3, true);
@@ -263,18 +269,28 @@ export class AssaltoGame {
         yaw = this.yaw; pitch = this.pitch;
       }
     }
-    const ww = who.cur <= 2 ? who.guns[who.cur]?.id : who.cur === 3 ? 'lama' : null;
+    // in a vehicle: the seat's camera (chase / first person), positions eased for online guests
+    S.ents?.frame(dt, me);
+    const rc = p.alive && p.ride && S.ents ? rideCamera(this, dt) : null;
+    if (rc) { cx = rc.x; cy = rc.y; cz = rc.z; yaw = rc.yaw; pitch = rc.pitch; fp = rc.fp; }
+    // piloting a drone: the camera is the drone's (the body stays where it was)
+    let dcam = null;
+    if (S.drones) { S.drones.ease(dt); if (who === p && p.alive) dcam = S.drones.camera(p); }
+    if (dcam) { cx = dcam.x; cy = dcam.y; cz = dcam.z; fp = false; yaw = this.yaw; pitch = this.pitch; }
+    const ww = !dcam && who.cur <= 2 ? who.guns[who.cur]?.id : !dcam && who.cur === 3 ? 'lama' : null;
     const w = WEAPONS[S.curId(who)] || WEAPONS.vespa;
     const ads = who === p ? this.adsT : (who.ads ? 1 : 0);
     const fovBase = this.o.fov || 78;
     const zoom = 1 - ads * (1 - (w.zoom || 1));
-    const fov = 2 * Math.atan(Math.tan((fovBase * Math.PI / 360)) * zoom) * 180 / Math.PI;
+    const fov = dcam ? dcam.fov : 2 * Math.atan(Math.tan((fovBase * Math.PI / 360)) * zoom) * 180 / Math.PI;
     const g = S.curGun(who), reload = who.reloadT > 0 && g ? 1 - who.reloadT / (WEAPONS[g.id].reload * S.reloadMul(who)) : 0;
     const col = S.ffa ? null : TEAMS[who.team & 1].color;
     const cs = this.cs = {
       x: cx, y: cy, z: cz, yaw, pitch, fp: fp && !(who.down), fov, ads, scope: !!w.scope, weapon: ww, skin: who.skin, team: who.team, teamColor: col || '#ff7a2f',
-      speed: Math.hypot(who.vx, who.vz), ground: who.ground, reload: who.reloadT > 0 ? reload : 0, sprint: who.sprint, kick: 0,
+      speed: Math.hypot(who.vx, who.vz), ground: who.ground, reload: who.reloadT > 0 ? reload : 0, sprint: who.sprint, kick: 0, drone: dcam,
     };
+    // a mode's camera (melee third person, lock-on): may move cs and turn the local view angles
+    if (S.def.camera) { S.def.camera(S, who, cs, this, dt); cx = cs.x; cz = cs.z; yaw = cs.yaw; }
     S.def.hud?.camera?.(S, who, cs, this);   // a mode may move the camera (third person, a flyover...)
     V.update(dt, cs);
     this.snd.listener(cs.x, cs.z, cs.yaw);
@@ -288,10 +304,11 @@ export class AssaltoGame {
     const spreadPx = Math.tan(sp) / Math.tan(fov * Math.PI / 360) * (this.H || 720) / 2;
     const pr = S.def.hud?.prompt?.(S, p, this) || null;
     const ctx = {
-      spreadPx, ads: this.adsT, scope: !!w.scope && who === p, camYaw: yaw, cam: { x: cx, z: cz }, fp: cs.fp, onEnemy: this.onEnemy, view: V,
+      spreadPx, ads: this.adsT, scope: !!w.scope && who === p, camYaw: yaw, cam: { x: cx, z: cz }, fp: cs.fp || !!rc?.aim, onEnemy: this.onEnemy, view: V,
       prompt: pr?.text || '', usePct: pr?.pct || 0, useLabel: pr?.label || '', respawnIn: p.alive ? 0 : (p.respawnT < 60 ? p.respawnT : 0),
       spectating: !p.alive && who !== p ? who : null, radarExtra: S.def.hud?.radar?.(S, p) || null, tagExtra: S.def.hud?.tags?.(S, p) || null,
     };
+    if (S.drones) { const dh = S.drones.hud(p); ctx.radarExtra = [...(ctx.radarExtra || []), ...dh.radar]; ctx.tagExtra = [...(ctx.tagExtra || []), ...dh.tags]; this.dhud?.update(dt, dcam, p, this); }
     this.hud.update(dt, ctx);
     this.input.touch?.setUse?.(pr?.touch || '');
   }
@@ -299,6 +316,7 @@ export class AssaltoGame {
     const S = this.sim, H = this.hud, me = this.me;
     this.view.onEvent(e);
     this.snd.event(e, me, S);
+    if (e.k === 'drone') S.drones?.hudEvent(e, me, H);
     if (e.k === 'hit') H.hit(e);
     const cb = S.def.hud?.event?.(S, e, me, this);
     if (cb) { if (cb.banner) H.banner(...cb.banner); return; }
@@ -359,6 +377,7 @@ export class AssaltoGame {
     this.finish(this.result(d.res, d.table || this.table()));
   }
   finish(r) {
+    rideStop(this);
     this.root.classList.remove('dz-root');
     this.input.unlock(); this.input.touch?.show(false);
     this.hud.showBuy(false); this.hud.showBoard(false);
@@ -366,11 +385,12 @@ export class AssaltoGame {
     setTimeout(() => this.o.onEnd?.(r), this.o.endDelay ?? 600);
   }
   destroy() {
-    cancelAnimationFrame(this.raf); clearInterval(this.bgT); clearInterval(this.pingT);
+    cancelAnimationFrame(this.raf); clearInterval(this.bgT); clearInterval(this.pingT); rideStop(this);
     this.ro?.disconnect(); document.removeEventListener('visibilitychange', this.onVis);
     try { this.net?.dispose(); } catch {}
     try { this.input?.destroy(); } catch {}
     try { this.hud?.destroy(); } catch {}
+    try { this.dhud?.destroy(); } catch {}
     try { this.view?.dispose(); } catch {}
     this.root.classList.remove('dz-root', 'as-live');
   }

@@ -86,9 +86,12 @@ export const MODES = {
   allenamento: { id: 'allenamento', name: 'Allenamento', short: 'Poligono', icon: 'target', sub: 'Poligono di tiro: bersagli a scomparsa, precisione, colpi alla testa e tempi di reazione.', teams: false },
   sfida: { id: 'sfida', name: 'Sfida del giorno', short: 'Sfida', icon: 'calendar', sub: 'Uguale per tutti oggi: una mappa, un’arma e una regola speciale.', teams: false },
   royale: { id: 'royale', name: 'Ultimo in Piedi', short: 'Ultimo in Piedi', icon: 'compass', sub: 'Battaglia sull’Isola da 16 a 24, da soli o in coppia: salta dall’aereo, raccogli armi e corazze, resisti alla zona che si stringe. Vince l’ultimo in piedi.', teams: false },
+  droni: { id: 'droni', name: 'Guerra di droni', short: 'Guerra di droni', icon: 'radio', sub: 'Dalla base comandi una flotta di droni: ricognitore, armato e due FPV esplosivi. Distruggi i tre ripetitori nemici, difendi i tuoi. Cambia drone al volo.', teams: true },
+  pilota: { id: 'pilota', name: 'Pilota di droni', short: 'Pilota di droni', icon: 'chequered', sub: 'Cronometro in prima persona: passa negli anelli con il drone da corsa su quattro percorsi. Medaglie e record.', teams: false },
   alieni: { id: 'alieni', name: 'Alieni', short: 'Alieni', icon: 'burst', sub: 'Ondate di alieni di luce all’Isolato Sette o sull’astronave: armi al plasma, raggi e granate gravitazionali. Da solo, con bot o in co-op da 2 a 4.', teams: false },
   invasione: { id: 'invasione', name: 'Invasione', short: 'Invasione', icon: 'flag', sub: 'La campagna: sei missioni brevi, dalla difesa del quartiere all’assalto dell’astronave a gravità bassa.', teams: false },
   umani: { id: 'umani', name: 'Umani contro alieni', short: 'Umani vs alieni', icon: 'users', sub: 'Squadre asimmetriche: gli alieni spariscono col mimetismo e volano col jetpack, gli umani hanno armi e armatura.', teams: true },
+  conquista: { id: 'conquista', name: 'Conquista', short: 'Conquista', icon: 'flag', sub: 'Da 12 a 24 su una grande mappa all’aperto: bandiere da prendere e tenere, biglietti, jeep, blindati, lanciarazzi e mine.', teams: true },
   zombi: { id: 'zombi', name: 'Zombi', short: 'Zombi', icon: 'moon', sub: 'Ondate di non-morti al Luna Park Spento: da solo, con bot alleati o in co-op online da 2 a 4. Punti, cancelli, barricate, vantaggi e la cassa misteriosa.', teams: false },
 };
 export const DIFFS = {
@@ -107,6 +110,7 @@ export const MODE_MAPS = [
   { id: 'lunapark', name: 'Luna Park Spento', sub: 'Giostre ferme, autoscontri e la grande ruota, di notte. Quattro zone dietro cancelli.', color: '#8a6bff', mode: 'zombi' },
   { id: 'cittadella', name: 'Isolato Sette', sub: 'Un isolato di notte: quattro palazzi con i tetti accessibili e la piazza del generatore. Portali alieni ai quattro lati.', color: '#7dffd8', mode: 'alieni' },
   { id: 'astronave', name: 'Ponte del Sciame', sub: 'L’interno dell’astronave: nove sale, gravità bassa e piattaforme a cui arrivi solo saltando.', color: '#ff7ad8', mode: 'alieni' },
+  { id: 'valle', name: 'Valle', sub: 'Colline, strade bianche, un borgo nel mezzo, un mulino, una torre, una fattoria e una cava.', color: '#7fb36a', mode: 'conquista' },
   { id: 'poligono', name: 'Poligono', sub: 'Il campo di tiro della Lega.', color: '#9ce04a', mode: 'allenamento' },
   { id: 'isola', name: 'Isola', sub: 'Spiagge, campi, un paese, colline e boschi: la grande isola dell’Ultimo in Piedi.', color: '#5fb87a', mode: 'royale' },
 ];
@@ -142,6 +146,7 @@ export function matchXp(r) {
   if (!r) return 0;
   if (r.mode === 'allenamento') return Math.min(120, Math.round((r.score || 0) / 25));
   if (r.mode === 'royale') { const n = Math.max(2, r.teams || 16), pl = Math.min(n, r.places?.[r.me] || n); return Math.round(40 + (r.kills || 0) * 15 + (r.heads || 0) * 3 + 140 * (n - pl) / (n - 1) + (r.won ? 120 : 0)); }
+  if (r.mode === 'pilota') return Math.round(30 + (r.rings || 0) * 6 + (r.done ? 40 : 0) + [0, 120, 80, 50][r.medal || 0]);
   if (r.mode === 'alieni') return Math.round(30 + (r.waves || 0) * 22 + (r.akills || 0) * 2 + (r.boss || 0) * 100);
   if (r.mode === 'invasione') return Math.round(40 + (r.won ? 120 + (r.mission || 0) * 20 : 0) + (r.akills || 0) * 2);
   if (r.mode === 'zombi') return Math.round(30 + (r.waves || 0) * 25 + (r.kills || 0) * 2 + (r.boss || 0) * 100 + (r.daily ? 40 : 0));
@@ -184,6 +189,8 @@ export function dailyZombi(d = new Date()) {
 export const ACHIEVEMENTS = [
   { id: 'p10', name: 'Recluta della Lega', desc: 'Apri Assalto Baso 10 volte', plays: 10 },
   { id: 'w10', name: 'Squadra vincente', desc: 'Vinci 10 partite', wins: 10 },
+  { id: 'drone', name: 'Pilota di droni', desc: 'Completa un percorso a cronometro con il drone da corsa' },
+  { id: 'dgold', name: 'Oro al cronometro', desc: 'Vinci una medaglia d’oro in Pilota di droni' },
   { id: 'first', name: 'Fuori uno', desc: 'Fai uscire di scena il primo avversario' },
   { id: 'heads', name: 'Mira alta', desc: '50 colpi alla testa in totale' },
   { id: 'plant', name: 'Artificiere', desc: 'Piazza 5 ordigni nella modalità Bomba' },

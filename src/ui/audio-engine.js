@@ -867,6 +867,43 @@ THEMES.orda = {
   ],
   counter: [[[0, 65, 6], [8, 69, 6]], [[0, 62, 6], [8, 65, 6]], [[0, 65, 6], [8, 70, 6]], [[0, 64, 6], [8, 67, 6]], [[0, 65, 6], [8, 69, 6]], [[0, 64, 6], [8, 69, 6]], [[0, 65, 6], [8, 70, 6]], [[0, 64, 6], [8, 67, 6]]],
 };
+// ASSALTO melee (ninja, samurai) — "Kumo": taiko and plucked koto-like mallets in a D in-scale (D Eb G A Bb)
+THEMES.kumo = {
+  bpm: 96, swing: 0.06, level: 0.9, cut: 2300, pump: 0.12,
+  chords: [
+    { b: 38, n: [62, 69, 74] }, { b: 38, n: [62, 67, 70] }, { b: 43, n: [62, 67, 70] }, { b: 45, n: [63, 69, 74] },
+    { b: 38, n: [62, 69, 74] }, { b: 46, n: [62, 67, 70] }, { b: 43, n: [62, 67, 70] }, { b: 45, n: [63, 69, 72] },
+  ],
+  sections: [
+    { name: 'intro', bars: 2, L: { drums: 'taiko' } },
+    { name: 'verse', bars: 8, L: { plucks: 1, bass: 1, drums: 'taiko', counter: 1 } },
+    { name: 'chorus', bars: 8, L: { plucks: 0.6, bass: 1, drums: 'full', lead: 1, bells: 0.6 } },
+    { name: 'break', bars: 4, L: { arp: 1, drums: 'half', riser: 1 } },
+    { name: 'chorus', bars: 8, L: { plucks: 0.6, bass: 1, drums: 'full', lead: 1, brass: 0.6 } },
+  ],
+  loopFrom: 1,
+  drums: {
+    taiko: { kick: P16('X.....x.X.......'), tom: P16('......x.....x.xX'), shaker: P16('..x...x...x...x.') },
+    full: { kick: P16('X..x..x.X..x....'), tom: P16('....x.....x.x.xX'), clap: P16('........X.......'), shaker: P16('-x-x-x-x-x-x-x-x') },
+    half: { kick: P16('X.......x.......'), tom: P16('..............xx') },
+  },
+  bassLine: [[0, 0, 3], [6, 7, 2], [8, 0, 3], [12, 5, 2]],
+  plucks: P16('x..x..x...x..x..'),
+  brassHits: P16('X...............'),
+  arp: { order: [0, 1, 2, 1, 0, 2, 1, 2], rate: 1, oct: 12, wave: 'triangle', vol: 0.012 },
+  leadWave: 'mallet',
+  lead: [
+    [[0, 74, 2], [2, 75, 2], [4, 79, 4], [8, 81, 2], [10, 82, 2], [12, 81, 4]],
+    [[0, 79, 3], [3, 75, 1], [4, 74, 4], [8, 70, 2], [10, 74, 2], [12, 75, 4]],
+    [[0, 82, 2], [2, 81, 2], [4, 79, 2], [6, 75, 2], [8, 74, 6], [14, 79, 2]],
+    [[0, 81, 4], [4, 82, 2], [6, 86, 2], [8, 81, 4], [12, 79, 4]],
+    [[0, 86, 2], [2, 82, 2], [4, 81, 2], [6, 79, 2], [8, 75, 4], [12, 74, 4]],
+    [[0, 74, 2], [2, 79, 2], [4, 81, 2], [6, 82, 2], [8, 81, 3], [11, 79, 1], [12, 75, 4]],
+    [[0, 79, 2], [2, 81, 2], [4, 82, 4], [8, 86, 4], [12, 82, 4]],
+    [[0, 81, 2], [2, 79, 2], [4, 75, 2], [6, 74, 2], [8, 74, 8]],
+  ],
+  counter: [[[0, 62, 6], [8, 63, 6]], [[0, 62, 6], [8, 67, 6]], [[0, 62, 6], [8, 67, 6]], [[0, 63, 6], [8, 69, 6]], [[0, 62, 6], [8, 69, 6]], [[0, 62, 6], [8, 65, 6]], [[0, 62, 6], [8, 67, 6]], [[0, 63, 6], [8, 69, 6]]],
+};
 THEMES.intro = THEMES.menu;
 
 function curve(k) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; cv[i] = Math.tanh(x * k) / Math.tanh(k); } return cv; }
@@ -1769,6 +1806,53 @@ export const asfx = {
   down() { const t = now(); duck(0.5, 1.2, ['music']); osc('sawtooth', 300, t, 0.9, 0.03, { slide: 0.4, cut: 900 }); },
 };
 for (const k of Object.keys(asfx)) { const f = asfx[k]; asfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('asfx', k, e); } }; }
+
+// ---------------------------------------------------------------------------
+// ASSALTO MELEE kit (msfx): blade swishes (light / heavy, v = loudness, p = pan), steel on steel (block), the
+// bright ring of a perfect parry, a guard breaking, a soft body thud (no gore), whooshes for dodges, throws and
+// double jumps, the grapple rope, a kiai shout (a short vocal-like formant), the takedown, the smoke puff of a
+// defeated ninja, the petals chime of a defeated samurai, the gong (alarms, rounds), stance clicks, the bow.
+// ---------------------------------------------------------------------------
+export const msfx = {
+  swish(heavy = false, v = 1, p = 0) { if (!afree('msw' + (heavy ? 'h' : ''), 45)) return; const t = now(); nz(heavy ? 0.26 : 0.14, (heavy ? 0.07 : 0.05) * v, { t, f: heavy ? 900 : 1600, q: 1.3, sweep: heavy ? 3200 : 5200, a: heavy ? 0.06 : 0.025, pan: p }); },
+  steel(v = 1, p = 0) { if (!afree('mst', 40)) return; const t = now(); bell(rnd(1500, 1900), t, 0.35, 0.045 * v, { ratio: 2.71, index: 2, pan: p, rev: 0.12 }); bell(rnd(2600, 3100), t + 0.005, 0.22, 0.02 * v, { ratio: 1.6, index: 1, pan: p }); nz(0.05, 0.05 * v, { t, type: 'highpass', f: 3500, pan: p }); },
+  parry(p = 0) { const t = now(); duck(0.3, 0.4, ['music']); bell(2350, t, 0.9, 0.06, { ratio: 3.01, index: 2.6, pan: p, rev: 0.35 }); bell(3520, t + 0.02, 0.7, 0.03, { ratio: 2, index: 1, pan: p, rev: 0.3 }); nz(0.08, 0.06, { t, type: 'highpass', f: 5000, pan: p }); },
+  brk(p = 0) { const t = now(); bell(900, t, 0.3, 0.04, { ratio: 1.41, index: 3, pan: p }); nz(0.2, 0.07, { t, type: 'lowpass', f: 1200, sweep: 300, pan: p }); osc('sine', 120, t, 0.18, 0.06, { slide: 0.5, pan: p }); },
+  thud(v = 1, p = 0, heavy = false) { if (!afree('mth', 40)) return; const t = now(); osc('sine', heavy ? 85 : 120, t, heavy ? 0.2 : 0.12, (heavy ? 0.12 : 0.08) * v, { slide: 0.55, pan: p }); nz(0.08, 0.05 * v, { t, type: 'lowpass', f: 900, pan: p }); },
+  whoosh(v = 1, p = 0) { if (!afree('mwh', 60)) return; nz(0.28, 0.05 * v, { f: 500, q: 0.8, sweep: 1800, a: 0.06, pan: p }); },
+  throw(kind = 'shuriken', p = 0) { if (!afree('mthr', 40)) return; const t = now(); if (kind === 'freccia') { osc('triangle', 220, t, 0.1, 0.04, { slide: 0.5, pan: p }); nz(0.2, 0.04, { t, f: 2600, q: 2, sweep: 900, pan: p }); } else nz(0.16, 0.04, { t, f: kind === 'shuriken' ? 4200 : 2200, q: 3, sweep: kind === 'shuriken' ? 2000 : 900, pan: p }); },
+  stick(p = 0) { if (!afree('msti', 50)) return; const t = now(); osc('triangle', rnd(320, 420), t, 0.08, 0.035, { slide: 0.7, pan: p }); nz(0.04, 0.03, { t, f: 2500, q: 2, pan: p }); },
+  rope(on = true) { const t = now(); if (on) { nz(0.35, 0.05, { t, f: 1800, q: 4, sweep: 600 }); bell(1200, t + 0.3, 0.2, 0.02, { ratio: 2.2, index: 0.8 }); } else nz(0.12, 0.03, { t, f: 900, q: 2 }); },
+  kiai(p = 0) { const t = now(); duck(0.35, 0.5, ['music']); const f0 = rnd(170, 210); osc('sawtooth', f0, t, 0.32, 0.05, { slide: 0.8, cut: 1100, q: 4, pan: p, a: 0.02 }); osc('sawtooth', f0 * 1.5, t + 0.01, 0.28, 0.02, { slide: 0.75, cut: 2400, q: 6, pan: p, a: 0.02 }); nz(0.2, 0.03, { t, f: 2400, q: 3, pan: p }); },
+  takedown(p = 0) { const t = now(); osc('sine', 140, t, 0.18, 0.08, { slide: 0.5, pan: p }); nz(0.1, 0.04, { t, type: 'lowpass', f: 700, pan: p }); bell(660, t + 0.12, 0.5, 0.02, { ratio: 2, index: 0.4, pan: p }); },
+  poof(p = 0) { if (!afree('mpoof', 60)) return; const t = now(); nz(0.7, 0.07, { t, f: 700, q: 0.6, sweep: 2200, a: 0.02, pan: p, rev: 0.2 }); osc('sine', 260, t, 0.3, 0.025, { slide: 2.2, slideT: 0.25, pan: p }); },
+  petals(p = 0) { const t = now(); [79, 84, 86, 91].forEach((n, i) => bell(mtof(n), t + i * 0.09, 0.9, 0.022, { ratio: 2, index: 0.5, pan: p + (i - 1.5) * 0.15, rev: 0.4 })); },
+  gong(v = 1) { const t = now(); duck(0.4, 1.2, ['music']); bell(98, t, 3.2, 0.11 * v, { ratio: 1.48, index: 3.2, rev: 0.5 }); bell(147, t + 0.01, 2.4, 0.05 * v, { ratio: 2.76, index: 1.5, rev: 0.4 }); },
+  stance() { if (!afree('mstn', 50)) return; const t = now(); nz(0.04, 0.03, { t, f: 2200, q: 2 }); osc('triangle', 520, t, 0.04, 0.015, { slide: 1.4 }); },
+  draw() { if (!afree('mdr', 200)) return; const t = now(); osc('triangle', 140, t, 0.5, 0.02, { slide: 1.6, slideT: 0.5, cut: 900 }); },
+  exhausted() { if (!afree('mex', 400)) return; const t = now(); nz(0.5, 0.03, { t, f: 600, q: 1, sweep: 300, a: 0.15 }); },
+  alarm() { if (!afree('mal', 700)) return; const t = now(); for (let i = 0; i < 3; i++) bell(mtof(81), t + i * 0.22, 0.4, 0.035, { ratio: 3.5, index: 2 }); },
+  pickup() { const t = now(); [76, 83, 88].forEach((n, i) => bell(mtof(n), t + i * 0.07, 0.5, 0.03, { ratio: 2, index: 0.7 })); },
+};
+for (const k of Object.keys(msfx)) { const f = msfx[k]; msfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('msfx', k, e); } }; }
+
+// ---------------------------------------------------------------------------
+// ASSALTO — drone kit (dsfx). Synth only: rotor whirr, link lost, EMP pulse, radar ping, the armed quad's
+// stream, the UAV sweep, a plastic bump, a time-trial gate.
+// ---------------------------------------------------------------------------
+const DS = {};
+const dfree = (k, ms) => { const t = performance.now(); if (t - (DS[k] || 0) < ms) return false; DS[k] = t; return true; };
+export const dsfx = {
+  launch(v = 1, p = 0) { if (!dfree('dl', 120)) return; const t = now(); osc('sawtooth', 160, t, 0.5, 0.03 * v, { slide: 2.4, slideT: 0.45, cut: 1800, pan: p }); nz(0.4, 0.035 * v, { t, type: 'bandpass', f: 1500, q: 1, sweep: 3500, pan: p }); },
+  lost() { if (!dfree('dlost', 200)) return; const t = now(); nz(0.5, 0.06, { t, type: 'highpass', f: 2500 }); osc('square', 880, t, 0.4, 0.025, { slide: 0.3, cut: 2500 }); },
+  emp(v = 1, p = 0) { if (!dfree('demp', 120)) return; const t = now(); osc('sine', 90, t, 0.6, 0.14 * v, { slide: 3.5, slideT: 0.5, pan: p }); nz(0.7, 0.07 * v, { t, type: 'bandpass', f: 600, q: 0.8, sweep: 5000, pan: p }); },
+  ping(p = 0) { const t = now(); bell(mtof(88), t, 0.3, 0.03, { ratio: 2, index: 0.5, pan: p }); bell(mtof(95), t + 0.09, 0.3, 0.02, { ratio: 2, index: 0.5, pan: p }); },
+  gun(v = 1, p = 0) { if (!dfree('dg', 45)) return; const t = now(); nz(0.04, 0.05 * v, { t, type: 'highpass', f: 2200, pan: p }); osc('square', 520, t, 0.035, 0.02 * v, { slide: 0.5, cut: 2600, pan: p }); },
+  uav() { const t = now(); [64, 71, 76].forEach((n, i) => bell(mtof(n), t + i * 0.12, 0.5, 0.03, { ratio: 2, index: 0.7 })); },
+  bump(v = 1, p = 0) { if (!dfree('db', 90)) return; const t = now(); osc('triangle', 200, t, 0.07, 0.04 * v, { slide: 0.5, pan: p }); nz(0.05, 0.03 * v, { t, type: 'lowpass', f: 1200, pan: p }); },
+  gate() { if (!dfree('dgt', 60)) return; const t = now(); bell(mtof(84), t, 0.25, 0.03, { ratio: 2, index: 0.5 }); bell(mtof(91), t + 0.07, 0.3, 0.025, { ratio: 2, index: 0.5 }); },
+};
+for (const k of Object.keys(dsfx)) { const f = dsfx[k]; dsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('dsfx', k, e); } }; }
 
 // ---------------------------------------------------------------------------
 // ALIENI (Assalto Baso, alien modes) — synth kit alsfx: energy bolts, the beam-down of a new alien, the sniper's
