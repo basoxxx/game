@@ -127,7 +127,7 @@ export class AssaltoView {
     const sky0 = new THREE.Color(map.sky[0]), fogC = new THREE.Color(map.fog[0]);
     scene.background = sky0; scene.fog = new THREE.Fog(fogC, map.fog[1], map.fog[2]);
     this.baseFov = o.fov || 74;
-    this.cam = new THREE.PerspectiveCamera(this.baseFov, 1, 0.05, 400); this.cam.rotation.order = 'YXZ';
+    this.cam = new THREE.PerspectiveCamera(this.baseFov, 1, 0.05, map.far || 400); this.cam.rotation.order = 'YXZ';
     this.pipe = new Pipeline(r, { tier: this.tier, sr: o.sr, motionBlur: o.motionBlur, exposure: map.night ? 1.05 : 0.95 });
     // lights
     const hemi = this.hemi = new THREE.HemisphereLight(map.sky[1], map.night ? '#2a2030' : '#6b5a48', this.tier === 'low' ? 1.5 : 0.55);
@@ -234,7 +234,7 @@ export class AssaltoView {
     for (const m in groups) {
       const G = groups[m], geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3));
-      const D = MATS[m] || ['#bbbbbb', null, 0.8, 0, 1];
+      const D = map.mats?.[m] || MATS[m] || ['#bbbbbb', null, 0.8, 0, 1];
       let mat;
       if (m === 'glass') mat = new THREE.MeshPhysicalMaterial({ color: D[0], roughness: 0.05, metalness: 0, transparent: true, opacity: 0.32, vertexColors: true, depthWrite: false });
       else if (D[1] && !low) mat = triMat(D[1], { color: D[0], roughness: D[2], metalness: D[3], scale: D[4], vertexColors: true, key: 'as' + m });
@@ -246,7 +246,7 @@ export class AssaltoView {
     this.dyn = [];
     map.boxes.forEach((b, i) => {
       if (!b.door && b.bar == null) return;
-      const D = MATS[b.m] || MATS.wood, w = b.b[0] - b.a[0], h = b.b[1] - b.a[1], d = b.b[2] - b.a[2];
+      const D = map.mats?.[b.m] || MATS[b.m] || MATS.wood, w = b.b[0] - b.a[0], h = b.b[1] - b.a[1], d = b.b[2] - b.a[2];
       let mesh;
       if (b.bar != null) {
         // planks: a few boards across the opening
@@ -259,13 +259,15 @@ export class AssaltoView {
       this.scene.add(mesh); this.dyn.push({ i, mesh, bar: b.bar, door: b.door });
     });
     // ground
-    const GD = GROUND[map.ground] || GROUND.asphalt, pad = 60;
+    const GD = map.groundDef || GROUND[map.ground] || GROUND.asphalt, pad = 60;
     const T = map.terrain;   // large maps: a heightfield { w, d, res, h: Float32Array(w*d) } (see makeTerrain in maps.js)
     const gg = T ? new THREE.PlaneGeometry((T.w - 1) * T.res, (T.d - 1) * T.res, T.w - 1, T.d - 1) : new THREE.PlaneGeometry(map.W + pad * 2, map.D + pad * 2);
     gg.rotateX(-Math.PI / 2);
     if (T) { gg.translate((T.w - 1) * T.res / 2, 0, (T.d - 1) * T.res / 2); const P = gg.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, T.h[i]); gg.computeVertexNormals(); }
     else gg.translate(map.W / 2, 0, map.D / 2);
-    const gm = low ? new THREE.MeshStandardMaterial({ color: GD[0], roughness: GD[2] }) : triMat(GD[1], { color: GD[0], roughness: GD[2], scale: GD[3], key: 'asg' + map.ground });
+    const vc = !!T?.col;   // optional per-sample ground colours (linear rgb, w*d*3): biomes
+    if (vc) gg.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
+    const gm = low ? new THREE.MeshStandardMaterial({ color: GD[0], roughness: GD[2], vertexColors: vc }) : triMat(GD[1], { color: GD[0], roughness: GD[2], scale: GD[3], vertexColors: vc, key: 'asg' + map.ground + (vc ? map.id : '') });
     const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = this.tier === 'high'; this.scene.add(ground);
     if (map.water) {
       const wg = new THREE.PlaneGeometry(map.W + pad * 2, 50); wg.rotateX(-Math.PI / 2); wg.translate(map.W / 2, -0.6, map.D + 25.5);

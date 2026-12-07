@@ -44,7 +44,7 @@ export class AssaltoHud {
   }
   set(k, el, v, prop = 'textContent') { if (this.cache[k] === v) return; this.cache[k] = v; el[prop] = v; }
   cls(k, el, c, on) { const key = k + c; if (this.cache[key] === on) return; this.cache[key] = on; el.classList.toggle(c, on); }
-  color(i) { const S = this.sim, p = S.players[i]; return S.ffa ? FFA_COLORS[i % FFA_COLORS.length] : TEAMS[p.team & 1].color; }
+  color(i) { const S = this.sim, p = S.players[i]; return S.def.hud?.color?.(S, i) || (S.ffa ? FFA_COLORS[i % FFA_COLORS.length] : TEAMS[p.team & 1].color); }
   name(i) { return this.o.names?.[i] || this.sim.players[i]?.name || '?'; }
   // ───────── events
   hit(e) {
@@ -134,7 +134,9 @@ export class AssaltoHud {
   top() {
     const S = this.sim, E = this.E, p = S.players[this.me];
     let a = '', as = '', b = '', bs = '', c = '', cs = '';
-    if (S.mode === 'bomba') {
+    const custom = S.def.hud?.top?.(S, p);   // a mode's own [a, aSub, b, bSub, clock, clockSub]
+    if (custom) [a, as, b, bs, c, cs] = custom;
+    else if (S.mode === 'bomba') {
       const atk = S.atk;
       a = String(S.score[0]); as = `${TEAMS[0].name}${atk === 0 ? ' · attacco' : ' · difesa'}`; b = String(S.score[1]); bs = `${TEAMS[1].name}${atk === 1 ? ' · attacco' : ' · difesa'}`;
       c = S.state === 'buy' ? mmss(S.stateT) : S.bomb?.state === 'planted' ? mmss(S.bomb.t) : S.state === 'post' ? '—' : mmss(S.roundT);
@@ -157,10 +159,11 @@ export class AssaltoHud {
     this.set('tb', E.scB.querySelector('b'), b); this.set('tbs', E.scB.querySelector('span'), bs);
     this.set('tc', E.clock.querySelector('b'), c); this.set('tcs', E.clock.querySelector('span'), cs);
   }
-  // pre-rendered top view of the map for the radar (4 px per metre)
+  // pre-rendered top view of the map for the radar (4 px per metre; less on big maps, which may paint their ground)
   radarMap() {
-    const S = this.sim, M = S.map, k = 4, c = document.createElement('canvas'); c.width = Math.ceil(M.W * k); c.height = Math.ceil(M.D * k);
+    const S = this.sim, M = S.map, k = Math.min(4, 1024 / Math.max(M.W, M.D)), c = document.createElement('canvas'); c.width = Math.ceil(M.W * k); c.height = Math.ceil(M.D * k);
     const g = c.getContext('2d'); g.fillStyle = 'rgba(30,36,44,0.92)'; g.fillRect(0, 0, c.width, c.height);
+    M.paint?.(g, k);
     const boxes = [...M.boxes].sort((a, b) => a.b[1] - b.b[1]);
     for (const b of boxes) {
       if (b.bar != null || b.m === 'none') continue;
@@ -195,6 +198,7 @@ export class AssaltoHud {
       if (ally) { g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1; g.stroke(); }
     }
     for (const pl of ctx.radarExtra || []) { const [x, y] = toR(pl.x, pl.z); g.fillStyle = pl.c; g.beginPath(); g.arc(x, y, pl.r || 3, 0, Math.PI * 2); g.fill(); }
+    S.def.hud?.radarDraw?.(g, toR, zoom, S, p);   // a mode's own drawing (circles, lines) in radar space
     g.restore();
     // me: arrow up
     g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R + 5, R + 5); g.lineTo(R, R + 2); g.lineTo(R - 5, R + 5); g.closePath(); g.fill();
@@ -220,7 +224,7 @@ export class AssaltoHud {
     const head = `<tr><th>Giocatore</th><th>E</th><th>U</th><th>A</th>${bomba ? '<th>Crediti</th>' : ''}${zb ? '<th>Punti</th>' : ''}<th></th></tr>`;
     const sorted = (L) => [...L].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     let html = `<h3>${esc(MODES[S.mode]?.name || 'Classifica')} · ${esc(S.map.id === 'poligono' ? 'Poligono' : (S.mapName || ''))}</h3>`;
-    if (S.ffa || zb) html += `<table>${head}${sorted(S.players).map(row).join('')}</table>`;
+    if (S.ffa || zb || S.def.hud?.flatBoard) html += `<table>${head}${sorted(S.players).map(row).join('')}</table>`;
     else for (const t of [0, 1]) html += `<div class="as-bt" style="--c:${TEAMS[t].color}"><h4>${TEAMS[t].name} <b>${S.score[t]}</b></h4><table>${head}${sorted(S.players.filter((q) => q.team === t)).map(row).join('')}</table></div>`;
     if (this.cache.board !== html) { this.cache.board = html; this.E.board.innerHTML = html; }
   }

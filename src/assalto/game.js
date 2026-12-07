@@ -41,8 +41,9 @@ export class AssaltoGame {
     const tier = this.tier = o.tier || 'high';
     this.pr = pixelRatio(tier === 'low' ? 1 : 1.5);
     this.view = new AssaltoView(root.querySelector('canvas'), S, { tier, sr: o.sr, motionBlur: o.motionBlur, fov: o.fov || 78, me, preserve: o.preserve });
-    // the mode's own drawables (zombies...): a view plugin loaded on demand
-    if (S.def.view) { const m = await S.def.view(); if (this.view) this.view.plugins.push(m.attach(this.view, S)); }
+    // the map's and the mode's own drawables (props, zombies...): view plugins loaded on demand
+    if (S.map.view) { const m = await S.map.view(); if (this.view) this.view.plugins.push(m.attach(this.view, S, this)); }
+    if (S.def.view) { const m = await S.def.view(); if (this.view) this.view.plugins.push(m.attach(this.view, S, this)); }
     this.guard = new FrameGuard([
       { fps: 52, run: () => this.view.setQuality('scale') },
       { fps: 46, run: () => this.view.setQuality('ao') },
@@ -226,7 +227,8 @@ export class AssaltoGame {
     return false;
   }
   nextSpec(cur) {
-    const S = this.sim, p = S.players[this.me], L = S.players.filter((q) => q.alive && q !== p && (S.ffa || q.team === p.team));
+    const S = this.sim, p = S.players[this.me], any = S.rules.specAny && !S.players.some((q) => q.alive && q !== p && q.team === p.team);
+    const L = S.players.filter((q) => q.alive && q !== p && (S.ffa || any || q.team === p.team));
     if (!L.length) return -1;
     const k = L.findIndex((q) => q.i === cur);
     return L[(k + 1) % L.length].i;
@@ -273,8 +275,9 @@ export class AssaltoGame {
       x: cx, y: cy, z: cz, yaw, pitch, fp: fp && !(who.down), fov, ads, scope: !!w.scope, weapon: ww, skin: who.skin, team: who.team, teamColor: col || '#ff7a2f',
       speed: Math.hypot(who.vx, who.vz), ground: who.ground, reload: who.reloadT > 0 ? reload : 0, sprint: who.sprint, kick: 0,
     };
+    S.def.hud?.camera?.(S, who, cs, this);   // a mode may move the camera (third person, a flyover...)
     V.update(dt, cs);
-    this.snd.listener(cx, cz, yaw);
+    this.snd.listener(cs.x, cs.z, cs.yaw);
     // bomb beeps
     const B = S.bomb;
     if (B && B.state === 'planted') { this.beepT -= dt; if (this.beepT <= 0) { this.beepT = Math.max(0.12, Math.min(1, B.t / 40)); this.snd.beep(B.t < 8); } }

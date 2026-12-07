@@ -66,9 +66,13 @@ Templates: `zombi.js` (co-op PvE with its own entities, view plugin and net hook
 
 **Large terrain.** Set `terrain: makeTerrain(w, d, res, (x, z) => h)`. The sim moves players and casts rays on it through `World.ground()`, and the view draws it as a single displaced mesh.
 
-Current limits of large terrain:
-- The nav graph stays box/flat based, so bots on rough terrain need a goal-based mode.
-- View culling and shadows are tuned for arenas of about 100 m.
+Large maps can also set:
+- `navBuild: terrainNav(map)` (from `nav-terrain.js`): a coarse 4 m grid sampled from the heightfield plus fine 1 m cells in the `navFine` rectangles round buildings, same interface as `Nav`. `navFor` uses it.
+- `mats` (extra box materials), `groundDef` (ground texture), `terrain.col` (per-sample ground colours), `far` (camera far plane), `paint(g, k)` (radar ground), `waterY`, and `view: () => import(...)`: a map view plugin, attached like a mode's (`attach(view, sim, game)`).
+
+**Isola** (`maps/isola.js`, registered as `isola` when imported): the 1024 m island with beach, fields, town, hills and forest. Its `hooks` describe the airfield (runway), the harbour (pier, docks), the sea (shelf, deep water) and the reserved jungle / volcano area; `loot`, `places`, `props`, `rects` and `biomeAt(x, z)` are on the map data. `maps/isola-view.js` draws the props instanced with LOD (`propsLayer`) and the sea.
+
+Bots on terrain maps want a goal-based mode; view shadows still follow the player within about 70 m.
 
 ## Add an entity / vehicle
 
