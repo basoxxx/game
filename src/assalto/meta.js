@@ -177,6 +177,8 @@ export function dailyZombi(d = new Date()) {
 export const ACHIEVEMENTS = [
   { id: 'p10', name: 'Recluta della Lega', desc: 'Apri Assalto Baso 10 volte', plays: 10 },
   { id: 'w10', name: 'Squadra vincente', desc: 'Vinci 10 partite', wins: 10 },
+  { id: 'drone', name: 'Pilota di droni', desc: 'Completa un percorso a cronometro con il drone da corsa' },
+  { id: 'dgold', name: 'Oro al cronometro', desc: 'Vinci una medaglia d’oro in Pilota di droni' },
   { id: 'first', name: 'Fuori uno', desc: 'Fai uscire di scena il primo avversario' },
   { id: 'heads', name: 'Mira alta', desc: '50 colpi alla testa in totale' },
   { id: 'plant', name: 'Artificiere', desc: 'Piazza 5 ordigni nella modalità Bomba' },
