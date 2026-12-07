@@ -188,7 +188,7 @@ const hud = {
     }
     if (!p.alive && p.brPlace) {
       const mine = S.players.find((q) => q.team === p.team && q.alive);
-      h += `<div class="br-out"><b>${p.brPlace}° posto</b><span>${mine ? 'Il tuo compagno è ancora in gioco' : `${S.players.filter((q) => q.alive).length} ancora in gioco`}</span>${S.state !== 'over' ? '<button class="btn" data-br="result">Vedi il risultato</button>' : ''}</div>`;
+      h += `<div class="br-out"><b>${p.brPlace}° posto</b><span>${mine ? 'Il tuo compagno è ancora in gioco' : `${S.players.filter((q) => q.alive).length} ancora in gioco`}</span>${S.state !== 'over' && B.local ? '<button class="btn" data-br="result">Vedi il risultato</button>' : ''}</div>`;
     }
     const Z = B.zone;
     if (p.alive && p.brPh === 3 && outside(Z, p.x, p.z)) h += `<div class="br-warn">Sei fuori dalla zona! −${Math.round(Z.dps * B.k)}/s</div>`;

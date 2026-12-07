@@ -26,3 +26,4 @@
 .br-touch { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
 .as-tb.br-mapbtn { pointer-events: auto; left: auto; right: calc(4% + 132px); top: calc(20% + 7px); width: 62px; height: 40px; border-radius: 10px; font-size: 13px; font-weight: 700; }
 .as-tb.br-mapbtn.hide { display: none; }
+.as-mpanel:has(.br-out) { z-index: 9; pointer-events: auto; }

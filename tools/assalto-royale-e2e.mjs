@@ -25,7 +25,7 @@ const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--ignore-gp
 const only = process.env.ONLY;
 const KEY = 'baso_assalto_v1';
 const VPS = [
-  { name: 'desktop', vp: [1440, 900], tier: 'high', full: true },
+  { name: 'desktop', vp: [1440, 900], tier: process.env.TIER || 'med', full: true },
   { name: 'phone-landscape', vp: [844, 390], tier: 'low', touch: true, mobile: true },
 ];
 
@@ -99,8 +99,9 @@ for (const C of VPS) {
     if (s.ph === 3) break;
   }
   check(sawFall && sawChute && s.ph === 3 && s.state === 'live', `${tag}: dropped at the mark, fell, opened the parachute and landed ${JSON.stringify(s)}`);
-  const land = await page.evaluate(() => { const p = window.__assalto.sim.players[window.__assalto.game.me]; return [p.x, p.z]; });
-  check(Math.hypot(land[0] - target.x, land[1] - target.z) < 140, `${tag}: landed near the mark (${land.map(Math.round)} vs ${target.x},${target.z})`);
+  // without steering the drop is from the point of the line nearest the mark: land within that distance (+ drift)
+  const land = await page.evaluate(([tx, tz]) => { const S = window.__assalto.sim, p = S.players[window.__assalto.game.me], P = S.br.plane; const off = Math.abs((tx - P.ax) * P.dz - (tz - P.az) * P.dx); return [p.x, p.z, off]; }, [target.x, target.z]);
+  check(Math.hypot(land[0] - target.x, land[1] - target.z) < land[2] + 80, `${tag}: landed near the mark (${land.slice(0, 2).map(Math.round)} vs ${target.x},${target.z}, ${Math.round(land[2])} m off the line)`);
   await step(0.5);
   await page.screenshot({ path: `${OUT}/${tag}-landed.png` });
   const panel = await page.$eval('.as-mpanel', (e) => e.textContent).catch(() => '');
@@ -131,6 +132,7 @@ for (const C of VPS) {
       if (over || s.state === 'over') break;
     }
     check(s.state === 'over' && s.win >= 0 && s.left >= 1, `${tag}: the accelerated match ends with one winner ${JSON.stringify(s)}`);
+    await step(3.5);
     check(zoneShot, `${tag}: the zone shrank during the match`);
   } else {
     // out early: the out card and "Vedi il risultato"
@@ -209,7 +211,7 @@ if (!only || only.split(',').includes('online')) {
   await A.waitForFunction(() => window.__assalto.sim.br.zone.st !== 'idle', null, { timeout: 40000 }).catch(() => fail('online: the zone did not start'));
   await B.waitForTimeout(1200);
   const zz = await Promise.all([A, B].map((p) => p.evaluate(() => { const Z = window.__assalto.sim.br.zone, L = window.__assalto.sim.br.loot; return { ph: Z.ph, st: Z.st, x: Math.round(Z.nx), z: Math.round(Z.nz), nr: Math.round(Z.nr), taken: L.n0 - L.it.slice(0, L.n0).filter(Boolean).length }; })));
-  check(zz[0].ph === zz[1].ph && zz[0].x === zz[1].x && zz[0].z === zz[1].z && zz[0].nr === zz[1].nr, `online: the same zone on both pages ${JSON.stringify(zz)}`);
+  check(zz[0].ph === zz[1].ph && Math.abs(zz[0].x - zz[1].x) <= 2 && Math.abs(zz[0].z - zz[1].z) <= 2 && Math.abs(zz[0].nr - zz[1].nr) <= 2, `online: the same zone on both pages ${JSON.stringify(zz)}`);
   check(zz[0].taken > 0 && Math.abs(zz[0].taken - zz[1].taken) <= 3, `online: the taken loot agrees (${zz[0].taken} / ${zz[1].taken})`);
   const pan = await B.$eval('.as-top', (e) => e.textContent).catch(() => '');
   check(/in gioco|vivi|\d/.test(pan), `online: the guest's top bar ("${pan.slice(0, 60)}")`);

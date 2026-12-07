@@ -52,6 +52,8 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
 
 Hooks added by the alien modes (all optional): `rules.fragBoom(S, nade, owner) → true` replaces a frag's blast (the gravity grenade), `rules.thrust(S, p, inp, dt)` runs in `sim.move` before gravity (the jetpack; it runs on guests too, so prediction matches), `rules.noFigure(S, p)` makes the base view skip a player's figure so a plugin can draw it. A mode can set `def.coop` (HUD shows points, not frags) and `def.teamNames`; `def.hud.top` replaces the top bar. `S.grav` can be scaled in `init` (low gravity). Mode events relayed online must be in `NET_EV` (`online.js`): the alien modes use `{ k: 'al', t: ... }`.
 
+Hooks added by the battle royale (`modes/royale.js`, code in `royale/`; all optional): `rules.locomotion(S, p, inp, jump) → true` moves a player itself for the tick (the plane, free fall and parachute; it runs in the guest's prediction too, phase changes only on the host), `rules.hidden(S, p)` hides a figure, `hud.radarZoom(S, p)` sets the minimap scale, `hud.color(S, i)` the player colours (duo teams). `def.net.send(H)` replaces the host's snapshot broadcast and `def.net.events(H, list)` the event broadcast: the royale sends each guest its own snapshot through `room.sendFastTo`, with far players (`INTEREST` = 300 m) left out and a bitmask of taken loot. Mode options travel in `o.ext` (`S.ext`: `duo`, `brSpeed`). `game.modal = true` keeps an overlay (the big map) from pausing when the pointer is released. A mode with its own menu panel, match config, online config, results and record adds an entry to `menu-ext.js` (see `royale/menu.js`) instead of editing `src/screens/assalto.js`.
+
 Templates: `zombi.js` and `alieni.js` (co-op PvE with its own entities, view plugin and net hooks), `bomba.js` (rounds and economy), `dm.js` (the smallest).
 
 ## Add a map
@@ -129,6 +131,8 @@ Entity events are `{ k: 'ent', what: 'enter'|'leave'|'destroyed', ... }`. They a
 | `tools/assalto-e2e.mjs` | Playwright on a built preview: every menu mode on desktop and phone landscape. | `node tools/assalto-e2e.mjs <url> <outDir>` |
 | `tools/assalto-net-e2e.mjs` | Two browser pages playing online. | `node tools/assalto-net-e2e.mjs <url>` |
 | `tools/assalto-zombi-e2e.mjs` | Template for a mode with a view plugin and online co-op. | `node tools/assalto-zombi-e2e.mjs <url> <outDir>` |
+| `tools/assalto-royale-test.mjs` | Isola, terrain nav, battle royale zone/loot/flight, bots-only matches end with one winner, interest management. | `node tools/assalto-royale-test.mjs` |
+| `tools/assalto-royale-e2e.mjs` | Battle royale: menu, accelerated match, big map, results; two-page online check. | `node tools/assalto-royale-e2e.mjs <url> <outDir>` |
 | `tools/assalto-shot.mjs` | Screenshots. | |
 
 The e2e tests read the dev hook `window.__assalto` (`sim`, `game`, `step`, `render`, `hold`).

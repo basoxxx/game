@@ -44,7 +44,7 @@ export default {
     const title = r.won ? (r.duo ? 'La vostra coppia è l’ultima in piedi!' : 'Ultimo in piedi!') : `${pl}° posto`;
     const sub = `${r.duo ? 'In coppia' : 'Da soli'} · ${n} ${r.duo ? 'coppie' : 'in gara'}${r.done === false ? ` · la partita continuava (${r.left} ancora in gioco)` : ''}${r.newBest ? ' · miglior piazzamento!' : ''}`;
     const stats = `<div class="as-res-stats"><div><b>${pl}°</b><span>posto</span></div><div><b>${r.kills}</b><span>eliminazioni</span></div><div><b>${r.shots ? Math.round((r.hits / r.shots) * 100) : 0}%</b><span>precisione</span></div><div><b>${r.heads}</b><span>alla testa</span></div></div>`;
-    const rows = `<table class="as-res-t"><tr><th>Posto</th><th>Giocatore</th><th>E</th></tr>${(r.order || []).slice(0, 10).map((i) => { const t = r.table[i] || {}; return `<tr class="${i === r.me || (r.duo && t.team === r.team) ? 'me' : ''}"><td>${r.places[i]}°</td><td>${esc(r.names?.[i] || t.name || '?')}${t.bot ? ' <small>bot</small>' : ''}</td><td>${t.kills || 0}</td></tr>`; }).join('')}</table>`;
+    const rows = `<table class="as-res-t"><tr><th>Posto</th><th>Giocatore</th><th>E</th></tr>${(r.order || []).slice(0, 10).map((i) => { const t = r.table[i] || {}; return `<tr class="${i === r.me || (r.duo && t.team === r.team) ? 'me' : ''}"><td>${r.done === false && r.places[i] === 1 ? 'in gioco' : `${r.places[i]}°`}</td><td>${esc(r.names?.[i] || t.name || '?')}${t.bot ? ' <small>bot</small>' : ''}</td><td>${t.kills || 0}</td></tr>`; }).join('')}</table>`;
     return { title, sub, stats, rows };
   },
   record(r, st, ach) {

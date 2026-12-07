@@ -178,7 +178,7 @@ export function attach(view, S, game) {
     mapBtn.addEventListener('click', (e) => { e.stopPropagation(); showMap(!mapOn); });
   }
   const onHud = (e) => { const b = e.target.closest?.('[data-br]'); if (!b) return; if (b.dataset.br === 'result' && !game.online && !game.over) game.end(); };
-  game?.hud?.el?.addEventListener('click', onHud);
+  root?.addEventListener('click', onHud);   // the HUD is built after the plugins: listen on the root
   let outsideOn = false;
 
   // ───────── per frame
@@ -257,7 +257,7 @@ export function attach(view, S, game) {
   }
   function dispose() {
     window.removeEventListener('keydown', onKey, true);
-    game?.hud?.el?.removeEventListener('click', onHud);
+    root?.removeEventListener('click', onHud);
     for (const d of dom) d.remove();
     root?.classList.remove('br-outside');
     if (game) game.modal = false;
