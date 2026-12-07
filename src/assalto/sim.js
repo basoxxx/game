@@ -162,6 +162,7 @@ export class AssaltoSim {
       const cur = (p.vx * wx + p.vz * wz) / wl, add = Math.min(max, 1.2) * wl - cur;
       if (add > 0) { const acc = Math.min(add, 10 * dt * max); p.vx += acc * wx / wl; p.vz += acc * wz / wl; }
     }
+    this.rules.thrust?.(this, p, inp, dt);   // jetpacks (Alieni)
     p.vy -= this.grav * dt; if (p.vy < -24) p.vy = -24;
     const was = p.ground;
     this.slide(p, p.vx * dt, 0, was);
@@ -398,7 +399,7 @@ export class AssaltoSim {
       }
       if (n.t >= G.fuse) {
         this.nades.splice(k, 1);
-        if (n.kind === 'frag') this.explode(n.x, n.y + 0.1, n.z, G.dmg, G.radius, this.players[n.owner], 'frag');
+        if (n.kind === 'frag') { if (!this.rules.fragBoom?.(this, n, this.players[n.owner])) this.explode(n.x, n.y + 0.1, n.z, G.dmg, G.radius, this.players[n.owner], 'frag'); }   // a mode can turn the frag into something else (Alieni: gravity well)
         else { this.smokes.push({ id: n.id, x: n.x, y: n.y + 1.2, z: n.z, t: 0, r: 0, R: G.radius, life: G.life }); this.ev.push({ k: 'smoke', x: n.x, y: n.y, z: n.z, id: n.id }); }
       }
     }

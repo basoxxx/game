@@ -1,6 +1,6 @@
 // Assalto Baso — sim events to sounds (the asfx kit of the shared synth, src/ui/audio.js) with distance
 // attenuation and stereo pan from the listener, plus controller rumble for the local player.
-import { asfx, music } from '../ui/audio.js';
+import { asfx, alsfx, music } from '../ui/audio.js';
 import { rumble } from '../ui/gamepad.js';
 import { WEAPONS } from './meta.js';
 
@@ -51,6 +51,7 @@ export class AssaltoSound {
         case 'buy': if (e.p === me) asfx.buy(); break;
         case 'tgtdown': asfx.hit(e.head, true); break;
         case 'z': this.zombi(e, me, S); break;
+        case 'al': this.alieni(e, me, S); break;
       }
     } catch {}
   }
@@ -74,6 +75,32 @@ export class AssaltoSound {
       case 'deny': if (e.p === me) asfx.deny(); break;
       case 'revive': case 'back': if (e.p === me) asfx.spawn(); break;
       case 'boss': asfx.defuse(); break;
+    }
+  }
+  // the alien modes' events (k: 'al', t: what): the alsfx kit
+  alieni(e, me, S) {
+    const A = (id) => S.al?.A?.find((a) => a.id === id);
+    const at = (x, z, r) => this.at(x, z, r);
+    switch (e.t) {
+      case 'rise': { const [v, p] = at(e.x, e.z, 45); if (v > 0.03) alsfx.beam(p, v); break; }
+      case 'bolt': { const [v, p] = at(e.x, e.z, 60); if (v > 0.03) alsfx.bolt(p, v, e.big); break; }
+      case 'charge': { const a = A(e.id); if (a) { const [v, p] = at(a.x, a.z, 35); if (v > 0.05) alsfx.charge(p, v); } break; }
+      case 'lock': { if (e.who === me) alsfx.lock(); else { const [v, p] = at(e.x, e.z, 50); if (v > 0.05) alsfx.charge(p, v * 0.7); } break; }
+      case 'snipe': { const [v, p] = at(e.x, e.z, 100); alsfx.snipe(p, Math.max(0.3, v)); break; }
+      case 'blink': { const [v, p] = at(e.x, e.z, 60); if (v > 0.03) alsfx.blink(p, v); break; }
+      case 'die': { const [v, p] = at(e.x, e.z, 50); if (v > 0.03) alsfx.dissolve(p, v); break; }
+      case 'shield': { const [v, p] = at(e.x, e.z, 40); if (v > 0.03) alsfx.shield(p, v); break; }
+      case 'swing': { const [v, p] = at(e.x, e.z, 25); if (v > 0.05) alsfx.zip(p, v); break; }
+      case 'stomp': { const [v, p] = at(e.x, e.z, 70); alsfx.stomp(p, Math.max(0.25, v)); rumble(Math.max(0.2, v), 300); break; }
+      case 'well': { const [v, p] = at(e.x, e.z, 50); alsfx.well(p, Math.max(0.2, v)); break; }
+      case 'wellend': { const [v, p] = at(e.x, e.z, 50); alsfx.wellEnd(p, Math.max(0.2, v)); break; }
+      case 'pick': if (e.p === me) alsfx.pick(e.k); break;
+      case 'wave': asfx.wave(); break;
+      case 'clear': case 'mwin': asfx.round(); break;
+      case 'obj': if (e.done) asfx.defuse(); else asfx.tick(); break;
+      case 'cloak': { const q = S.players[e.p]; if (q) { const [v, p] = e.p === me ? [1, 0] : at(q.x, q.z, 30); if (v > 0.05) alsfx.cloak(e.on, p, v); } break; }
+      case 'jet': { const [v, p] = e.p === me ? [0.6, 0] : at(e.x, e.z, 30); if (v > 0.05) alsfx.jet(p, v); break; }
+      case 'back': if (e.p === me) asfx.spawn(); break;
     }
   }
   beep(fast) { if (this.on) asfx.beep(fast); }

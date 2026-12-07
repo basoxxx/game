@@ -141,6 +141,31 @@ export function weaponModel(id, skinId = 'base', team = '#ff7a2f') {
       muzzle.position.set(0, 0, -0.25);
       break;
     }
+    case 'plasma': {   // Alieni: alien energy rifle (pickup)
+      const gl = new THREE.MeshStandardMaterial({ color: '#7dffd8', emissive: '#7dffd8', emissiveIntensity: 2.4, roughness: 0.3 });
+      part(g, rbox(0.06, 0.1, 0.46, 0.03), M.body, 0, 0, -0.06);
+      part(g, rbox(0.075, 0.11, 0.2, 0.04), M.trim, 0, 0, -0.34);
+      part(g, new THREE.SphereGeometry(0.045, 12, 8), gl, 0, 0.02, -0.5);
+      part(g, rbox(0.016, 0.016, 0.34, 0.006), gl, 0, 0.065, -0.12);
+      part(g, rbox(0.045, 0.11, 0.06, 0.012), M.grip, 0, -0.09, 0.07).rotation.x = -0.25;
+      part(g, rbox(0.05, 0.09, 0.2, 0.02), M.trim, 0, -0.01, 0.26);
+      muzzle.position.set(0, 0.02, -0.56);
+      hands(0, -0.1, 0.08, -0.02, -0.05, -0.26);
+      break;
+    }
+    case 'raggio': {   // Alieni: the beam weapon (pickup)
+      const gl = new THREE.MeshStandardMaterial({ color: '#ff7ad8', emissive: '#ff7ad8', emissiveIntensity: 2.4, roughness: 0.3 });
+      part(g, rbox(0.055, 0.09, 0.5, 0.03), M.body, 0, 0, -0.1);
+      part(g, cyl(0.014, 0.4), M.dark, 0, 0.01, -0.5);
+      part(g, new THREE.TorusGeometry(0.03, 0.008, 6, 14), gl, 0, 0.01, -0.4);
+      part(g, new THREE.TorusGeometry(0.03, 0.008, 6, 14), gl, 0, 0.01, -0.55);
+      part(g, new THREE.SphereGeometry(0.02, 10, 8), gl, 0, 0.01, -0.72);
+      part(g, rbox(0.045, 0.11, 0.06, 0.012), M.grip, 0, -0.09, 0.07).rotation.x = -0.25;
+      part(g, rbox(0.05, 0.09, 0.2, 0.02), M.trim, 0, -0.01, 0.26);
+      muzzle.position.set(0, 0.01, -0.74);
+      hands(0, -0.1, 0.08, -0.02, -0.05, -0.28);
+      break;
+    }
     case 'nade': default: {
       part(g, new THREE.SphereGeometry(0.045, 12, 8), M.body, 0, 0, 0);
       part(g, rbox(0.03, 0.04, 0.03, 0.008), M.dark, 0, 0.05, 0);
@@ -155,7 +180,7 @@ export function weaponModel(id, skinId = 'base', team = '#ff7a2f') {
   return g;
 }
 // third-person gun lengths for the figures
-export const GUN_LEN = { vespa: 0.25, zanzara: 0.45, grifone: 0.7, tuono: 0.65, airone: 0.95, lama: 0.25, nade: 0.12 };
+export const GUN_LEN = { vespa: 0.25, zanzara: 0.45, grifone: 0.7, tuono: 0.65, airone: 0.95, lama: 0.25, nade: 0.12, plasma: 0.62, raggio: 0.85 };
 
 export function bombModel() {
   const g = new THREE.Group();

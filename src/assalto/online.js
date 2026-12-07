@@ -38,7 +38,7 @@ export function unpackInput(a, out = blankInput()) {
   return out;
 }
 // the events the guests need (cosmetic or HUD); the high-rate ones are rounded
-const NET_EV = new Set(['shot', 'impact', 'hit', 'kill', 'spawn', 'step', 'land', 'jump', 'throw', 'bounce', 'boom', 'smoke', 'plant', 'defuse', 'bombboom', 'bombdrop', 'bombpick', 'round', 'roundEnd', 'go', 'over', 'half', 'buy', 'knife', 'clang', 'reload', 'reloaded', 'switch', 'empty', 'tgtdown', 'z', 'ent']);
+const NET_EV = new Set(['shot', 'impact', 'hit', 'kill', 'spawn', 'step', 'land', 'jump', 'throw', 'bounce', 'boom', 'smoke', 'plant', 'defuse', 'bombboom', 'bombdrop', 'bombpick', 'round', 'roundEnd', 'go', 'over', 'half', 'buy', 'knife', 'clang', 'reload', 'reloaded', 'switch', 'empty', 'tgtdown', 'z', 'ent', 'al']);
 const rnd = (e) => { const o = {}; for (const k in e) { const v = e[k]; o[k] = typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v; } return o; };
 
 export class AsHost {

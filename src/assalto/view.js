@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { triMat, applyHDRI, stabilizeShadow, releaseGL } from '../ui/gfx.js';
 import { Pipeline } from './render/pipeline.js';
 import { figureParts, weaponModel, GUN_LEN, bombModel, targetGeometry, rbox } from './models.js';
+import { AL_MATS, AL_GROUND, AL_HDRI } from './modes/alieni-style.js';
 import { TEAMS, FFA_COLORS, WEAPONS } from './meta.js';
 
 const TAU = Math.PI * 2;
@@ -34,6 +35,7 @@ const MATS = {
 };
 const GROUND = { asphalt: ['#b4b0aa', 'asphalt_02', 0.95, 0.18], sand: ['#e8cfa0', 'gravel_floor', 1, 0.25], carpet: ['#9aa4b4', 'concrete_floor_worn_001', 0.95, 0.3], grass: ['#a9c48a', 'aerial_grass_rock', 1, 0.1], tiles: ['#8a8098', 'concrete_floor_worn_001', 0.8, 0.3] };
 const HDRI = { porto: 'day', borgo: 'afternoon', uffici: 'overcast', poligono: 'day', lunapark: 'night' };
+Object.assign(MATS, AL_MATS); Object.assign(GROUND, AL_GROUND); Object.assign(HDRI, AL_HDRI);   // Alieni: its materials, ground and sky
 
 function softTex(stops = [[0, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']], n = 64) {
   const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d');
@@ -364,6 +366,7 @@ export class AssaltoView {
     S.players.forEach((p, i) => {
       const a = this.anim[i];
       if ((i === me && ((cs.fp && p.alive) || p.down)) || p.ride?.hidden) return;
+      if (S.rules.noFigure?.(S, p, me)) return;   // a mode draws this player itself (Alieni: the alien team, cloaked players)
       if (!p.alive && !p.down) { if (a.dieT < 0 || a.dieT > 0.6) return; a.dieT += dt; }
       const sp = Math.hypot(p.vx, p.vz);
       a.walk += ((p.ground ? Math.min(1, sp / 4.5) : 0.3) - a.walk) * Math.min(1, dt * 10);
