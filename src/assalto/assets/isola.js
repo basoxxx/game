@@ -37,7 +37,7 @@ export function splatWeights(map) {
       if (green) grass = 1; else paved = 1;
     } else grass = 1;   // meadow, hills
     if (b !== 'sea' && b !== 'harbour' && b !== 'town' && b !== 'airfield') {
-      const k = sstep(0.42, 0.75, slope);
+      const k = sstep(0.3, 0.58, slope);
       sand *= 1 - k; wet *= 1 - k; grass *= 1 - k; forest *= 1 - k; paved *= 1 - k; cliff = k;
     }
     w0[i * 3] = sand; w0[i * 3 + 1] = wet; w0[i * 3 + 2] = grass; w1[i * 3] = cliff; w1[i * 3 + 1] = forest; w1[i * 3 + 2] = paved;
