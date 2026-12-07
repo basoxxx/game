@@ -242,7 +242,7 @@ export class AssaltoView {
       else if (D[1] && !low) mat = triMat(D[1], { color: D[0], roughness: D[2], metalness: D[3], scale: D[4], vertexColors: true, key: 'as' + m });
       else mat = new THREE.MeshStandardMaterial({ color: D[0], roughness: D[2], metalness: D[3], vertexColors: true });
       const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = this.tier === 'high' && m !== 'glass'; mesh.receiveShadow = this.tier === 'high';
-      this.scene.add(mesh); this.worldMeshes.push(mesh);
+      mesh.userData.m = m; this.scene.add(mesh); this.worldMeshes.push(mesh);
     }
     // gates and planks are separate (they change)
     this.dyn = [];
@@ -270,7 +270,7 @@ export class AssaltoView {
     const vc = !!T?.col;   // optional per-sample ground colours (linear rgb, w*d*3): biomes
     if (vc) gg.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
     const gm = low ? new THREE.MeshStandardMaterial({ color: GD[0], roughness: GD[2], vertexColors: vc }) : triMat(GD[1], { color: GD[0], roughness: GD[2], scale: GD[3], vertexColors: vc, key: 'asg' + map.ground + (vc ? map.id : '') });
-    const ground = new THREE.Mesh(gg, gm); ground.receiveShadow = this.tier === 'high'; this.scene.add(ground);
+    const ground = this.ground = new THREE.Mesh(gg, gm); ground.receiveShadow = this.tier === 'high'; this.scene.add(ground);
     if (map.water) {
       const wg = new THREE.PlaneGeometry(map.W + pad * 2, 50); wg.rotateX(-Math.PI / 2); wg.translate(map.W / 2, -0.6, map.D + 25.5);
       const water = new THREE.Mesh(wg, new THREE.MeshPhysicalMaterial({ color: '#2d5f78', roughness: 0.08, metalness: 0.1, clearcoat: 1 })); this.scene.add(water);
@@ -365,6 +365,7 @@ export class AssaltoView {
     if (this.sun.castShadow) stabilizeShadow(this.sun, V.set(cs.x, cs.y, cs.z), this.sunDir, 28, 70);
     // figures
     const F = this.fig; for (const k in F) F[k].begin();
+    this.figs?.begin(cs);   // assets/characters.js: animated GLB soldiers for the nearest players (else the instanced figure)
     S.players.forEach((p, i) => {
       const a = this.anim[i];
       if ((i === me && ((cs.fp && p.alive) || p.down)) || p.ride?.hidden) return;
@@ -381,9 +382,10 @@ export class AssaltoView {
       if (!p.alive) { const k = a.dieT / 0.6; sy = 1 + k * 0.6; sxz = Math.max(0.02, 1 - k); cr = cg = cb = 1 + k * 3; }
       if (a.flash > 0) { cr = cg = cb = 1.6; }
       if (p.down) { sy = 0.55; }
-      this.figure(p, a, cr, cg, cb, sxz, sy);
+      if (!this.figs?.draw(p, i, a, dt, sxz, sy)) this.figure(p, a, cr, cg, cb, sxz, sy);
     });
     for (const k in F) F[k].end();
+    this.figs?.end(dt);
     // beams of light for tagged-out players
     this.beamI.begin();
     if (S.def.figures !== false) S.players.forEach((p, i) => { const a = this.anim[i]; if (!p.alive && a.dieT >= 0 && a.dieT < 0.6) { const k = a.dieT / 0.6, c = this.colors[i]; this.beamI.put(p.x, p.y, p.z, 0, 0.9 * (1 - k * 0.6), 6 * (0.3 + k), 0.9 * (1 - k * 0.6), c.r * (1 - k), c.g * (1 - k), c.b * (1 - k)); } });
@@ -490,7 +492,7 @@ export class AssaltoView {
     const key = `${cs.weapon}|${cs.skin}|${cs.team}`;
     if (vm.id !== key) {
       if (vm.model) this.vmRoot.remove(vm.model);
-      vm.model = weaponModel(cs.weapon, cs.skin, cs.teamColor || '#ff7a2f'); this.vmRoot.add(vm.model); vm.id = key; vm.switchT = Math.max(vm.switchT, 0.3);
+      vm.model = this.vmModel?.(cs.weapon, cs.skin, cs.teamColor || '#ff7a2f') || weaponModel(cs.weapon, cs.skin, cs.teamColor || '#ff7a2f');   // vmModel: assets/viewmodel.js this.vmRoot.add(vm.model); vm.id = key; vm.switchT = Math.max(vm.switchT, 0.3);
       vm.model.userData.muzzle.add(this.vmFlash); this.vmFlash.position.set(0, 0, -0.05);
     }
     const m = vm.model;
