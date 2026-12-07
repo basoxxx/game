@@ -275,7 +275,7 @@ registerScreen({
     if (params?.from) V.from = params.from;
     if (params?.join) { V.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); V.playing = false; const p = asLoad(); p.mode = 'online'; asSave(p); }
     if (params?.mode && !V.playing) {
-      const p = asLoad(); if (MENU.some((m) => m.id === params.mode)) p.mode = params.mode; asSave(p);
+      const p = asLoad(); if (MENU.some((m) => m.id === params.mode) || isAl(params.mode)) p.mode = params.mode; asSave(p);
       if (params.quick && !V.quickDone && p.mode !== 'online') { V.quickDone = true; V.run = runCfg(p); V.playing = true; V.result = null; }
       delete params.mode; delete params.quick;
     }

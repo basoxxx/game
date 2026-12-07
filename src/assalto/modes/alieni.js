@@ -670,7 +670,7 @@ const UMANI = {
     if (p.ground) { p.fuel = Math.min(ABIL.fuelMax, (p.fuel ?? ABIL.fuelMax) + ABIL.fuelRegen * dt); return; }
     const want = inp.jump || p.botJet > 0, ceil = AM(S)?.ceil ?? 10;
     if (p.botJet > 0) p.botJet -= dt;
-    if (want && p.fuel > 0 && p.y + p.h < ceil) { p.vy = Math.min(ABIL.vyMax, p.vy + ABIL.thrust * dt); p.fuel = Math.max(0, p.fuel - ABIL.fuelUse * dt); p.jetting = 1; }
+    if (want && p.fuel > 0 && p.y + p.h + 0.9 < ceil) { p.vy = Math.min(ABIL.vyMax, p.vy + ABIL.thrust * dt); p.fuel = Math.max(0, p.fuel - ABIL.fuelUse * dt); p.jetting = 1; }
     else { p.fuel = Math.min(ABIL.fuelMax, p.fuel + 5 * dt); p.jetting = 0; }
   },
   onFire(S, p) { if (p.cloakOn) { p.cloakOn = 0; S.ev.push({ k: 'al', t: 'cloak', p: p.i, on: 0 }); } },
