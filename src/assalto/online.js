@@ -39,7 +39,7 @@ export function unpackInput(a, out = blankInput()) {
   return out;
 }
 // the events the guests need (cosmetic or HUD); the high-rate ones are rounded
-const NET_EV = new Set(['shot', 'impact', 'hit', 'kill', 'spawn', 'step', 'land', 'jump', 'throw', 'bounce', 'boom', 'smoke', 'plant', 'defuse', 'bombboom', 'bombdrop', 'bombpick', 'round', 'roundEnd', 'go', 'over', 'half', 'buy', 'knife', 'clang', 'reload', 'reloaded', 'switch', 'empty', 'tgtdown', 'z', 'ent', 'drone', 'dshot', 'al', 'mel']);
+const NET_EV = new Set(['shot', 'impact', 'hit', 'kill', 'spawn', 'step', 'land', 'jump', 'throw', 'bounce', 'boom', 'smoke', 'plant', 'defuse', 'bombboom', 'bombdrop', 'bombpick', 'round', 'roundEnd', 'go', 'over', 'half', 'buy', 'knife', 'clang', 'reload', 'reloaded', 'switch', 'empty', 'tgtdown', 'z', 'ent', 'drone', 'dshot', 'al', 'mel', 'br']);
 const rnd = (e) => { const o = {}; for (const k in e) { const v = e[k]; o[k] = typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v; } return o; };
 
 export class AsHost {
@@ -93,10 +93,12 @@ export class AsHost {
   }
   update(dt) {
     this.snapT += dt;
-    if (this.evq.length) { this.room.send('ev', this.evq); this.evq = []; }
+    const N = this.S.def.net;   // a mode may send per guest (interest management: royale/net.js)
+    if (this.evq.length) { if (N?.events) N.events(this, this.evq); else this.room.send('ev', this.evq); this.evq = []; }
     if (this.snapT < 1 / SNAP_HZ) return false;
     this.snapT = Math.min(this.snapT - 1 / SNAP_HZ, 1 / SNAP_HZ);
-    this.room.sendFast('w', this.snapshot()); this.sent++;
+    if (N?.send) N.send(this); else this.room.sendFast('w', this.snapshot());
+    this.sent++;
     return true;
   }
   end(r) { if (this.evq.length) { this.room.send('ev', this.evq); this.evq = []; } this.room.send('end', r); }
@@ -107,7 +109,7 @@ export class AsHost {
 const OWN = new Set(['shot', 'impact', 'empty', 'reload', 'reloaded', 'switch', 'knife', 'clang', 'jump', 'step', 'land', 'throw']);   // (drone events are host-only, shown to everybody)
 export class AsGuest {
   constructor(room, mirror, o = {}) {
-    this.room = room; this.M = mirror; this.me = o.me ?? 1; mirror.mirror = true;
+    this.room = room; this.M = mirror; this.me = o.me ?? 1; mirror.mirror = true; mirror.netMe = this.me;
     this.ring = new InputRing(120); this.prev = null; this.cur = null; this.curAt = 0; this.gap = 1000 / SNAP_HZ; this.evq = []; this.sendT = 1; this.got = 0; this.fresh = false;
     this.err = { x: 0, y: 0, z: 0 }; this.tmp = blankInput();
     this.offs = [room.on('msg', (k, d) => this.msg(k, d))];
@@ -170,7 +172,7 @@ export class AsGuest {
         const ex = ox - p.x, ey = oy - p.y, ez = oz - p.z;
         if (Math.hypot(ex, ey, ez) < 2) { this.err.x += ex; this.err.y += ey; this.err.z += ez; } else this.err.x = this.err.y = this.err.z = 0;
       } else this.err.x = this.err.y = this.err.z = 0;
-      this.base = b.P.map((r) => r[0].slice(0, 9));
+      this.base = b.P.map((r) => (Array.isArray(r) ? r[0].slice(0, 9) : null));
     }
     // others: between the previous and the newest snapshot
     if (a && this.base) {

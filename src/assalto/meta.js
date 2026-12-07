@@ -85,6 +85,7 @@ export const MODES = {
   bomba: { id: 'bomba', name: 'Bomba', short: 'Bomba', icon: 'burst', sub: 'Round senza rientro: le Volpi piazzano l’ordigno in un sito, i Corvi lo difendono o lo disinnescano. Crediti e acquisti tra un round e l’altro.', teams: true },
   allenamento: { id: 'allenamento', name: 'Allenamento', short: 'Poligono', icon: 'target', sub: 'Poligono di tiro: bersagli a scomparsa, precisione, colpi alla testa e tempi di reazione.', teams: false },
   sfida: { id: 'sfida', name: 'Sfida del giorno', short: 'Sfida', icon: 'calendar', sub: 'Uguale per tutti oggi: una mappa, un’arma e una regola speciale.', teams: false },
+  royale: { id: 'royale', name: 'Ultimo in Piedi', short: 'Ultimo in Piedi', icon: 'compass', sub: 'Battaglia sull’Isola da 16 a 24, da soli o in coppia: salta dall’aereo, raccogli armi e corazze, resisti alla zona che si stringe. Vince l’ultimo in piedi.', teams: false },
   droni: { id: 'droni', name: 'Guerra di droni', short: 'Guerra di droni', icon: 'radio', sub: 'Dalla base comandi una flotta di droni: ricognitore, armato e due FPV esplosivi. Distruggi i tre ripetitori nemici, difendi i tuoi. Cambia drone al volo.', teams: true },
   pilota: { id: 'pilota', name: 'Pilota di droni', short: 'Pilota di droni', icon: 'chequered', sub: 'Cronometro in prima persona: passa negli anelli con il drone da corsa su quattro percorsi. Medaglie e record.', teams: false },
   alieni: { id: 'alieni', name: 'Alieni', short: 'Alieni', icon: 'burst', sub: 'Ondate di alieni di luce all’Isolato Sette o sull’astronave: armi al plasma, raggi e granate gravitazionali. Da solo, con bot o in co-op da 2 a 4.', teams: false },
@@ -111,6 +112,7 @@ export const MODE_MAPS = [
   { id: 'astronave', name: 'Ponte del Sciame', sub: 'L’interno dell’astronave: nove sale, gravità bassa e piattaforme a cui arrivi solo saltando.', color: '#ff7ad8', mode: 'alieni' },
   { id: 'valle', name: 'Valle', sub: 'Colline, strade bianche, un borgo nel mezzo, un mulino, una torre, una fattoria e una cava.', color: '#7fb36a', mode: 'conquista' },
   { id: 'poligono', name: 'Poligono', sub: 'Il campo di tiro della Lega.', color: '#9ce04a', mode: 'allenamento' },
+  { id: 'isola', name: 'Isola', sub: 'Spiagge, campi, un paese, colline e boschi: la grande isola dell’Ultimo in Piedi.', color: '#5fb87a', mode: 'royale' },
 ];
 export const mapInfo = (id) => MAPS.find((m) => m.id === id) || MODE_MAPS.find((m) => m.id === id) || MAPS[0];
 
@@ -143,6 +145,7 @@ export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
 export function matchXp(r) {
   if (!r) return 0;
   if (r.mode === 'allenamento') return Math.min(120, Math.round((r.score || 0) / 25));
+  if (r.mode === 'royale') { const n = Math.max(2, r.teams || 16), pl = Math.min(n, r.places?.[r.me] || n); return Math.round(40 + (r.kills || 0) * 15 + (r.heads || 0) * 3 + 140 * (n - pl) / (n - 1) + (r.won ? 120 : 0)); }
   if (r.mode === 'pilota') return Math.round(30 + (r.rings || 0) * 6 + (r.done ? 40 : 0) + [0, 120, 80, 50][r.medal || 0]);
   if (r.mode === 'alieni') return Math.round(30 + (r.waves || 0) * 22 + (r.akills || 0) * 2 + (r.boss || 0) * 100);
   if (r.mode === 'invasione') return Math.round(40 + (r.won ? 120 + (r.mission || 0) * 20 : 0) + (r.akills || 0) * 2);

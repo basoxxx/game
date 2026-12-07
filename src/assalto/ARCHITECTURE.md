@@ -56,6 +56,8 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
 
 Hooks added by the alien modes (all optional): `rules.fragBoom(S, nade, owner) → true` replaces a frag's blast (the gravity grenade), `rules.thrust(S, p, inp, dt)` runs in `sim.move` before gravity (the jetpack; it runs on guests too, so prediction matches), `rules.noFigure(S, p)` makes the base view skip a player's figure so a plugin can draw it. A mode can set `def.coop` (HUD shows points, not frags) and `def.teamNames`; `def.hud.top` replaces the top bar. `S.grav` can be scaled in `init` (low gravity). Mode events relayed online must be in `NET_EV` (`online.js`): the alien modes use `{ k: 'al', t: ... }`.
 
+Hooks added by the battle royale (`modes/royale.js`, code in `royale/`; all optional): `rules.locomotion(S, p, inp, jump) → true` moves a player itself for the tick (the plane, free fall and parachute; it runs in the guest's prediction too, phase changes only on the host), `rules.hidden(S, p)` hides a figure, `hud.radarZoom(S, p)` sets the minimap scale, `hud.color(S, i)` the player colours (duo teams). `def.net.send(H)` replaces the host's snapshot broadcast and `def.net.events(H, list)` the event broadcast: the royale sends each guest its own snapshot through `room.sendFastTo`, with far players (`INTEREST` = 300 m) left out and a bitmask of taken loot. Mode options travel in `o.ext` (`S.ext`: `duo`, `brSpeed`). `game.modal = true` keeps an overlay (the big map) from pausing when the pointer is released. A mode with its own menu panel, match config, online config, results and record adds an entry to `menu-ext.js` (see `royale/menu.js`) instead of editing `src/screens/assalto.js`.
+
 Templates: `zombi.js` and `alieni.js` (co-op PvE with its own entities, view plugin and net hooks), `bomba.js` (rounds and economy), `dm.js` (the smallest).
 
 ### Add a mode pack
@@ -82,6 +84,13 @@ The menu splices one card per pack before "Allenamento". `panel(p, H)` builds th
 
 **Large terrain.** Set `terrain: makeTerrain(w, d, res, (x, z) => h)`. The sim moves players and casts rays on it through `World.ground()`, and the view draws it as a single displaced mesh.
 
+Large maps can also set:
+- `navBuild: terrainNav(map)` (from `nav-terrain.js`): a coarse 4 m grid sampled from the heightfield plus fine 1 m cells in the `navFine` rectangles round buildings, same interface as `Nav`. `navFor` uses it.
+- `mats` (extra box materials), `groundDef` (ground texture), `terrain.col` (per-sample ground colours), `far` (camera far plane), `paint(g, k)` (radar ground), `waterY`, and `view: () => import(...)`: a map view plugin, attached like a mode's (`attach(view, sim, game)`).
+
+**Isola** (`maps/isola.js`, registered as `isola` when imported): the 1024 m island with beach, fields, town, hills and forest. Its `hooks` describe the airfield (runway), the harbour (pier, docks), the sea (shelf, deep water) and the reserved jungle / volcano area; `loot`, `places`, `props`, `rects` and `biomeAt(x, z)` are on the map data. `maps/isola-view.js` draws the props instanced with LOD (`propsLayer`) and the sea.
+
+Bots on terrain maps want a goal-based mode; view shadows still follow the player within about 70 m.
 Current limits of large terrain:
 - The box nav graph is too heavy on big terrain. Use `rules.nav = terrainNav` from `vehicles/terrainnav.js` (see Vehicles).
 - View culling and shadows are tuned for arenas of about 100 m.
@@ -420,6 +429,8 @@ Tests: `tools/assalto-droni-test.mjs` (node) and `tools/assalto-droni-e2e.mjs` (
 | `tools/assalto-conquista-test.mjs` | Conquista: map data, flag capture, tickets, spawn choice, a bots-only match that ends (deterministic), online snapshot and guest driving. | `node tools/assalto-conquista-test.mjs` |
 | `tools/assalto-conquista-e2e.mjs` | Conquista in the browser: driving, passenger and turret shooting, launcher lock, flag capture, results; phone landscape; online with a guest driving. | `node tools/assalto-conquista-e2e.mjs <url> <outDir>` (`ONLY=desktop\|phone-landscape\|online`) |
 | `tools/assalto-zombi-e2e.mjs` | Template for a mode with a view plugin and online co-op. | `node tools/assalto-zombi-e2e.mjs <url> <outDir>` |
+| `tools/assalto-royale-test.mjs` | Isola, terrain nav, battle royale zone/loot/flight, bots-only matches end with one winner, interest management. | `node tools/assalto-royale-test.mjs` |
+| `tools/assalto-royale-e2e.mjs` | Battle royale: menu, accelerated match, big map, results; two-page online check. | `node tools/assalto-royale-e2e.mjs <url> <outDir>` |
 | `tools/assalto-melee-test.mjs` | The melee core: rules of a blow, swept hits, stances, throwables, bots-only duels, online. | `node tools/assalto-melee-test.mjs` |
 | `tools/assalto-ninja-test.mjs` | The Ninja pack: maps (free spawns, nav paths to every scroll and patrol leg), stealth rules, grapple / wall-run / double jump, Infiltrazione (scrolls, the guard's call and the gong, lives, escape), Ombre, lessons, bots-only matches, menu and online configs. | `node tools/assalto-ninja-test.mjs` |
 | `tools/assalto-ninja-e2e.mjs` | Ninja in the browser (desktop and phone landscape): card, panel, Infiltrazione, Ombre, dojo, lessons, plus Infiltrazione online on two pages. | `node tools/assalto-ninja-e2e.mjs <url> <outDir>` |
