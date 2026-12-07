@@ -17,6 +17,7 @@ import { navFor } from './nav.js';
 import { rideInput, rideCamera, rideStop } from './vehicles/client.js';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
+import { bindOrient, unbindOrient } from './orient.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const D = {};
@@ -75,6 +76,7 @@ export class AssaltoGame {
     this.onVis = () => { if (document.hidden && !this.paused && !this.over && !this.online) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     if (this.online) this.startNet();
+    bindOrient(this);
     const ban = S.def.hud?.intro?.(S, me);
     if (ban) this.hud.banner(ban[0], ban[1] || '', 'big', 2.6);
     else if (o.daily) this.hud.banner('Sfida del giorno', `${o.daily.twist.name}${o.daily.weapon ? ' · ' + WEAPONS[o.daily.weapon].name : ''}`, 'big', 2.6);
@@ -142,7 +144,7 @@ export class AssaltoGame {
     // input (the look delta is applied to the local view angles straight away)
     this.input.enabled = !this.over && !(this.paused && !this.online);
     this.input.read(rec, dt, { fovK: zoom, cur: p.cur, drone: p.pilot ? (S.drones?.fpvLike(p) ? 'fpv' : 'level') : '', assist: this.o.aimAssist !== false && !p.pilot ? (a, b) => this.assist(a, b) : null });
-    if (this.paused || this.over) Object.assign(rec, { mx: 0, mz: 0, fire: false, ads: false, jump: false, reload: false, nade: false, use: false, slot: -1, next: 0 });
+    if (this.paused || this.over || this.orientBlock) Object.assign(rec, { mx: 0, mz: 0, fire: false, ads: false, jump: false, reload: false, nade: false, use: false, slot: -1, next: 0 });
     if (this.hud.buyOn && rec.slot >= 0) { const it = SHOP[rec.slot]; if (it) this.pendingBuy = it.id; rec.slot = -1; }
     if (this.hud.buyOn && !S.rules.canBuy?.(S, p)) this.hud.showBuy(false);
     if (p.bot) { this.yaw = p.yaw; this.pitch = p.pitch; }
@@ -340,13 +342,23 @@ export class AssaltoGame {
     }
   }
   // ───────── pause and end
+  // portrait phone (orient.js): offline the match is paused behind the overlay, online only the input is blocked
+  setOrientBlock(on) {
+    this.orientBlock = on;
+    if (this.over) return;
+    if (on) {
+      this.input?.clear();
+      if (!this.online && !this.paused) { this.orientPaused = true; this.togglePause(true); }
+    } else if (this.orientPaused) { this.orientPaused = false; if (this.paused) this.togglePause(false); }
+    this.input?.touch?.show(!on && !this.paused && !this.over);
+  }
   togglePause(on = !this.paused) {
     if (this.over || on === this.paused) return;
     this.paused = on;
     this.input.clear();
     this.hud.showBuy(false); this.hud.showBoard(false);
     if (on) this.input.unlock();
-    this.input.touch?.show(!on);
+    this.input.touch?.show(!on && !this.orientBlock);
     this.o.onPause?.(on);
     this.last = performance.now();
   }
@@ -382,7 +394,7 @@ export class AssaltoGame {
     setTimeout(() => this.o.onEnd?.(r), this.o.endDelay ?? 600);
   }
   destroy() {
-    cancelAnimationFrame(this.raf); clearInterval(this.bgT); clearInterval(this.pingT); rideStop(this);
+    unbindOrient(this); cancelAnimationFrame(this.raf); clearInterval(this.bgT); clearInterval(this.pingT); rideStop(this);
     this.ro?.disconnect(); document.removeEventListener('visibilitychange', this.onVis);
     try { this.net?.dispose(); } catch {}
     try { this.input?.destroy(); } catch {}
