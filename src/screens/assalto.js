@@ -5,6 +5,7 @@ import { App, registerScreen } from '../app.js';
 import { icon } from '../ui/icons.js';
 import { esc, pageHead } from '../ui/dom.js';
 import { sfx } from '../ui/audio.js';
+import { startOrient, stopOrient } from '../assalto/orient.js';
 import { getSettings } from '../engine/state.js';
 import { gfxTier } from '../ui/quality.js';
 import { report } from '../platform/progress.js';
@@ -341,6 +342,7 @@ registerScreen({
     return menu(asLoad());
   },
   async mount() {
+    startOrient();
     if (V.join && !V.playing) { const j = V.join; V.join = null; lobby('join', { code: j.code, local: j.local }); return; }
     if (!V.playing) { requestAnimationFrame(() => document.querySelector('.as-go .btn.primary')?.focus({ preventScroll: true })); return; }
     const root = document.getElementById('as-root'), run = V.run;
@@ -368,7 +370,7 @@ registerScreen({
     window.__assalto = { game: g, get sim() { return g.sim; }, get hold() { return g.hold; }, set hold(v) { g.hold = v; }, step: (dt) => g.step(dt), render: () => g.render() };
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="as-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn mt16" data-a="as-back">Indietro</button></div>`; }
   },
-  unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.result = null; },
+  unmount() { stopOrient(); stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.result = null; },
   actions: {
     'as-mode'(el) { const p = asLoad(); p.mode = el.dataset.id; asSave(p); App.refresh(); },
     'as-map'(el) { const p = asLoad(); p.map = el.dataset.id; asSave(p); App.refresh(); },

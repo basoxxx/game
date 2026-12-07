@@ -251,3 +251,10 @@
 .as-alab i { display: block; height: 7px; background: rgba(255,255,255,.12); position: relative; }
 .as-alab i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--v); background: linear-gradient(90deg, #7dffd8, #9fe8ff); }
 .as-alab em { grid-column: 1 / 3; font-style: normal; font-size: 10.5px; color: var(--muted); }
+
+/* landscape phones (orient.js keeps phones in landscape): vitals and ammo sit bottom-centre so the thumbs' touch buttons never cover them */
+@media (max-height: 520px) {
+  .as-live:has(.as-touch) .as-vit { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-104%); }
+  .as-live:has(.as-touch) .as-ammo { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(4%); align-items: flex-start; text-align: left; }
+  .as-live:has(.as-touch) .as-tb.fire2 { top: 36%; left: 25%; }
+}
