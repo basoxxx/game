@@ -1708,3 +1708,64 @@ export const csfx = {
   crowd(v) { try { ambience.setCrowd(v); } catch { /* */ } },
   cheer(a = 0.6) { crowdCheer(a); },
 };
+
+// ---------------------------------------------------------------------------
+// ASSALTO — first-person shooter kit (asfx). Synth only: punchy gun shots per weapon class with distance
+// (v = 0..1 loudness, p = pan), dry clicks, reloads, hit-marker ticks (body / head / tag-out), hurt thumps,
+// footsteps, grenades and blasts, the Bomba device beeps, round stings, buy, shambling zombie groans.
+// ---------------------------------------------------------------------------
+const AS = {};
+const afree = (k, ms) => { const t = performance.now(); if (t - (AS[k] || 0) < ms) return false; AS[k] = t; return true; };
+export const asfx = {
+  shot(kind = 'rifle', v = 1, p = 0) {
+    if (!afree('shot' + kind + (v > 0.9 ? 'm' : ''), v > 0.9 ? 25 : 45)) return; const t = now(), a = Math.max(0.05, v);
+    const far = v < 0.6, cut = far ? 1600 + v * 2000 : 6000;
+    if (kind === 'pistol') { nz(0.09, 0.09 * a, { t, type: 'lowpass', f: cut, sweep: 500, pan: p }); osc('square', 180, t, 0.06, 0.05 * a, { slide: 0.4, cut: 1800, pan: p }); osc('sine', 95, t, 0.1, 0.09 * a, { slide: 0.5, pan: p }); }
+    else if (kind === 'smg') { nz(0.06, 0.08 * a, { t, type: 'lowpass', f: cut * 0.9, sweep: 600, pan: p }); osc('square', 240, t, 0.04, 0.035 * a, { slide: 0.45, cut: 2200, pan: p }); osc('sine', 110, t, 0.06, 0.07 * a, { slide: 0.5, pan: p }); }
+    else if (kind === 'shotgun') { nz(0.28, 0.16 * a, { t, type: 'lowpass', f: cut * 0.7, sweep: 200, pan: p, rev: 0.15 }); osc('sine', 62, t, 0.25, 0.16 * a, { slide: 0.45, pan: p }); debris(t + 0.02, 3, 0.15, 0.02 * a, 1500, 5000); }
+    else if (kind === 'sniper') { duck(0.25, 0.4, ['music']); nz(0.5, 0.17 * a, { t, type: 'lowpass', f: cut, sweep: 180, pan: p, rev: 0.35 }); osc('sine', 55, t, 0.45, 0.2 * a, { slide: 0.4, pan: p }); osc('square', 400, t, 0.05, 0.05 * a, { slide: 0.3, cut: 3000, pan: p }); }
+    else { nz(0.13, 0.11 * a, { t, type: 'lowpass', f: cut, sweep: 350, pan: p, rev: far ? 0.3 : 0.08 }); osc('square', 150, t, 0.07, 0.05 * a, { slide: 0.45, cut: 1600, pan: p }); osc('sine', 80, t, 0.12, 0.11 * a, { slide: 0.5, pan: p }); }
+  },
+  dry() { const t = now(); osc('square', 1400, t, 0.015, 0.02, { cut: 3000 }); nz(0.02, 0.02, { t, type: 'highpass', f: 3000 }); },
+  reload(step = 0) { const t = now(); nz(0.05, 0.04, { t, f: 1800 + step * 600, q: 3 }); osc('square', 600 + step * 200, t + 0.03, 0.03, 0.015, { cut: 2500 }); },
+  knife() { if (!afree('knife', 80)) return; nz(0.14, 0.05, { f: 2500, q: 1.5, sweep: 5000, a: 0.02 }); },
+  clang() { const t = now(); bell(rnd(1700, 2100), t, 0.25, 0.03, { ratio: 2.4, index: 1.2 }); },
+  switch() { if (!afree('sw', 60)) return; const t = now(); nz(0.04, 0.03, { t, f: 1200, q: 2 }); osc('square', 420, t + 0.04, 0.025, 0.015, { cut: 2000 }); },
+  hit(head = false, kill = false) {
+    if (!afree('hm', 35)) return; const t = now();
+    if (kill) { bell(1320, t, 0.3, 0.05, { ratio: 2, index: 0.8 }); bell(1760, t + 0.06, 0.35, 0.04, { ratio: 2, index: 0.6 }); return; }
+    if (head) { bell(2200, t, 0.18, 0.045, { ratio: 3.1, index: 1.4 }); return; }
+    osc('square', 1900, t, 0.02, 0.022, { cut: 4000 }); nz(0.02, 0.025, { t, type: 'highpass', f: 4000 });
+  },
+  hurt(v = 1) { if (!afree('hurt', 90)) return; const t = now(); osc('sine', 90, t, 0.16, 0.09 * v, { slide: 0.6 }); nz(0.1, 0.05 * v, { t, type: 'lowpass', f: 600 }); },
+  out() { const t = now(); duck(0.4, 0.8, ['music']); osc('sine', 880, t, 0.6, 0.04, { slide: 0.25, slideT: 0.6 }); nz(0.6, 0.04, { t, f: 2000, q: 1, sweep: 300 }); },
+  tagout(p = 0) { if (!afree('tag', 60)) return; const t = now(); osc('sine', 1200, t, 0.35, 0.03, { slide: 2.2, slideT: 0.3, pan: p }); nz(0.25, 0.025, { t, f: 3000, q: 2, sweep: 7000, pan: p }); },
+  spawn() { const t = now(); osc('sine', 300, t, 0.3, 0.03, { slide: 3, slideT: 0.25 }); },
+  step(v = 0.5, p = 0) { if (!afree('step' + (v > 0.8 ? 'm' : ''), 70)) return; const t = now(); nz(0.05, 0.03 * v, { t, type: 'lowpass', f: 500 + rnd(0, 300), pan: p, voice: 'low' }); osc('sine', rnd(70, 95), t, 0.04, 0.025 * v, { slide: 0.6, pan: p, voice: 'low' }); },
+  land(v = 1) { const t = now(); nz(0.1, 0.06 * v, { t, type: 'lowpass', f: 400 }); osc('sine', 70, t, 0.12, 0.08 * v, { slide: 0.5 }); },
+  jump() { if (!afree('jump', 120)) return; nz(0.06, 0.02, { type: 'lowpass', f: 800 }); },
+  throw() { nz(0.18, 0.035, { f: 900, q: 1, sweep: 2400, a: 0.03 }); },
+  bounce(v = 1, p = 0) { if (!afree('bnc', 60)) return; const t = now(); bell(rnd(900, 1200), t, 0.12, 0.02 * v, { ratio: 2.2, index: 0.6, pan: p }); },
+  boom(v = 1, p = 0) { const t = now(); duck(0.45, 0.8, ['music']); osc('sine', 48, t, 0.8, 0.22 * v, { slide: 0.45, pan: p }); nz(1.0, 0.15 * v, { t, type: 'lowpass', f: 900 * Math.max(0.4, v), sweep: 80, a: 0.004, pan: p, rev: 0.25 }); debris(t + 0.05, 8, 0.7, 0.03 * v, 900, 5000); },
+  smoke(p = 0) { nz(1.4, 0.05, { type: 'bandpass', f: 1400, q: 0.6, sweep: 500, a: 0.1, pan: p }); },
+  beep(fast = false) { if (!afree('bb', 60)) return; const t = now(); osc('square', fast ? 1760 : 1320, t, 0.05, 0.03, { cut: 4000 }); },
+  plant() { const t = now(); [0, 0.12, 0.24].forEach((d, i) => osc('square', 880 + i * 220, t + d, 0.06, 0.03, { cut: 3500 })); duck(0.3, 0.6, ['music']); },
+  defuse() { const t = now(); [76, 79, 84].forEach((n, i) => bell(mtof(n), t + i * 0.08, 0.5, 0.035, { ratio: 2, index: 0.8 })); },
+  bombBoom() { const t = now(); duck(0.7, 2.2, ['music']); osc('sine', 38, t, 1.8, 0.3, { slide: 0.4 }); nz(2.2, 0.22, { t, type: 'lowpass', f: 500, buf: brownBuf, sweep: 60, a: 0.02 }); debris(t + 0.1, 16, 1.4, 0.04, 700, 5000); },
+  round() { const t = now(); brass(mtof(57), t, 0.3, 0.035, -0.2); brass(mtof(64), t + 0.14, 0.45, 0.035, 0.2); },
+  win() { vsfx.end(true); },
+  lose() { vsfx.end(false); },
+  buy() { const t = now(); bell(mtof(84), t, 0.2, 0.025, { ratio: 2, index: 0.5 }); nz(0.05, 0.02, { t, f: 2500, q: 2 }); },
+  deny() { osc('square', 220, now(), 0.12, 0.025, { cut: 1200 }); },
+  tick() { osc('sine', 1500, now(), 0.03, 0.02); },
+  groan(p = 0, v = 0.5) { if (!afree('groan', 260)) return; const t = now(), f = rnd(85, 130); osc('sawtooth', f, t, rnd(0.5, 0.9), 0.022 * v, { slide: rnd(0.7, 0.9), cut: 700, pan: p, a: 0.12, voice: 'low' }); osc('sawtooth', f * 1.5, t + 0.05, 0.6, 0.01 * v, { slide: 0.8, cut: 900, pan: p, a: 0.15, voice: 'low' }); },
+  crumble(p = 0) { if (!afree('crum', 50)) return; const t = now(); nz(0.35, 0.05, { t, f: 1400, q: 0.8, sweep: 400, pan: p }); debris(t + 0.02, 5, 0.3, 0.02, 1200, 4500); },
+  wave() { const t = now(); duck(0.4, 1.4, ['music']); [45, 48, 52].forEach((n, i) => brass(mtof(n), t + i * 0.25, 0.7, 0.04, (i - 1) * 0.3)); drum('tom', t, B.sfx, 0.6, 0, 0.7); },
+  cash() { if (!afree('cash', 40)) return; const t = now(); bell(mtof(88), t, 0.15, 0.018, { ratio: 2, index: 0.4 }); },
+  door() { const t = now(); nz(0.6, 0.07, { t, type: 'lowpass', f: 700, sweep: 200, a: 0.05 }); osc('sawtooth', 70, t, 0.5, 0.03, { slide: 0.7, cut: 400 }); },
+  perk() { const t = now(); [72, 76, 79, 84, 88].forEach((n, i) => bell(mtof(n), t + i * 0.06, 0.4, 0.03, { ratio: 3, index: 1 })); },
+  crate() { const t = now(); for (let i = 0; i < 10; i++) bell(mtof(72 + (i * 5) % 17), t + i * 0.09, 0.2, 0.018, { ratio: 2.5, index: 0.8, pan: (i % 3 - 1) * 0.4 }); },
+  plank() { if (!afree('plank', 90)) return; const t = now(); nz(0.12, 0.05, { t, f: 700, q: 1.2 }); osc('triangle', 180, t, 0.08, 0.03, { slide: 0.6 }); },
+  down() { const t = now(); duck(0.5, 1.2, ['music']); osc('sawtooth', 300, t, 0.9, 0.03, { slide: 0.4, cut: 900 }); },
+};
+for (const k of Object.keys(asfx)) { const f = asfx[k]; asfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('asfx', k, e); } }; }

@@ -1,0 +1,310 @@
+// Assalto Baso — menu (modes, maps, bots, loadout, Armeria with the weapon colours, options: graphics preset,
+// Super risoluzione, FOV, motion blur, sensitivity), the live match, pause and results with XP and levels.
+// Online through src/net/lobby.js (2-8 players, bots fill the seats); ?join=CODE&g=assalto opens the lobby.
+import { App, registerScreen } from '../app.js';
+import { icon } from '../ui/icons.js';
+import { esc, pageHead } from '../ui/dom.js';
+import { sfx } from '../ui/audio.js';
+import { getSettings } from '../engine/state.js';
+import { gfxTier } from '../ui/quality.js';
+import { report } from '../platform/progress.js';
+import { asLoad, asSave } from '../assalto/store.js';
+import { MODES, MAPS, DIFFS, WEAPONS, PRIMARIES, SKINS, TEAMS, BOT_NAMES, dailySpec, levelOf, matchXp, mapInfo } from '../assalto/meta.js';
+import '../assalto/assalto.css';
+
+const V = { playing: false, game: null, from: 'launcher', run: null, result: null, room: null, roomOff: [], join: null, tab: 'gioca', quickDone: false };
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export function wantsTouch() {
+  try { if (/[?&]touch\b/.test(location.search)) return true; return !!(window.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && !window.matchMedia?.('(pointer: fine)').matches)); } catch { return false; }
+}
+const SR = [['qualita', 'Qualità'], ['bilanciato', 'Bilanciato'], ['prestazioni', 'Prestazioni'], ['off', 'Nativa']];
+const TIERS = [['auto', 'Automatica'], ['high', 'Alta'], ['med', 'Media'], ['low', 'Bassa']];
+// the modes of the menu: the registry's playable modes + online
+const MENU = [
+  { id: 'squadre', icon: 'users' }, { id: 'tutti', icon: 'target' }, { id: 'bomba', icon: 'burst' },
+  { id: 'allenamento', icon: 'target' }, { id: 'sfida', icon: 'calendar' }, { id: 'online', icon: 'globe', name: 'Online', sub: 'Da 2 a 8 giocatori, ognuno sul suo dispositivo. I bot riempiono i posti vuoti.' },
+];
+const modeName = (id) => MODES[id]?.name || MENU.find((m) => m.id === id)?.name || id;
+
+// ---- menu pieces
+const seg = (title, act, list, cur) => `<h3>${title}</h3><div class="as-seg">${list.map(([id, nm]) => `<button class="${String(cur) === String(id) ? 'on' : ''}" data-a="${act}" data-id="${id}">${esc(nm)}</button>`).join('')}</div>`;
+function modeCards(p) {
+  const d = dailySpec(), dn = p.daily?.key === d.key && p.daily.done;
+  const info = { squadre: `${p.wins} vittorie`, tutti: `${p.kills} eliminazioni`, bomba: `${p.plants} ordigni piazzati`, allenamento: p.range.best ? `Record ${p.range.best} punti` : 'Nessun record', sfida: dn ? `Fatta oggi · ${p.daily.kills} eliminazioni` : d.twist.name, online: 'Crea una stanza o entra con un codice' };
+  return `<div class="as-modes">${MENU.map((m) => { const M = MODES[m.id] || m; return `<div class="as-mode ${p.mode === m.id ? 'on' : ''}" data-a="as-mode" data-id="${m.id}" tabindex="0" role="button">${icon(m.icon)}<b>${esc(M.short || M.name)}</b><span>${esc(M.sub)}</span><em>${esc(info[m.id] || '')}</em></div>`; }).join('')}</div>`;
+}
+function mapPick(p) {
+  return `<h3>Mappa</h3><div class="as-maps">${MAPS.map((m) => `<button class="as-map ${p.map === m.id ? 'on' : ''}" data-a="as-map" data-id="${m.id}" style="--c:${m.color}"><i></i><b>${esc(m.name)}</b><span>${esc(m.sub)}</span></button>`).join('')}</div>`;
+}
+const diffSeg = (p) => seg('Bravura dei bot', 'as-diff', Object.values(DIFFS).map((d) => [d.id, d.name]), p.diff);
+function weaponPick(p, act = 'as-prim', cur = p.primary, title = 'Arma principale') {
+  return `<h3>${title}</h3><div class="as-guns">${PRIMARIES.map((id) => { const w = WEAPONS[id]; return `<button class="as-gun ${cur === id ? 'on' : ''}" data-a="${act}" data-id="${id}"><b>${esc(w.name)}</b><span>${esc(w.kind)}</span><small>${esc(w.desc)}</small><div class="as-bars">${bar('Danno', Math.min(1, (w.dmg * w.pellets) / 120))}${bar('Cadenza', Math.min(1, w.rate / 13))}${bar('Precisione', 1 - Math.min(1, w.spread[1] / 0.06))}${bar('Mobilità', (w.speed - 0.75) / 0.35)}</div></button>`; }).join('')}</div>`;
+}
+const bar = (k, v) => `<div><span>${k}</span><i style="--v:${Math.round(Math.max(0.05, Math.min(1, v)) * 100)}%"></i></div>`;
+function matchPanel(p) {
+  const teams = p.mode !== 'tutti';
+  const size = teams ? [[4, '2 contro 2'], [6, '3 contro 3'], [8, '4 contro 4'], [10, '5 contro 5']] : [[4, '4'], [6, '6'], [8, '8'], [10, '10']];
+  const tg = p.mode === 'bomba' ? [[3, '3 round'], [5, '5 round'], [8, '8 round']] : teams ? [[20, '20'], [40, '40'], [60, '60']] : [[10, '10'], [20, '20'], [30, '30']];
+  const tgCur = p.target && tg.some((x) => x[0] === p.target) ? p.target : tg[1][0];
+  const team = teams ? seg('La tua squadra', 'as-team', [[0, TEAMS[0].name], [1, TEAMS[1].name]], p.team) : '';
+  return `<section class="as-panel"><div class="as-pl">${mapPick(p)}
+    ${seg('Giocatori', 'as-bots', size, size.some((x) => x[0] === p.bots + 1) ? p.bots + 1 : 8)}
+    ${seg(p.mode === 'bomba' ? 'Round per vincere' : teams ? 'Eliminazioni di squadra per vincere' : 'Eliminazioni per vincere', 'as-target', tg, tgCur)}
+    ${diffSeg(p)}${team}
+  </div><div class="as-pr">${weaponPick(p)}
+    <p class="as-hint">${icon('info')} ${p.mode === 'bomba' ? 'Nella Bomba l’arma si compra a ogni round con i crediti (B): si parte con la Vespa 9.' : 'Rientri dopo 3 secondi con l’arma scelta, la Vespa 9, una granata e un fumogeno.'}</p>
+    <div class="as-go"><button class="btn primary big" data-a="as-play">${icon('play')} Via!</button></div>
+  </div></section>`;
+}
+function rangePanel(p) {
+  const r = p.range;
+  return `<section class="as-panel"><div class="as-pl">${weaponPick(p, 'as-rangew', p.rangeW, 'Arma da provare')}</div><div class="as-pr"><div class="as-detail"><div class="as-k">${icon('target')} Poligono</div><h2>60 secondi di bersagli</h2><p>I bersagli si alzano a caso su quattro file: più sono lontani e più li abbatti in fretta, più punti valgono. La testa vale una volta e mezzo.</p>
+    <div class="as-meta"><span>Record <b>${r.best || '—'}</b></span><span>Precisione <b>${r.acc ? Math.round(r.acc * 100) + '%' : '—'}</b></span><span>Reazione <b>${r.react ? r.react.toFixed(2) + ' s' : '—'}</b></span></div></div>
+    <div class="as-go"><button class="btn primary big" data-a="as-play">${icon('play')} Al poligono</button></div></div></section>`;
+}
+function dailyPanel(p) {
+  const d = dailySpec(), st = p.daily?.key === d.key ? p.daily : null, M = mapInfo(d.map);
+  const dt = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `<section class="as-panel"><div class="as-pl"><div class="as-detail"><div class="as-k">${icon('calendar')} Sfida del giorno · ${esc(dt)}</div><h2>${esc(d.twist.name)}</h2><p>Oggi ${esc(d.twist.desc)}. Tutti contro tutti con ${d.bots} bot ${esc(DIFFS[d.diff].name.toLowerCase())}: il primo a ${d.target} eliminazioni vince.</p>
+    <div class="as-meta"><span>Mappa <b>${esc(M.name)}</b></span><span>Arma <b>${d.weapon ? esc(WEAPONS[d.weapon].name) : 'Vespa 9'}</b></span><span>${st?.done ? `Fatta: <b>${st.won ? 'vinta' : `${st.kills} eliminazioni`}</b>` : 'Non ancora giocata'}</span></div></div></div>
+    <div class="as-pr"><div class="as-detail"><div class="as-k">Come si gioca</div><p>Stessa mappa, stessa arma e stessa regola per tutti, oggi. Vincere la sfida vale XP extra.</p></div>
+    <div class="as-go"><button class="btn primary big" data-a="as-play">${icon('play')} ${st?.done ? 'Rigioca' : 'Gioca'}</button></div></div></section>`;
+}
+function onlinePanel(p) {
+  const O = p.online;
+  return `<section class="as-panel"><div class="as-pl">${seg('Modalità', 'as-net-mode', ['squadre', 'tutti', 'bomba'].map((m) => [m, MODES[m].short || MODES[m].name]), O.mode)}${mapPick(p)}
+    ${seg('Posti vuoti', 'as-net-bots', [[1, 'Bot fino a 8'], [0, 'Solo giocatori']], O.bots ? 1 : 0)}${diffSeg(p)}
+  </div><div class="as-pr">${weaponPick(p)}<div class="as-detail"><div class="as-k">${icon('globe')} Online</div><h2>Da 2 a 8 giocatori</h2><p>Chi crea la stanza sceglie modalità e mappa e fa da arbitro: dà il codice agli altri. Si gioca con mouse e tastiera, controller o touch.</p></div>
+    <div class="as-go"><button class="btn" data-a="as-net-join">${icon('right')} Entra con un codice</button><button class="btn primary big" data-a="as-net-host">${icon('globe')} Crea una stanza</button></div>
+  </div></section>`;
+}
+function armeria(p) {
+  const L = levelOf(p.xp).lv;
+  return `<section class="as-sec"><h3>Armeria · colori delle armi</h3><div class="as-skins">${SKINS.map((s) => { const open = L >= s.lv; return `<button class="as-skin ${p.skin === s.id ? 'on' : ''} ${open ? '' : 'locked'}" data-a="as-skin" data-id="${s.id}" style="--b:${s.body};--t:${s.trim};--g:${s.glow}" ${open ? '' : 'aria-disabled="true"'}><i></i><b>${esc(s.name)}</b><span>${open ? (p.skin === s.id ? 'In uso' : 'Scegli') : `${icon('lock')} Livello ${s.lv}`}</span></button>`; }).join('')}</div></section>`;
+}
+function options(p) {
+  const o = p.opt;
+  return `<section class="as-sec as-opts"><h3>Opzioni</h3><div class="as-optg">
+    <div>${seg('Grafica', 'as-tier', TIERS, o.tier || 'auto')}<p class="as-hint">Alta: luce dell’ambiente, ombre morbide, occlusione, bloom e ricostruzione temporale. Media: materiali completi e nitidezza. Bassa: leggera.</p></div>
+    <div>${seg('Super risoluzione', 'as-sr', SR, o.sr)}<p class="as-hint">Disegna a una risoluzione più bassa e ricostruisce l’immagine con il filtro temporale e la nitidezza: più fotogrammi al secondo.</p></div>
+    <div>${seg('Campo visivo', 'as-fov', [[70, '70°'], [78, '78°'], [86, '86°'], [95, '95°']], o.fov)}</div>
+    <div>${seg('Sensibilità', 'as-sens', [[0.6, 'Bassa'], [1, 'Media'], [1.5, 'Alta'], [2.2, 'Altissima']], o.sens)}</div>
+    <div>${seg('Sfocatura di movimento', 'as-mb', [[0, 'No'], [1, 'Sì']], o.motionBlur ? 1 : 0)}</div>
+    <div>${seg('Asse verticale', 'as-inv', [[0, 'Normale'], [1, 'Invertito']], o.invertY ? 1 : 0)}</div>
+    <div>${seg('Mira assistita (controller e touch)', 'as-assist', [[1, 'Sì'], [0, 'No']], o.aimAssist ? 1 : 0)}</div>
+    <div>${seg('Fuoco automatico (touch)', 'as-auto', [[1, 'Sì'], [0, 'No']], (o.autoFire ?? wantsTouch()) ? 1 : 0)}</div>
+  </div></section>`;
+}
+function guide() {
+  return `<section class="as-sec as-guide"><h3>Comandi</h3><div class="as-keys">
+    <div><b>Mouse e tastiera</b><span>WASD muovi · Mouse mira · Sinistro spara · Destro mirino · Spazio salta · Ctrl/C accucciati · Maiusc corri · R ricarica · G granata · 1-4 armi · V lama · Q arma precedente · E usa · B acquisti · Tab classifica · Esc pausa</span></div>
+    <div><b>Controller</b><span>Levetta sinistra muovi (premi per correre) · destra mira · RT spara · LT mirino · A salta · B accucciati · X ricarica (tieni: usa) · Y cambia arma · LB granata · RB lama · Start pausa · Back classifica · Croce su acquisti</span></div>
+    <div><b>Touch</b><span>Levetta a sinistra · trascina a destra per mirare · pulsanti per sparare, mirino, salto, accucciarsi, ricarica, cambio arma, granata e azione</span></div>
+  </div><p class="as-hint">${icon('bulb')} Nessun sangue: chi viene colpito troppe volte esce di scena in un lampo di luce e rientra in campo.</p></section>`;
+}
+function menu(p) {
+  const L = levelOf(p.xp);
+  const panel = p.mode === 'allenamento' ? rangePanel(p) : p.mode === 'sfida' ? dailyPanel(p) : p.mode === 'online' ? onlinePanel(p) : matchPanel(p);
+  return `<div class="full-screen as-menu">
+    ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Azione', title: 'Assalto Baso', sub: 'Volpi contro Corvi in prima persona: mira, granate, ordigni e tanta tattica. Nessun sangue: chi viene colpito esce di scena.', right: `<div class="as-wallet"><div class="w-k">Livello</div><b>${L.lv}</b><div class="as-xp"><i style="width:${Math.round((L.into / L.need) * 100)}%"></i></div><div class="w-s">${L.into}/${L.need} XP · ${p.kills} eliminazioni</div></div>` })}
+    <div class="as-setup">${modeCards(p)}${panel}${armeria(p)}${options(p)}${guide()}</div></div>`;
+}
+
+// ---- results
+function results(r) {
+  const net = r.online && V.room;
+  let title, sub = '';
+  if (r.mode === 'allenamento') { title = `${r.score} punti`; sub = `${r.hits} bersagli · precisione ${Math.round(r.acc * 100)}% · reazione ${r.react ? r.react.toFixed(2) + ' s' : '—'}${r.newBest ? ' · nuovo record!' : ''}`; }
+  else if (r.winnerTeam != null) { title = r.winnerTeam < 0 ? 'Pareggio' : r.won ? 'Vittoria!' : 'Sconfitta'; sub = `${TEAMS[0].name} ${r.score[0]} – ${r.score[1]} ${TEAMS[1].name}`; }
+  else { title = r.won ? 'Primo posto!' : `${r.rank}° posto`; sub = `${r.kills} eliminazioni`; }
+  const L = levelOf(r.xpTotal || 0);
+  const stats = r.mode === 'allenamento' ? '' : `<div class="as-res-stats"><div><b>${r.kills}</b><span>eliminazioni</span></div><div><b>${r.deaths}</b><span>uscite di scena</span></div><div><b>${r.assists}</b><span>assist</span></div><div><b>${r.shots ? Math.round((r.hits / r.shots) * 100) : 0}%</b><span>precisione</span></div><div><b>${r.heads}</b><span>alla testa</span></div></div>`;
+  const rows = r.mode === 'allenamento' ? '' : `<table class="as-res-t"><tr><th>Giocatore</th><th>E</th><th>U</th><th>A</th></tr>${r.table.map((t, i) => ({ ...t, i })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((t) => `<tr class="${t.i === r.me ? 'me' : ''}"><td><i style="background:${r.winnerTeam != null ? TEAMS[t.team & 1].color : 'var(--muted)'}"></i>${esc(r.names?.[t.i] || t.name)}${t.bot ? ' <small>bot</small>' : ''}</td><td>${t.kills}</td><td>${t.deaths}</td><td>${t.assists}</td></tr>`).join('')}</table>`;
+  const btns = net ? (V.room.isHost ? `<button class="btn primary" data-a="as-net-again">${icon('replay')} Rivincita</button>` : '<p>Aspetta che chi ha creato la stanza avvii la rivincita…</p>') + `<button class="btn ghost" data-a="as-net-leave">${icon('left')} Esci dalla stanza</button>`
+    : `<button class="btn primary" data-a="as-retry">${icon('replay')} ${r.mode === 'allenamento' ? 'Riprova' : 'Rivincita'}</button><button class="btn" data-a="as-back">${icon('left')} Menu</button><button class="btn ghost" data-a="as-hall">${icon('gamepad')} Baso Hub</button>`;
+  return `<div class="as-res" role="dialog" aria-label="Risultato"><div class="as-res-card ${r.won === false ? 'lost' : ''}"><div class="as-k">${esc(modeName(r.mode))} · ${esc(r.mapName || '')}${r.online ? ' · online' : ''}</div><h2>${esc(title)}</h2><p class="as-res-sub">${esc(sub)}</p>${stats}
+    <div class="as-res-xp"><span>+${r.xp} XP</span><div class="as-xp"><i style="width:${Math.round((L.into / L.need) * 100)}%"></i></div><b>Livello ${L.lv}</b>${r.levelUp ? `<em>Nuovo livello!${r.unlocked?.length ? ' Sbloccato: ' + esc(r.unlocked.join(', ')) : ''}</em>` : ''}</div>
+    ${rows}<div class="as-res-btns">${btns}</div></div></div>`;
+}
+
+// ---- results into the store and the hub
+function ach(st, id, name) { if (st.ach[id]) return; st.ach[id] = 1; try { report('assalto', { type: 'ach', id, name }); } catch {} }
+function record(r) {
+  const st = asLoad(), lv0 = levelOf(st.xp).lv;
+  st.games++;
+  r.xp = matchXp(r); st.xp += r.xp; r.xpTotal = st.xp;
+  if (r.mode === 'allenamento') {
+    r.newBest = r.score > (st.range.best || 0);
+    if (r.newBest) st.range = { best: r.score, acc: r.acc, react: r.react };
+    try { report('assalto', { type: 'score', value: r.score }); } catch {}
+    if (r.acc >= 0.8 && r.score >= 1500) ach(st, 'range', 'Occhio di falco');
+  } else {
+    st.kills += r.kills; st.deaths += r.deaths; st.heads += r.heads; st.shots += r.shots; st.hits += r.hits; st.plants += r.plants; st.defuses += r.defuses;
+    if (r.won) { st.wins++; try { report('assalto', { type: 'win' }); } catch {} }
+    if (r.kills > 0) ach(st, 'first', 'Fuori uno');
+    if (st.heads >= 50) ach(st, 'heads', 'Mira alta');
+    if (st.plants >= 5) ach(st, 'plant', 'Artificiere');
+    if (r.defuses > 0) ach(st, 'defuse', 'Mani ferme');
+    if (r.ace) ach(st, 'ace', 'Asso');
+    if (r.mode === 'sfida' && r.daily) {
+      const d = r.daily, prev = st.daily?.key === d.key ? st.daily : null;
+      st.daily = { key: d.key, done: true, won: !!(r.won || prev?.won), kills: Math.max(r.kills, prev?.kills || 0) };
+      if (!prev?.done) try { report('assalto', { type: 'daily' }); } catch {}
+    }
+  }
+  const lv = levelOf(st.xp).lv;
+  r.levelUp = lv > lv0; r.unlocked = SKINS.filter((s) => s.lv > lv0 && s.lv <= lv).map((s) => s.name);
+  if (lv >= 10) ach(st, 'lv10', 'Veterano');
+  asSave(st);
+  return st;
+}
+
+function stopGame() { V.game?.destroy(); V.game = null; window.__assalto = null; }
+function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; try { V.room?.close(); } catch (e) { console.warn(e); } V.room = null; }
+// a local match from the menu choices
+function runCfg(p) {
+  const touch = wantsTouch();
+  const me = { name: 'Tu', primary: p.primary, skin: p.skin };
+  if (p.mode === 'allenamento') return { mode: 'allenamento', map: 'poligono', mapName: 'Poligono', primary: p.rangeW, players: [{ ...me, primary: p.rangeW }], touch };
+  if (p.mode === 'sfida') {
+    const d = dailySpec();
+    return { mode: 'sfida', map: d.map, mapName: mapInfo(d.map).name, daily: d, seed: d.seed, diff: d.diff, target: d.target, players: [me, ...Array.from({ length: d.bots }, (_, i) => ({ bot: true, name: BOT_NAMES[i & 1][i >> 1] }))], touch };
+  }
+  const n = Math.max(2, Math.min(10, (p.bots | 0) + 1)), teams = p.mode !== 'tutti';
+  const myTeam = p.team | 0;
+  const players = [{ ...me, team: myTeam }];
+  for (let i = 1; i < n; i++) { const team = teams ? (i % 2 === 1 ? 1 - myTeam : myTeam) : i; players.push({ bot: true, team, name: BOT_NAMES[team & 1][(i >> 1) % 8] }); }
+  // the sim assigns teams by index when unset: give the explicit ones
+  const tg = p.mode === 'bomba' ? (p.target && [3, 5, 8].includes(p.target) ? p.target : 5) : p.target && p.target >= 10 && (teams ? [20, 40, 60] : [10, 20, 30]).includes(p.target) ? p.target : teams ? 40 : 20;
+  return { mode: p.mode, map: p.map, mapName: mapInfo(p.map).name, diff: p.diff, target: tg, players, touch };
+}
+function play(run) { stopGame(); V.run = run; V.playing = true; V.result = null; App.refresh(); }
+
+// ---- online
+function onlineCfg(room) {
+  const p = asLoad(), O = p.online, seats = room.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat).slice(0, 8);
+  const order = seats.map((s) => s.seat), names = seats.map((s) => String(s.name || '').slice(0, 16) || `Giocatore ${s.seat + 1}`);
+  const mode = ['squadre', 'tutti', 'bomba'].includes(O.mode) ? O.mode : 'squadre';
+  const total = O.bots ? (mode === 'tutti' ? 6 : 8) : order.length;
+  let k = 0;
+  while (order.length < total) { const team = order.length % 2; order.push(-1); names.push(BOT_NAMES[team][k++ % 8]); }
+  return { game: 'assalto', mode, map: MAPS.some((m) => m.id === p.map) ? p.map : 'porto', diff: p.diff, order, names, target: mode === 'bomba' ? 5 : mode === 'tutti' ? 20 : 40, seed: (Date.now() & 0xffffff) + 11 };
+}
+function startOnline(room, cfg) {
+  const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1;
+  if (me < 0 || cfg.game !== 'assalto' || cfg.order.length < 2 || cfg.order.length > 10) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Assalto Baso.', 'bad'); closeRoom(); V.playing = false; App.refresh(); return; }
+  stopGame();
+  const p = asLoad(), mode = ['squadre', 'tutti', 'bomba'].includes(cfg.mode) ? cfg.mode : 'squadre', map = MAPS.some((m) => m.id === cfg.map) ? cfg.map : 'porto';
+  const players = cfg.order.map((seat, i) => ({ name: cfg.names?.[i] || `Giocatore ${i + 1}`, bot: seat < 0, team: mode === 'tutti' ? i : i % 2, primary: i === me ? p.primary : 'grifone', skin: i === me ? p.skin : 'base' }));
+  V.run = { mode, map, mapName: mapInfo(map).name, diff: DIFFS[cfg.diff] ? cfg.diff : 'veterano', target: cfg.target | 0 || undefined, seed: cfg.seed | 0, players, touch: wantsTouch(), net: { role: room.isHost ? 'host' : 'guest', room, me, order: cfg.order, names: cfg.names } };
+  V.playing = true; V.result = null;
+  try { sfx.ok?.(); } catch {}
+  if (App.cur === 'assalto') App.refresh();
+}
+function playOnline(room, cfg) {
+  if (V.room !== room) {
+    closeRoom(); V.room = room;
+    V.roomOff.push(room.on('start', (c) => { if (V.room === room) startOnline(room, c); }));
+    V.roomOff.push(room.on('closed', (why) => {
+      if (V.room !== room) return;
+      V.room = null;
+      if (V.playing && !V.result) {
+        V.game?.togglePause?.(true);
+        const ov = document.getElementById('as-over');
+        if (ov) ov.innerHTML = `<div class="as-pause" role="dialog" aria-label="Stanza chiusa"><h2>Partita interrotta</h2><p>${esc(why === 'host-left' ? 'Chi ha creato la stanza l’ha chiusa.' : why === 'lost' ? 'Collegamento perso.' : 'La stanza è stata chiusa.')}</p><button class="btn primary" data-a="as-net-leave">${icon('left')} Menu di Assalto</button></div>`;
+      } else App.toast('Stanza chiusa', 'La stanza online non è più aperta.', 'bad');
+    }));
+  }
+  startOnline(room, cfg);
+}
+async function lobby(mode, extra = {}) {
+  const { openLobby } = await import('../net/lobby.js');
+  const p = asLoad(), M = mapInfo(p.map), mm = MODES[p.online.mode] || MODES.squadre;
+  const what = `${mm.short || mm.name} · ${M.name}`;
+  openLobby({
+    game: 'assalto', title: 'Assalto Baso online', sub: mode === 'host' ? `${what} · da 2 a 8 giocatori${p.online.bots ? ', i posti vuoti li giocano i bot' : ''}.` : 'Sparatutto tattico da 2 a 8, ognuno sul suo dispositivo.',
+    max: 8, min: 2, fast: true, meta: { what }, mode, ...extra,
+    startCfg: (room) => onlineCfg(room), onStart: (room, cfg) => playOnline(room, cfg),
+  });
+}
+const pauseHtml = (net, host) => net
+  ? `<div class="as-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>Online la partita non si ferma: resti fermo finché non riprendi.</p><button class="btn primary" data-a="as-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="as-net-leave">${icon('left')} ${host ? 'Chiudi la stanza' : 'Esci dalla stanza'}</button></div>`
+  : `<div class="as-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><button class="btn primary" data-a="as-resume">${icon('play')} Riprendi</button><button class="btn" data-a="as-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="as-quit">${icon('left')} Esci</button><p class="as-hint">Clicca sul campo per catturare il mouse. Tab: classifica · B: acquisti</p></div>`;
+
+const setOpt = (k, v) => { const p = asLoad(); p.opt[k] = v; asSave(p); App.refresh(); };
+registerScreen({
+  id: 'assalto', full: true,
+  render(params) {
+    if (params?.from) V.from = params.from;
+    if (params?.join) { V.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); V.playing = false; const p = asLoad(); p.mode = 'online'; asSave(p); }
+    if (params?.mode && !V.playing) {
+      const p = asLoad(); if (MENU.some((m) => m.id === params.mode)) p.mode = params.mode; asSave(p);
+      if (params.quick && !V.quickDone && p.mode !== 'online') { V.quickDone = true; V.run = runCfg(p); V.playing = true; V.result = null; }
+      delete params.mode; delete params.quick;
+    }
+    if (V.playing) return `<div class="as-stage dz-root" id="as-stage"><div class="as-root" id="as-root"><div class="as-loading">Si carica il campo…</div></div><div class="as-over" id="as-over"></div></div>`;
+    return menu(asLoad());
+  },
+  async mount() {
+    if (V.join && !V.playing) { const j = V.join; V.join = null; lobby('join', { code: j.code, local: j.local }); return; }
+    if (!V.playing) { requestAnimationFrame(() => document.querySelector('.as-go .btn.primary')?.focus({ preventScroll: true })); return; }
+    const root = document.getElementById('as-root'), run = V.run;
+    const { AssaltoGame } = await import('../assalto/game.js');
+    if (!V.playing || !root?.isConnected || V.run !== run) return;
+    const s = getSettings(), p = asLoad(), o = p.opt;
+    const tier = o.tier && o.tier !== 'auto' ? o.tier : gfxTier();
+    const touch = run.touch ?? wantsTouch();
+    const g = V.game = new AssaltoGame(root, {
+      ...run, tier, sr: o.sr, motionBlur: !!o.motionBlur, fov: o.fov, sens: o.sens, padSens: o.padSens, invertY: o.invertY, aimAssist: o.aimAssist,
+      autoFire: o.autoFire ?? touch, touchUI: touch, sound: s.sound !== false, preserve: !!navigator.webdriver || /[?&]shot\b/.test(location.search), noLock: /[?&]nolock\b/.test(location.search),
+      onPause: (on) => {
+        const ov = document.getElementById('as-over'); if (!ov || V.result) return;
+        ov.innerHTML = on ? pauseHtml(!!run.net, run.net?.role === 'host') : '';
+        if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
+      },
+      onEnd: (r) => {
+        record(r); V.result = r;
+        const ov = document.getElementById('as-over'); if (!ov || !V.playing || V.result !== r) return;
+        ov.innerHTML = results(r);
+        try { r.won ? sfx.win() : sfx.ok(); } catch {}
+        requestAnimationFrame(() => ov.querySelector('.btn.primary, .btn')?.focus({ preventScroll: true }));
+      },
+    });
+    window.__assalto = { game: g, get sim() { return g.sim; }, get hold() { return g.hold; }, set hold(v) { g.hold = v; }, step: (dt) => g.step(dt), render: () => g.render() };
+    try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="as-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn mt16" data-a="as-back">Indietro</button></div>`; }
+  },
+  unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.result = null; },
+  actions: {
+    'as-mode'(el) { const p = asLoad(); p.mode = el.dataset.id; asSave(p); App.refresh(); },
+    'as-map'(el) { const p = asLoad(); p.map = el.dataset.id; asSave(p); App.refresh(); },
+    'as-diff'(el) { const p = asLoad(); p.diff = el.dataset.id; asSave(p); App.refresh(); },
+    'as-bots'(el) { const p = asLoad(); p.bots = +el.dataset.id - 1; asSave(p); App.refresh(); },
+    'as-target'(el) { const p = asLoad(); p.target = +el.dataset.id; asSave(p); App.refresh(); },
+    'as-team'(el) { const p = asLoad(); p.team = +el.dataset.id; asSave(p); App.refresh(); },
+    'as-prim'(el) { const p = asLoad(); p.primary = el.dataset.id; asSave(p); App.refresh(); },
+    'as-rangew'(el) { const p = asLoad(); p.rangeW = el.dataset.id; asSave(p); App.refresh(); },
+    'as-skin'(el) { const p = asLoad(), s = SKINS.find((x) => x.id === el.dataset.id); if (!s) return; if (levelOf(p.xp).lv < s.lv) { App.toast('Colore bloccato', `Si sblocca al livello ${s.lv}.`, 'bad'); return; } p.skin = s.id; asSave(p); App.refresh(); },
+    'as-tier'(el) { setOpt('tier', el.dataset.id); },
+    'as-sr'(el) { setOpt('sr', el.dataset.id); },
+    'as-fov'(el) { setOpt('fov', +el.dataset.id); },
+    'as-sens'(el) { setOpt('sens', +el.dataset.id); },
+    'as-mb'(el) { setOpt('motionBlur', el.dataset.id === '1'); },
+    'as-inv'(el) { setOpt('invertY', el.dataset.id === '1'); },
+    'as-assist'(el) { setOpt('aimAssist', el.dataset.id === '1'); },
+    'as-auto'(el) { setOpt('autoFire', el.dataset.id === '1'); },
+    'as-net-mode'(el) { const p = asLoad(); p.online.mode = el.dataset.id; asSave(p); App.refresh(); },
+    'as-net-bots'(el) { const p = asLoad(); p.online.bots = el.dataset.id === '1'; asSave(p); App.refresh(); },
+    'as-play'() { const p = asLoad(); if (p.mode === 'online') { lobby('host'); return; } play(runCfg(p)); },
+    'as-resume'() { V.game?.togglePause(false); },
+    'as-restart'() { play({ ...V.run, seed: V.run.daily ? V.run.seed : undefined }); },
+    'as-retry'() { play({ ...V.run, seed: V.run.daily ? V.run.seed : undefined }); },
+    'as-quit'() { stopGame(); V.playing = false; App.refresh(); },
+    'as-back'() { stopGame(); V.playing = false; App.refresh(); },
+    'as-hall'() { stopGame(); V.playing = false; App.go('launcher'); },
+    'as-net-host'() { lobby('host'); },
+    'as-net-join'() { lobby('choose', { canHost: false }); },
+    'as-net-again'() { if (V.room?.isHost) V.room.start(onlineCfg(V.room)); },
+    'as-net-leave'() { stopGame(); closeRoom(); V.playing = false; V.result = null; App.refresh(); },
+  },
+});
+export { mmss };

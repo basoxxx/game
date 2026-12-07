@@ -1,0 +1,59 @@
+// Assalto Baso — sim events to sounds (the asfx kit of the shared synth, src/ui/audio.js) with distance
+// attenuation and stereo pan from the listener, plus controller rumble for the local player.
+import { asfx, music } from '../ui/audio.js';
+import { rumble } from '../ui/gamepad.js';
+import { WEAPONS } from './meta.js';
+
+const KIND = { vespa: 'pistol', zanzara: 'smg', grifone: 'rifle', tuono: 'shotgun', airone: 'sniper' };
+
+export class AssaltoSound {
+  constructor(on) { this.on = on; this.L = { x: 0, z: 0, yaw: 0 }; }
+  listener(x, z, yaw) { this.L.x = x; this.L.z = z; this.L.yaw = yaw; }
+  // loudness 0..1 and pan -1..1 of a world point
+  at(x, z, range = 40) {
+    const L = this.L, dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz);
+    const v = Math.max(0, 1 - d / range) ** 1.3;
+    // right vector of the listener = (cos yaw, -sin yaw)
+    const p = d < 0.5 ? 0 : Math.max(-1, Math.min(1, (dx * Math.cos(L.yaw) - dz * Math.sin(L.yaw)) / d));
+    return [v, p * 0.8];
+  }
+  event(e, me, S) {
+    if (!this.on) return;
+    const P = S.players;
+    try {
+      switch (e.k) {
+        case 'shot': {
+          const kind = KIND[e.w] || 'rifle';
+          if (e.p === me) { asfx.shot(kind, 1, 0); rumble(e.w === 'airone' || e.w === 'tuono' ? 0.6 : 0.18, e.w === 'airone' ? 140 : 50); }
+          else { const [v, p] = this.at(e.x, e.z, kind === 'sniper' ? 120 : 70); if (v > 0.02) asfx.shot(kind, v * 0.85, p); }
+          break;
+        }
+        case 'empty': if (e.p === me) asfx.dry(); break;
+        case 'reload': if (e.p === me) asfx.reload(0); break;
+        case 'reloaded': if (e.p === me) asfx.reload(1); break;
+        case 'switch': if (e.p === me) asfx.switch(); break;
+        case 'knife': if (e.p === me) asfx.knife(); break;
+        case 'clang': if (e.p === me) asfx.clang(); break;
+        case 'hit': if (e.p === me && e.v !== me) asfx.hit(e.head, e.kill); if (e.v === me) { asfx.hurt(Math.min(1, e.dmg / 40)); rumble(0.5, 120); } break;
+        case 'kill': if (e.v === me) { asfx.out(); rumble(1, 300); } else { const q = P[e.v]; if (q) { const [v, p] = this.at(e.x, e.z, 50); if (v > 0.02) asfx.tagout(p); } } break;
+        case 'spawn': if (e.p === me) asfx.spawn(); break;
+        case 'step': if (e.p !== me) { const [v, p] = this.at(e.x, e.z, 22); if (v > 0.05) asfx.step(v, p); } else asfx.step(0.35, 0); break;
+        case 'land': if (e.p === me) asfx.land(Math.min(1, e.v / 14)); break;
+        case 'jump': if (e.p === me) asfx.jump(); break;
+        case 'throw': if (e.p === me) asfx.throw(); break;
+        case 'bounce': { const [v, p] = this.at(e.x, e.z, 25); if (v > 0.05) asfx.bounce(v, p); break; }
+        case 'boom': { const [v, p] = this.at(e.x, e.z, 90); asfx.boom(Math.max(0.15, v), p); if (v > 0.5) rumble(v, 250); break; }
+        case 'smoke': { const [v, p] = this.at(e.x, e.z, 40); if (v > 0.05) asfx.smoke(p); break; }
+        case 'plant': asfx.plant(); break;
+        case 'defuse': asfx.defuse(); break;
+        case 'bombboom': asfx.bombBoom(); rumble(1, 600); break;
+        case 'round': case 'go': asfx.round(); break;
+        case 'buy': if (e.p === me) asfx.buy(); break;
+        case 'tgtdown': asfx.hit(e.head, true); break;
+      }
+    } catch {}
+  }
+  beep(fast) { if (this.on) asfx.beep(fast); }
+  mood(m) { try { music.setMood?.(m); } catch {} }
+}
+export { WEAPONS };
