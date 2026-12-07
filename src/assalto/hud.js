@@ -7,6 +7,7 @@ import { WEAPONS, TEAMS, FFA_COLORS, SHOP, GRENADES, MODES } from './meta.js';
 import { esc } from '../ui/dom.js';
 
 const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+import { DRONE_NAMES } from './drones/config.js';
 const WNAME = (id) => (id === 'nade' ? 'Granate' : WEAPONS[id]?.name || '');
 
 export class AssaltoHud {
@@ -61,7 +62,7 @@ export class AssaltoHud {
   kill(e) {
     const S = this.sim, row = document.createElement('div'); row.className = 'as-kf';
     const k = e.p >= 0 ? `<b style="color:${this.color(e.p)}">${esc(this.name(e.p))}</b>` : '';
-    const w = WEAPONS[e.w]?.name || S.def.hud?.wname?.(e.w) || (e.w === 'frag' ? 'Granata' : e.w === 'bomba' ? 'Ordigno' : e.w === 'world' ? 'Fuori mappa' : e.w || '');
+    const w = WEAPONS[e.w]?.name || S.def.hud?.wname?.(e.w) || (e.w === 'frag' ? 'Granata' : e.w === 'bomba' ? 'Ordigno' : e.w === 'world' ? 'Fuori mappa' : DRONE_NAMES[e.w] || e.w || '');
     row.innerHTML = `${k}<span class="w">${esc(w)}${e.head ? ' <i class="hs">◉</i>' : ''}</span><b style="color:${this.color(e.v)}">${esc(this.name(e.v))}</b>`;
     if (e.p === this.me || e.v === this.me) row.classList.add('me');
     this.E.feed.prepend(row);

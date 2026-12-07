@@ -17,13 +17,14 @@ import { World } from './world.js';
 import { modeDef } from './modes/index.js';
 import { Bot } from './bots.js';
 import { navFor } from './nav.js';
+import { DroneSys } from './drones/system.js';
 
 export const DT = TICK;
 export const R = 0.32, H_STAND = 1.8, H_CROUCH = 1.2, EYE_STAND = 1.62, EYE_CROUCH = 1.05, STEP = 0.55, GRAV = 20, JUMP_V = 6.9;
 export const RUN = 5.0, SPRINT = 1.32, HIST = 40;
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const blankInput = () => ({ mx: 0, mz: 0, yaw: 0, pitch: 0, fire: false, ads: false, jump: false, crouch: false, sprint: false, walk: false, reload: false, use: false, nade: false, slot: -1, next: 0, buy: '', x: 0 });
+export const blankInput = () => ({ mx: 0, mz: 0, yaw: 0, pitch: 0, fire: false, ads: false, jump: false, crouch: false, sprint: false, walk: false, reload: false, use: false, nade: false, slot: -1, next: 0, buy: '', my: 0, gad: false, gnext: false, x: 0 });
 export const dirOf = (yaw, pitch, out = {}) => { const c = Math.cos(pitch); out.x = -Math.sin(yaw) * c; out.y = Math.sin(pitch); out.z = -Math.cos(yaw) * c; return out; };
 export const wrapA = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 export const gun = (id, extra = {}) => (id && WEAPONS[id] ? { id, mag: WEAPONS[id].mag, res: WEAPONS[id].reserve, r: 0, ...extra } : null);
@@ -45,6 +46,7 @@ export class AssaltoSim {
     this.score = [0, 0]; this.feed = [];
     this.players = (o.players || [{ name: 'Tu' }]).map((q, i) => this.makePlayer(q, i));
     this.def = modeDef(this.mode); this.rules = this.def.rules;
+    if (o.gadgets || this.def.drones) this.drones = new DroneSys(this);   // drones.js: gadgets, UAV, the drone modes
     this.botGoal = this.def.bots?.goal || this.rules.botGoal || null;
     this.botEnemies = this.def.bots?.enemies || this.rules.botEnemies || null;
     if (this.def.setup) this.def.setup(this); else this.rules.init(this);
@@ -63,7 +65,7 @@ export class AssaltoSim {
       fireCd: 0, reloadT: 0, switchT: 0, recP: 0, recY: 0, shotN: 0, idleT: 1, bloom: 0, ads: false, sprint: false, firing: false, meleeT: 0,
       respawnT: 0, inv: 0, kills: 0, deaths: 0, assists: 0, score: 0, heads: 0, shots: 0, hits: 0, credits: 0, streak: 0, plants: 0, defuses: 0,
       hist: new Float32Array(HIST * 4), lag: 0, prev: 0, useT: 0, dmgBy: {}, lastHitT: -9, bomb: false, primary: q.primary || 'grifone',
-      want: q.primary || 'grifone', stepT: 0, spotted: 0, downT: 0, down: false, perks: [], pts: 0, zk: 0, seat: q.seat ?? -1,
+      want: q.primary || 'grifone', stepT: 0, spotted: 0, downT: 0, down: false, perks: [], pts: 0, zk: 0, seat: q.seat ?? -1, pilot: 0,
     };
   }
   // ───────── spawning
@@ -73,6 +75,7 @@ export class AssaltoSim {
     p.recP = p.recY = 0; p.reloadT = 0; p.switchT = 0.3; p.fireCd = 0; p.inv = this.rules.spawnProtect ?? 1.2; p.dmgBy = {};
     for (let k = 0; k < HIST; k++) this.record(p, k);
     this.ev.push({ k: 'spawn', p: p.i, x: p.x, y: p.y, z: p.z, yaw: p.yaw });
+    this.drones?.onSpawn(p);
     p.brain?.reset();
   }
   // a spawn point far from enemies (squad spawns in team modes, the ffa list otherwise)
@@ -108,15 +111,17 @@ export class AssaltoSim {
       const p = P[i];
       let inp = inputs[i];
       if (p.bot || !inp) { inp = this.tmp; if (p.bot && p.brain) p.brain.think(inp); else Object.assign(inp, blankInput(), { yaw: p.yaw, pitch: p.pitch }); }
+      this.drones?.input(p, inp);
       Object.assign(p.inp ||= blankInput(), inp);   // the last input, for entities a player drives (vehicles/base.js)
       this.stepPlayer(p, inp);
     }
+    this.drones?.step(DT);
     this.stepNades();
     for (let k = this.smokes.length - 1; k >= 0; k--) { const s = this.smokes[k]; s.t += DT; s.r = Math.min(s.R, s.R * Math.min(1, s.t / 1.2)); if (s.t > s.life) this.smokes.splice(k, 1); }
     for (const p of P) { this.record(p); if (p.spotted > 0) p.spotted -= DT; }
     this.rules.post?.(this, DT);
   }
-  frozen(p) { return this.rules.frozen?.(this, p) || false; }
+  frozen(p) { return this.rules.frozen?.(this, p) || !!p.pilot; }
   stepPlayer(p, inp) {
     if (!p.alive) {
       if (p.down) { this.rules.downTick?.(this, p, inp); return; }
@@ -365,6 +370,7 @@ export class AssaltoSim {
     this.ev.push({ k: 'kill', p: self ? -1 : k.i, v: v.i, w, head, x: v.x, y: v.y, z: v.z });
     this.feed.push({ t: this.t, p: self ? -1 : k.i, v: v.i, w, head }); if (this.feed.length > 8) this.feed.shift();
     this.rules.onKill(this, v, self ? null : k, w, head);
+    this.drones?.onKill(v, self ? null : k);
     if (v.bomb) this.rules.dropBomb?.(this, v);
   }
   // ───────── grenades and smoke
@@ -453,6 +459,7 @@ export class AssaltoSim {
       N: this.nades.map((n) => [n.id, n.kind === 'frag' ? 0 : 1, r3(n.x), r3(n.y), r3(n.z)]),
       K: this.smokes.map((s) => [s.id, r3(s.x), r3(s.y), r3(s.z), r3(s.t), r3(s.r), s.R, s.life]),
       M: this.def.net?.snap?.(this) ?? null,
+      D: this.drones ? this.drones.pack() : 0,
     };
   }
   // keep: player index whose weapon / aim state stays local (the guest's own predicted player)
@@ -483,6 +490,7 @@ export class AssaltoSim {
     this.nades = s.N.map(([id, kind, x, y, z]) => { const n = old.get(id) || { id, owner: -1, t: 0, rest: false, vx: 0, vy: 0, vz: 0 }; Object.assign(n, { kind: kind ? 'smoke' : 'frag', x, y, z }); return n; });
     this.smokes = s.K.map(([id, x, y, z, t, r, R, life]) => ({ id, x, y, z, t, r, R, life }));
     if (s.M != null) this.def.net?.apply?.(this, s.M);
+    if (s.D && this.drones) this.drones.unpack(s.D);
   }
   // ───────── helpers
   enemies(p) { return this.players.filter((q) => q !== p && q.alive && (this.ffa || q.team !== p.team)); }
@@ -497,7 +505,7 @@ export class AssaltoSim {
 
 // ray against an AABB (returns distance or Infinity)
 // player fields carried by snapshots; PKEEP: the guest's own weapon / aim state, predicted locally
-const PF = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'cr', 'hp', 'armour', 'maxHp', 'kills', 'deaths', 'assists', 'score', 'credits', 'pts', 'respawnT', 'inv', 'useT', 'reloadT', 'switchT', 'recP', 'recY', 'frags', 'smokes', 'cur', 'downT', 'heads', 'shots', 'hits', 'plants', 'defuses', 'spotted', 'zk'];
+const PF = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'cr', 'hp', 'armour', 'maxHp', 'kills', 'deaths', 'assists', 'score', 'credits', 'pts', 'respawnT', 'inv', 'useT', 'reloadT', 'switchT', 'recP', 'recY', 'frags', 'smokes', 'cur', 'downT', 'heads', 'shots', 'hits', 'plants', 'defuses', 'spotted', 'zk', 'pilot'];
 const PKEEP = new Set(['yaw', 'pitch', 'reloadT', 'switchT', 'recP', 'recY', 'cur']);
 const GF = ['round', 'roundT', 'atk', 'liveAt', 'bomb', 'lossStreak', 'target', 'timeLimit', 'half'];
 export function rayBox(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1, max = Infinity) {
