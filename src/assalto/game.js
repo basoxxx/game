@@ -146,7 +146,7 @@ export class AssaltoGame {
       this.yaw = wrapA(this.yaw + this.input.look.dyaw);
       this.pitch = clamp(this.pitch + this.input.look.dpitch, -1.45, 1.45);
     }
-    if (this.o.touchUI && this.o.autoFire && this.onEnemy && !w.melee) rec.fire = true;
+    if (this.o.touchUI && this.o.autoFire && this.onEnemy && !w.melee && S.ents?.autoFireOk(p) !== false) rec.fire = true;
     if (this.hud.buyOn) rec.fire = false;
     rec.yaw = this.yaw; rec.pitch = this.pitch;
     if (p.ride && S.ents) rideInput(this, rec, dt); else if (this.vride) rideStop(this);   // in a vehicle (vehicles/client.js)

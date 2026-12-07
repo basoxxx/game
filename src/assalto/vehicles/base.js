@@ -529,6 +529,8 @@ export class Entities {
   }
   // the vehicle p has locked (null while still acquiring)
   lockOf(p, need = true) { const L = this.locks.get(p.i), g = p.guns[2], W = g ? VWEAPONS[g.id] : null; if (!L) return null; if (need && (!W?.lock || L.t < W.lock.time)) return null; return { e: this.get(L.id), t: L.t, full: W?.lock ? L.t / W.lock.time : 0 }; }
+  // touch auto-fire: never with a mine in hand, and the launcher only once it has locked a vehicle
+  autoFireOk(p) { const g = !p.ride && p.cur === 2 ? p.guns[2] : null, W = g ? VWEAPONS[g.id] : null; if (!W) return true; return !!W.lock && !!this.lockOf(p); }
   lockedBy(e) { for (const [pi, L] of this.locks) { const p = this.S.players[pi], W = VWEAPONS[p?.guns[2]?.id]; if (L.id === e.id && W?.lock && L.t >= W.lock.time) return p; } return null; }
   // ───────── rockets (projectiles of the launcher and of vehicle weapons): homing when locked
   launch(owner, x, y, z, dx, dy, dz, o = {}) {

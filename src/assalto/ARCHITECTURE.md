@@ -278,6 +278,24 @@ Vehicles the guest does not drive are extrapolated from their last snapshot velo
 | `models.js` | `WEAPON_MODELS[id]`, for first-person models of new weapons. |
 | `view.js` | No figure for hidden riders. |
 
+### Conquista and its map data
+
+`modes/conquista.js` is the reference mode that uses vehicles. It knows nothing about the map. Everything it needs is in the map's `conquista` block, so another terrain map (for example a future "Isola") can host it by adding that block and a `MODE_MAPS` entry in `meta.js` with `mode: 'conquista'` (or `modes: ['conquista', ...]`). `modes/valle.js` is the example.
+
+```js
+conquista: {
+  flags: [{ id: 'A', name: 'Mulino', x, z, r }],            // 3–5 flags; r = capture radius (contested within 1.6 r)
+  bases: [{ team: 0, x, z, r, yaw,                           // spawn area of each team
+            spawns: [[x, z], ...],                           // optional explicit spawn points
+            pads: [{ kind: 'jeep', x, z, yaw, delay }],      // vehicle pads (respawn here after a wreck)
+            pickups: [{ kind: 'razzo', x, z }] }],           // launcher / mine crates
+  pickups: [{ kind: 'razzo', x, z }],                        // neutral crates
+},
+roads: [[[x, z], ...]],                                      // optional: drawn by conquista-view.js, used by bots for mines
+```
+
+Tickets: `CQ.tickets(n)` per team. Each death costs 1, and holding more flags drains the other team (`CQ.bleed`). The match ends when a team reaches 0 or at `CQ.timeLimit`. A dead player cycles the spawn point (base or an owned, uncontested flag) with E. The bot hooks are `botGoal` (board a vehicle, take a crate, push a flag), `vehicleGoal` (drive to the flag), `passengerOut` and `botTweak` (launcher lock and fire, mines on roads). Tests: `tools/assalto-conquista-test.mjs` (Node) and `tools/assalto-conquista-e2e.mjs` (desktop, phone landscape and online).
+
 **Tests.** `tools/assalto-veicoli-test.mjs` defines its own test vehicle, map and mode. It covers physics invariants, seats, damage states, weapons, the bot driver and online guest driving. Copy it as the template for a new vehicle type.
 
 ## Net snapshot fields
@@ -309,6 +327,8 @@ Vehicles the guest does not drive are extrapolated from their last snapshot velo
 | `tools/assalto-e2e.mjs` | Playwright on a built preview: every menu mode on desktop and phone landscape. | `node tools/assalto-e2e.mjs <url> <outDir>` |
 | `tools/assalto-net-e2e.mjs` | Two browser pages playing online. | `node tools/assalto-net-e2e.mjs <url>` |
 | `tools/assalto-veicoli-test.mjs` | Vehicle framework: physics invariants, seats, damage states, weapons, bot driver, guest driving online. Template for a new vehicle type. | `node tools/assalto-veicoli-test.mjs` (`ONLY=fisica` for one section) |
+| `tools/assalto-conquista-test.mjs` | Conquista: map data, flag capture, tickets, spawn choice, a bots-only match that ends (deterministic), online snapshot and guest driving. | `node tools/assalto-conquista-test.mjs` |
+| `tools/assalto-conquista-e2e.mjs` | Conquista in the browser: driving, passenger and turret shooting, launcher lock, flag capture, results; phone landscape; online with a guest driving. | `node tools/assalto-conquista-e2e.mjs <url> <outDir>` (`ONLY=desktop\|phone-landscape\|online`) |
 | `tools/assalto-zombi-e2e.mjs` | Template for a mode with a view plugin and online co-op. | `node tools/assalto-zombi-e2e.mjs <url> <outDir>` |
 | `tools/assalto-shot.mjs` | Screenshots. | |
 

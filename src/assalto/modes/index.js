@@ -16,7 +16,8 @@ import { squadre, tutti, sfida } from './dm.js';
 import allenamento from './allenamento.js';
 import bomba from './bomba.js';
 import zombi from './zombi.js';
+import conquista from './conquista.js';
 
-export const MODE_DEFS = { squadre, tutti, sfida, allenamento, bomba, zombi };
+export const MODE_DEFS = { squadre, tutti, sfida, allenamento, bomba, zombi, conquista };
 export function registerMode(def) { MODE_DEFS[def.id] = def; }
 export const modeDef = (id) => MODE_DEFS[id] || squadre;

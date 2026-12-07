@@ -85,6 +85,7 @@ export const MODES = {
   bomba: { id: 'bomba', name: 'Bomba', short: 'Bomba', icon: 'burst', sub: 'Round senza rientro: le Volpi piazzano l’ordigno in un sito, i Corvi lo difendono o lo disinnescano. Crediti e acquisti tra un round e l’altro.', teams: true },
   allenamento: { id: 'allenamento', name: 'Allenamento', short: 'Poligono', icon: 'target', sub: 'Poligono di tiro: bersagli a scomparsa, precisione, colpi alla testa e tempi di reazione.', teams: false },
   sfida: { id: 'sfida', name: 'Sfida del giorno', short: 'Sfida', icon: 'calendar', sub: 'Uguale per tutti oggi: una mappa, un’arma e una regola speciale.', teams: false },
+  conquista: { id: 'conquista', name: 'Conquista', short: 'Conquista', icon: 'flag', sub: 'Da 12 a 24 su una grande mappa all’aperto: bandiere da prendere e tenere, biglietti, jeep, blindati, lanciarazzi e mine.', teams: true },
   zombi: { id: 'zombi', name: 'Zombi', short: 'Zombi', icon: 'moon', sub: 'Ondate di non-morti al Luna Park Spento: da solo, con bot alleati o in co-op online da 2 a 4. Punti, cancelli, barricate, vantaggi e la cassa misteriosa.', teams: false },
 };
 export const DIFFS = {
@@ -101,6 +102,7 @@ export const MAP_IDS = MAPS.map((m) => m.id);
 // maps of a single mode (not in the match map picker)
 export const MODE_MAPS = [
   { id: 'lunapark', name: 'Luna Park Spento', sub: 'Giostre ferme, autoscontri e la grande ruota, di notte. Quattro zone dietro cancelli.', color: '#8a6bff', mode: 'zombi' },
+  { id: 'valle', name: 'Valle', sub: 'Colline, strade bianche, un borgo nel mezzo, un mulino, una torre, una fattoria e una cava.', color: '#7fb36a', mode: 'conquista' },
   { id: 'poligono', name: 'Poligono', sub: 'Il campo di tiro della Lega.', color: '#9ce04a', mode: 'allenamento' },
 ];
 export const mapInfo = (id) => MAPS.find((m) => m.id === id) || MODE_MAPS.find((m) => m.id === id) || MAPS[0];

@@ -1,0 +1,10 @@
+/* Assalto Baso — Conquista HUD (loaded with modes/conquista-view.js) */
+.as-cqf { display: flex; gap: 5px; margin-bottom: 4px; }
+.as-cqf span { width: 30px; height: 30px; display: grid; place-items: center; position: relative; background: rgba(0,0,0,.35); border: 2px solid var(--c); overflow: hidden; }
+.as-cqf span::before { content: ''; position: absolute; inset: auto 0 0 0; height: var(--v); background: var(--p); opacity: .55; }
+.as-cqf span b { position: relative; font-family: var(--display); font-style: italic; font-size: 16px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.as-cqf span.here { box-shadow: 0 0 0 2px #fff; }
+.as-cqsp { margin-top: 4px; color: #ffd25a; font-size: 12px; }
+.as-cqsp b { color: #fff; }
+/* small landscape screens: clear the left fire button of the touch controls, and a little smaller */
+.as-hud.compact .as-mpanel:has(.as-cqf) { left: calc(6% + 66px); top: 136px; transform: scale(.85); transform-origin: 0 0; }
