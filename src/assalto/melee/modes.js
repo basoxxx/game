@@ -125,13 +125,13 @@ export function meleePrompt(S, p) {
 export function teamTop(names, sub) {
   return (S, p) => {
     const t = S.state === 'warm' ? mmss(S.stateT) : mmss((S.timeLimit || 0) - (S.t - (S.liveAt || 0)));
-    return [String(S.score[0]), names[0], t, sub ? sub(S, p) : `Primi a ${S.target}`, String(S.score[1]), names[1]];
+    return [String(S.score[0]), names[0], String(S.score[1]), names[1], t, sub ? sub(S, p) : `Primi a ${S.target}`];
   };
 }
 export function duelTop(S) {
   const [a, b] = S.players;
   const t = S.state === 'live' ? mmss(S.roundT) : '—';
-  return [String(S.score[0]), a?.name || '', t, `Round ${Math.max(1, S.round)} · al meglio di ${S.target * 2 - 1}`, String(S.score[1]), b?.name || ''];
+  return [String(S.score[0]), a?.name || '', String(S.score[1]), b?.name || '', t, `Round ${Math.max(1, S.round)} · al meglio di ${S.target * 2 - 1}`];
 }
 export function duelEvent(S, e, me) {
   if (e.k === 'mel' && e.t === 'round') return { banner: [`Round ${e.n}`, e.n === 1 ? 'Leggi la guardia dell’avversario' : `${S.score[0]} – ${S.score[1]}`, 'big', 1.6] };

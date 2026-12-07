@@ -53,6 +53,10 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
 2. **Register it.** Import it in `modes/index.js`, or call `registerMode(def)`.
 3. **Add it to the menu.** Add a `MODES[id]` entry in `meta.js`. Add it to `MENU` / `NET_MODES` in `src/screens/assalto.js` if it is playable from the menu or online.
 
+Hooks added by the alien modes (all optional): `rules.fragBoom(S, nade, owner) → true` replaces a frag's blast (the gravity grenade), `rules.thrust(S, p, inp, dt)` runs in `sim.move` before gravity (the jetpack; it runs on guests too, so prediction matches), `rules.noFigure(S, p)` makes the base view skip a player's figure so a plugin can draw it. A mode can set `def.coop` (HUD shows points, not frags) and `def.teamNames`; `def.hud.top` replaces the top bar. `S.grav` can be scaled in `init` (low gravity). Mode events relayed online must be in `NET_EV` (`online.js`): the alien modes use `{ k: 'al', t: ... }`.
+
+Templates: `zombi.js` and `alieni.js` (co-op PvE with its own entities, view plugin and net hooks), `bomba.js` (rounds and economy), `dm.js` (the smallest).
+
 ### Add a mode pack
 
 For a family of modes with its own card (Ninja, Samurai...), skip steps 3 above and register a pack instead:
@@ -62,8 +66,6 @@ For a family of modes with its own card (Ninja, Samurai...), skip steps 3 above 
 3. Import it in `src/assalto/packs.js`.
 
 The menu splices one card per pack before "Allenamento". `panel(p, H)` builds the options with `H.pkSeg(title, key, list, cur)`, and the choices are saved in `p.pk['<pack>.<key>']`. `run` returns the match config. Modes with `net: true` join the online mode list, and `net()` returns the online config (`teams` gives a team per seat). `?mode=<sim mode id>` opens the pack with that mode chosen. The Baso Hub card lists `hub` entries and achievements.
-
-Templates: `zombi.js` (co-op PvE with its own entities, view plugin and net hooks), `bomba.js` (rounds and economy), `dm.js` (the smallest).
 
 ## Add a map
 

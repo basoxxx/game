@@ -201,7 +201,7 @@ export const infiltrazione = meleeDef({
     top(S) {
       const I = S.inf, n = I.sc.length, got = n - scrollsLeft(S);
       const t = S.state === 'warm' ? mmss(S.stateT) : mmss(S.timeLimit - (S.t - (S.liveAt || 0)));
-      return [`${got}/${n}`, 'Rotoli', t, I.alarm > 0 ? `ALLARME ${Math.ceil(I.alarm)}s` : I.call >= 0 ? 'Una guardia ti ha visto!' : got === n ? 'Al cancello!' : 'Nessun allarme', String(I.lives), 'Vite'];
+      return [`${got}/${n}`, 'Rotoli', String(I.lives), 'Vite', t, I.alarm > 0 ? `ALLARME ${Math.ceil(I.alarm)}s` : I.call >= 0 ? 'Una guardia ti ha visto!' : got === n ? 'Al cancello!' : 'Nessun allarme'];
     },
     panel(S, me) {
       const I = S.inf, M = S.map.inf;
@@ -338,7 +338,7 @@ export const dojoLezioni = meleeDef({
   },
   hud: {
     intro: () => ['Allenamento al dojo', 'Segui le lezioni del Maestro. Esci quando vuoi dalla pausa.'],
-    top(S) { return [String(S.les.i), 'Lezioni', `${Math.min(S.les.i + 1, LESSONS.length)}/${LESSONS.length}`, 'Dojo del Pino', String(LESSONS.length), 'Totale']; },
+    top(S) { return [String(S.les.i), 'Lezioni', String(LESSONS.length), 'Totale', `${Math.min(S.les.i + 1, LESSONS.length)}/${LESSONS.length}`, 'Dojo del Pino']; },
     panel(S) {
       const L = S.les;
       return `<div class="mel-pn"><ul class="mel-list les">${LESSONS.map((l, k) => `<li class="${k < L.i ? 'ok' : k === L.i ? 'cur' : ''}">${k < L.i ? '✓' : k === L.i ? '▸' : '◦'} ${l.text}${k === L.i && l.need > 1 ? ` (${L.n}/${l.need})` : ''}</li>`).join('')}</ul></div>`;
