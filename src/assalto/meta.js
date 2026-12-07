@@ -103,6 +103,7 @@ export const MAP_IDS = MAPS.map((m) => m.id);
 export const MODE_MAPS = [
   { id: 'lunapark', name: 'Luna Park Spento', sub: 'Giostre ferme, autoscontri e la grande ruota, di notte. Quattro zone dietro cancelli.', color: '#8a6bff', mode: 'zombi' },
   { id: 'poligono', name: 'Poligono', sub: 'Il campo di tiro della Lega.', color: '#9ce04a', mode: 'allenamento' },
+  { id: 'isola', name: 'Isola', sub: 'Spiagge, campi, un paese, colline e boschi: la grande isola dell’Ultimo in Piedi.', color: '#5fb87a', mode: 'royale' },
 ];
 export const mapInfo = (id) => MAPS.find((m) => m.id === id) || MODE_MAPS.find((m) => m.id === id) || MAPS[0];
 

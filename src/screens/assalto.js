@@ -10,6 +10,7 @@ import { gfxTier } from '../ui/quality.js';
 import { report } from '../platform/progress.js';
 import { asLoad, asSave } from '../assalto/store.js';
 import { MODES, MAPS, DIFFS, WEAPONS, PRIMARIES, SKINS, TEAMS, BOT_NAMES, dailySpec, dailyZombi, levelOf, matchXp, mapInfo } from '../assalto/meta.js';
+import { MENU_EXT } from '../assalto/menu-ext.js';
 import '../assalto/assalto.css';
 
 const V = { playing: false, game: null, from: 'launcher', run: null, result: null, room: null, roomOff: [], join: null, tab: 'gioca', quickDone: false };
@@ -24,7 +25,10 @@ const MENU = [
   { id: 'squadre', icon: 'users' }, { id: 'tutti', icon: 'target' }, { id: 'bomba', icon: 'burst' }, { id: 'zombi', icon: 'moon' },
   { id: 'allenamento', icon: 'target' }, { id: 'sfida', icon: 'calendar' }, { id: 'online', icon: 'globe', name: 'Online', sub: 'Da 2 a 8 giocatori, ognuno sul suo dispositivo. I bot riempiono i posti vuoti.' },
 ];
-const NET_MODES = ['squadre', 'tutti', 'bomba', 'zombi'];
+// modes with their own menu part (src/assalto/menu-ext.js) go before the training range
+MENU.splice(MENU.findIndex((m) => m.id === 'allenamento'), 0, ...Object.values(MENU_EXT).map((x) => ({ id: x.id, icon: x.icon })));
+const NET_MODES = ['squadre', 'tutti', 'bomba', 'zombi', ...Object.values(MENU_EXT).filter((x) => x.net).map((x) => x.id)];
+const UI = () => ({ seg, esc, icon, diffSeg });
 const modeName = (id) => MODES[id]?.name || MENU.find((m) => m.id === id)?.name || id;
 
 // ---- menu pieces
@@ -32,6 +36,7 @@ const seg = (title, act, list, cur) => `<h3>${title}</h3><div class="as-seg">${l
 function modeCards(p) {
   const d = dailySpec(), dn = p.daily?.key === d.key && p.daily.done;
   const info = { squadre: `${p.wins} vittorie`, tutti: `${p.kills} eliminazioni`, bomba: `${p.plants} ordigni piazzati`, allenamento: p.range.best ? `Record ${p.range.best} punti` : 'Nessun record', zombi: p.zombi.best ? `Record: ondata ${p.zombi.best}` : 'Nessun record', sfida: dn ? `Fatta oggi · ${p.daily.kills} eliminazioni` : d.twist.name, online: 'Crea una stanza o entra con un codice' };
+  for (const x of Object.values(MENU_EXT)) info[x.id] = x.info(p);
   return `<div class="as-modes">${MENU.map((m) => { const M = MODES[m.id] || m; return `<div class="as-mode ${p.mode === m.id ? 'on' : ''}" data-a="as-mode" data-id="${m.id}" tabindex="0" role="button">${icon(m.icon)}<b>${esc(M.short || M.name)}</b><span>${esc(M.sub)}</span><em>${esc(info[m.id] || '')}</em></div>`; }).join('')}</div>`;
 }
 function mapPick(p) {
@@ -84,7 +89,7 @@ function dailyPanel(p) {
 function onlinePanel(p) {
   const O = p.online;
   const zb = O.mode === 'zombi';
-  return `<section class="as-panel"><div class="as-pl">${seg('Modalità', 'as-net-mode', NET_MODES.map((m) => [m, MODES[m].short || MODES[m].name]), O.mode)}${zb ? '<p class="as-hint">Zombi in co-op da 2 a 4 al Luna Park Spento.</p>' : mapPick(p)}
+  return `<section class="as-panel"><div class="as-pl">${seg('Modalità', 'as-net-mode', NET_MODES.map((m) => [m, MODES[m].short || MODES[m].name]), O.mode)}${MENU_EXT[O.mode]?.onlineHint ? `<p class="as-hint">${esc(MENU_EXT[O.mode].onlineHint(p))}</p>` : zb ? '<p class="as-hint">Zombi in co-op da 2 a 4 al Luna Park Spento.</p>' : mapPick(p)}
     ${seg('Posti vuoti', 'as-net-bots', [[1, zb ? 'Bot fino a 4' : 'Bot fino a 8'], [0, 'Solo giocatori']], O.bots ? 1 : 0)}${diffSeg(p)}
   </div><div class="as-pr">${weaponPick(p)}<div class="as-detail"><div class="as-k">${icon('globe')} Online</div><h2>Da 2 a 8 giocatori</h2><p>Chi crea la stanza sceglie modalità e mappa e fa da arbitro: dà il codice agli altri. Si gioca con mouse e tastiera, controller o touch.</p></div>
     <div class="as-go"><button class="btn" data-a="as-net-join">${icon('right')} Entra con un codice</button><button class="btn primary big" data-a="as-net-host">${icon('globe')} Crea una stanza</button></div>
@@ -116,7 +121,7 @@ function guide() {
 }
 function menu(p) {
   const L = levelOf(p.xp);
-  const panel = p.mode === 'zombi' ? zombiPanel(p) : p.mode === 'allenamento' ? rangePanel(p) : p.mode === 'sfida' ? dailyPanel(p) : p.mode === 'online' ? onlinePanel(p) : matchPanel(p);
+  const panel = MENU_EXT[p.mode] ? MENU_EXT[p.mode].panel(p, UI()) : p.mode === 'zombi' ? zombiPanel(p) : p.mode === 'allenamento' ? rangePanel(p) : p.mode === 'sfida' ? dailyPanel(p) : p.mode === 'online' ? onlinePanel(p) : matchPanel(p);
   return `<div class="full-screen as-menu">
     ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Azione', title: 'Assalto Baso', sub: 'Volpi contro Corvi in prima persona: mira, granate, ordigni e tanta tattica. Nessun sangue: chi viene colpito esce di scena.', right: `<div class="as-wallet"><div class="w-k">Livello</div><b>${L.lv}</b><div class="as-xp"><i style="width:${Math.round((L.into / L.need) * 100)}%"></i></div><div class="w-s">${L.into}/${L.need} XP · ${p.kills} eliminazioni</div></div>` })}
     <div class="as-setup">${modeCards(p)}${panel}${armeria(p)}${options(p)}${guide()}</div></div>`;
@@ -131,9 +136,11 @@ function results(r) {
   else if (r.mode === 'allenamento') { title = `${r.score} punti`; sub = `${r.hits} bersagli · precisione ${Math.round(r.acc * 100)}% · reazione ${r.react ? r.react.toFixed(2) + ' s' : '—'}${r.newBest ? ' · nuovo record!' : ''}`; }
   else if (r.winnerTeam != null) { title = r.winnerTeam < 0 ? 'Pareggio' : r.won ? 'Vittoria!' : 'Sconfitta'; sub = `${TEAMS[0].name} ${r.score[0]} – ${r.score[1]} ${TEAMS[1].name}`; }
   else { title = r.won ? 'Primo posto!' : `${r.rank}° posto`; sub = `${r.kills} eliminazioni`; }
+  const X = MENU_EXT[r.mode]?.results(r, UI());
+  if (X) ({ title, sub } = X);
   const L = levelOf(r.xpTotal || 0);
-  const stats = r.mode === 'allenamento' ? '' : zb ? `<div class="as-res-stats"><div><b>${r.kills}</b><span>zombi</span></div><div><b>${r.pts || 0}</b><span>punti</span></div><div><b>${r.deaths}</b><span>volte a terra</span></div><div><b>${r.myRevives || 0}</b><span>compagni rialzati</span></div><div><b>${r.heads}</b><span>alla testa</span></div></div>` : `<div class="as-res-stats"><div><b>${r.kills}</b><span>eliminazioni</span></div><div><b>${r.deaths}</b><span>uscite di scena</span></div><div><b>${r.assists}</b><span>assist</span></div><div><b>${r.shots ? Math.round((r.hits / r.shots) * 100) : 0}%</b><span>precisione</span></div><div><b>${r.heads}</b><span>alla testa</span></div></div>`;
-  const rows = r.mode === 'allenamento' ? '' : zb ? `<table class="as-res-t"><tr><th>Giocatore</th><th>Zombi</th><th>Punti</th><th>A terra</th></tr>${r.table.map((t, i) => ({ ...t, i })).sort((a, b) => b.kills - a.kills).map((t) => `<tr class="${t.i === r.me ? 'me' : ''}"><td><i style="background:${TEAMS[0].color}"></i>${esc(r.names?.[t.i] || t.name)}${t.bot ? ' <small>bot</small>' : ''}</td><td>${t.kills}</td><td>${t.pts}</td><td>${t.deaths}</td></tr>`).join('')}</table>` : `<table class="as-res-t"><tr><th>Giocatore</th><th>E</th><th>U</th><th>A</th></tr>${r.table.map((t, i) => ({ ...t, i })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((t) => `<tr class="${t.i === r.me ? 'me' : ''}"><td><i style="background:${r.winnerTeam != null ? TEAMS[t.team & 1].color : 'var(--muted)'}"></i>${esc(r.names?.[t.i] || t.name)}${t.bot ? ' <small>bot</small>' : ''}</td><td>${t.kills}</td><td>${t.deaths}</td><td>${t.assists}</td></tr>`).join('')}</table>`;
+  const stats = X ? X.stats :  r.mode === 'allenamento' ? '' : zb ? `<div class="as-res-stats"><div><b>${r.kills}</b><span>zombi</span></div><div><b>${r.pts || 0}</b><span>punti</span></div><div><b>${r.deaths}</b><span>volte a terra</span></div><div><b>${r.myRevives || 0}</b><span>compagni rialzati</span></div><div><b>${r.heads}</b><span>alla testa</span></div></div>` : `<div class="as-res-stats"><div><b>${r.kills}</b><span>eliminazioni</span></div><div><b>${r.deaths}</b><span>uscite di scena</span></div><div><b>${r.assists}</b><span>assist</span></div><div><b>${r.shots ? Math.round((r.hits / r.shots) * 100) : 0}%</b><span>precisione</span></div><div><b>${r.heads}</b><span>alla testa</span></div></div>`;
+  const rows = X ? X.rows : r.mode === 'allenamento' ? '' : zb ? `<table class="as-res-t"><tr><th>Giocatore</th><th>Zombi</th><th>Punti</th><th>A terra</th></tr>${r.table.map((t, i) => ({ ...t, i })).sort((a, b) => b.kills - a.kills).map((t) => `<tr class="${t.i === r.me ? 'me' : ''}"><td><i style="background:${TEAMS[0].color}"></i>${esc(r.names?.[t.i] || t.name)}${t.bot ? ' <small>bot</small>' : ''}</td><td>${t.kills}</td><td>${t.pts}</td><td>${t.deaths}</td></tr>`).join('')}</table>` : `<table class="as-res-t"><tr><th>Giocatore</th><th>E</th><th>U</th><th>A</th></tr>${r.table.map((t, i) => ({ ...t, i })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((t) => `<tr class="${t.i === r.me ? 'me' : ''}"><td><i style="background:${r.winnerTeam != null ? TEAMS[t.team & 1].color : 'var(--muted)'}"></i>${esc(r.names?.[t.i] || t.name)}${t.bot ? ' <small>bot</small>' : ''}</td><td>${t.kills}</td><td>${t.deaths}</td><td>${t.assists}</td></tr>`).join('')}</table>`;
   const btns = net ? (V.room.isHost ? `<button class="btn primary" data-a="as-net-again">${icon('replay')} Rivincita</button>` : '<p>Aspetta che chi ha creato la stanza avvii la rivincita…</p>') + `<button class="btn ghost" data-a="as-net-leave">${icon('left')} Esci dalla stanza</button>`
     : `<button class="btn primary" data-a="as-retry">${icon('replay')} ${r.mode === 'allenamento' || zb ? 'Riprova' : 'Rivincita'}</button><button class="btn" data-a="as-back">${icon('left')} Menu</button><button class="btn ghost" data-a="as-hall">${icon('gamepad')} Baso Hub</button>`;
   return `<div class="as-res" role="dialog" aria-label="Risultato"><div class="as-res-card ${r.won === false ? 'lost' : ''}"><div class="as-k">${esc(modeName(r.mode))} · ${esc(r.mapName || '')}${r.online ? ' · online' : ''}</div><h2>${esc(title)}</h2><p class="as-res-sub">${esc(sub)}</p>${stats}
@@ -147,7 +154,10 @@ function record(r) {
   const st = asLoad(), lv0 = levelOf(st.xp).lv;
   st.games++;
   r.xp = matchXp(r); st.xp += r.xp; r.xpTotal = st.xp;
-  if (r.mode === 'zombi') {
+  if (MENU_EXT[r.mode]) {
+    const out = MENU_EXT[r.mode].record(r, st, ach);
+    if (out?.report) try { report('assalto', out.report); } catch {}
+  } else if (r.mode === 'zombi') {
     const z = st.zombi, row = r.table[r.me] || {};
     r.pts = row.pts || 0; r.myRevives = row.revives || 0;
     r.newBest = r.wave > (z.best || 0); r.best = Math.max(z.best || 0, r.wave);
@@ -190,6 +200,7 @@ function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; try { V.r
 function runCfg(p) {
   const touch = wantsTouch();
   const me = { name: 'Tu', primary: p.primary, skin: p.skin };
+  if (MENU_EXT[p.mode]) return MENU_EXT[p.mode].runCfg(p, me, touch);
   if (p.mode === 'allenamento') return { mode: 'allenamento', map: 'poligono', mapName: 'Poligono', primary: p.rangeW, players: [{ ...me, primary: p.rangeW }], touch };
   if (p.mode === 'zombi') {
     const n = Math.max(0, Math.min(3, p.zbots | 0)), d = p.zdaily ? dailyZombi() : null;
@@ -216,6 +227,8 @@ function onlineCfg(room) {
   const order = seats.map((s) => s.seat), names = seats.map((s) => String(s.name || '').slice(0, 16) || `Giocatore ${s.seat + 1}`);
   const mode = NET_MODES.includes(O.mode) ? O.mode : 'squadre';
   if (mode === 'zombi') { order.length = Math.min(order.length, 4); names.length = order.length; }
+  const X = MENU_EXT[mode]?.onlineCfg(p, order, names);
+  if (X) return { game: 'assalto', mode, diff: p.diff, order, names, seed: (Date.now() & 0xffffff) + 11, ...X };
   const total = O.bots ? (mode === 'tutti' ? 6 : mode === 'zombi' ? 4 : 8) : order.length;
   let k = 0;
   while (order.length < total) { const team = order.length % 2; order.push(-1); names.push(BOT_NAMES[team][k++ % 8]); }
@@ -223,11 +236,11 @@ function onlineCfg(room) {
 }
 function startOnline(room, cfg) {
   const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1;
-  if (me < 0 || cfg.game !== 'assalto' || cfg.order.length < 2 || cfg.order.length > 10) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Assalto Baso.', 'bad'); closeRoom(); V.playing = false; App.refresh(); return; }
+  if (me < 0 || cfg.game !== 'assalto' || cfg.order.length < 2 || cfg.order.length > (MENU_EXT[cfg.mode]?.maxPlayers || 10)) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Assalto Baso.', 'bad'); closeRoom(); V.playing = false; App.refresh(); return; }
   stopGame();
-  const p = asLoad(), mode = NET_MODES.includes(cfg.mode) ? cfg.mode : 'squadre', map = mode === 'zombi' ? 'lunapark' : MAPS.some((m) => m.id === cfg.map) ? cfg.map : 'porto';
+  const p = asLoad(), mode = NET_MODES.includes(cfg.mode) ? cfg.mode : 'squadre', map = MENU_EXT[mode] ? MENU_EXT[mode].map : mode === 'zombi' ? 'lunapark' : MAPS.some((m) => m.id === cfg.map) ? cfg.map : 'porto';
   const players = cfg.order.map((seat, i) => ({ name: cfg.names?.[i] || `Giocatore ${i + 1}`, bot: seat < 0, team: mode === 'tutti' ? i : mode === 'zombi' ? 0 : i % 2, primary: i === me ? p.primary : 'grifone', skin: i === me ? p.skin : 'base' }));
-  V.run = { mode, map, mapName: mapInfo(map).name, diff: DIFFS[cfg.diff] ? cfg.diff : 'veterano', target: cfg.target | 0 || undefined, seed: cfg.seed | 0, players, touch: wantsTouch(), net: { role: room.isHost ? 'host' : 'guest', room, me, order: cfg.order, names: cfg.names } };
+  V.run = { mode, map, mapName: mapInfo(map).name, diff: DIFFS[cfg.diff] ? cfg.diff : 'veterano', target: cfg.target | 0 || undefined, seed: cfg.seed | 0, players, ext: MENU_EXT[mode] ? cfg.ext : undefined, touch: wantsTouch(), net: { role: room.isHost ? 'host' : 'guest', room, me, order: cfg.order, names: cfg.names } };
   V.playing = true; V.result = null;
   try { sfx.ok?.(); } catch {}
   if (App.cur === 'assalto') App.refresh();
@@ -250,8 +263,8 @@ function playOnline(room, cfg) {
 }
 async function lobby(mode, extra = {}) {
   const { openLobby } = await import('../net/lobby.js');
-  const p = asLoad(), zb = p.online.mode === 'zombi', M = mapInfo(zb ? 'lunapark' : p.map), mm = MODES[p.online.mode] || MODES.squadre;
-  const what = `${mm.short || mm.name} · ${M.name}`, max = zb ? 4 : 8;
+  const p = asLoad(), zb = p.online.mode === 'zombi', X = MENU_EXT[p.online.mode], M = mapInfo(X ? X.map : zb ? 'lunapark' : p.map), mm = MODES[p.online.mode] || MODES.squadre;
+  const what = `${mm.short || mm.name} · ${M.name}`, max = X ? X.netMax : zb ? 4 : 8;
   openLobby({
     game: 'assalto', title: 'Assalto Baso online', sub: mode === 'host' ? `${what} · da 2 a ${max} giocatori${p.online.bots ? ', i posti vuoti li giocano i bot' : ''}.` : 'Sparatutto tattico da 2 a 8, ognuno sul suo dispositivo.',
     max: mode === 'host' ? max : 8, min: 2, fast: true, meta: { what }, mode, ...extra,
@@ -338,6 +351,7 @@ registerScreen({
     'as-net-join'() { lobby('choose', { canHost: false }); },
     'as-net-again'() { if (V.room?.isHost) V.room.start(onlineCfg(V.room)); },
     'as-net-leave'() { stopGame(); closeRoom(); V.playing = false; V.result = null; App.refresh(); },
+    ...Object.assign({}, ...Object.values(MENU_EXT).map((x) => x.actions?.(asLoad, asSave, () => App.refresh()) || {})),
   },
 });
 export { mmss };
