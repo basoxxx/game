@@ -55,3 +55,10 @@
   .as-mpanel .mel-list:not(.les) { display: none; }
   .as-mpanel .mel-list.les { margin: 0; }
 }
+/* samurai: my stance and the closest foe's (stance reading) */
+.mel-stance { display: flex; flex-direction: column; gap: 1px; }
+.mel-stance b { color: #ffd678; }
+.mel-stance em { font-style: normal; font-size: 11px; opacity: .85; }
+.mel-stance em.ok { color: #8dff9c; }
+.mel-stance em.ko { color: #ff8a7a; }
+@media (max-height: 520px) { .mel-stance { flex-direction: row; gap: 10px; } }

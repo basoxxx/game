@@ -37,7 +37,7 @@ export function attach(view, S) {
   scene.add(group);
   const N = 32;
   // ───────── fighter parts (pivots: arms and legs hang from the top; blades grow along +y from the hilt)
-  const fmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05 });
+  const fmat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.05 });   // per-instance colours (no vertex colours: the parts have none)
   const steel = new THREE.MeshStandardMaterial({ color: '#dfe6ee', roughness: 0.18, metalness: 0.95, emissive: '#30343a' });
   const geo = {
     torso: rbox(0.42, 0.6, 0.26, 0.06), head: new THREE.IcosahedronGeometry(0.135, 2),
@@ -370,6 +370,10 @@ export function attach(view, S) {
         case 'gong': case 'alarm': msfx.gong(1); break;
         case 'round': msfx.gong(0.7); break;
         case 'pick': if (e.p === me) msfx.pickup(); break;
+        // samurai modes: a gate gives way (splinters, the gong), a wave or a gang leader arrives, the keep falls
+        case 'gate': { C.set('#a07850'); P.burst(e.x, e.y, e.z, 40, C, 6, 0.12, 0.9, -9); msfx.brk(at(e.x, e.z)[1]); msfx.gong(0.8); V.shake = Math.max(V.shake, 0.3); break; }
+        case 'keep': msfx.gong(1); break;
+        case 'boss': msfx.kiai(0); break;
       }
     },
     dispose() {
