@@ -21,12 +21,12 @@ import { navFor } from './nav.js';
 
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 export const SNAP_HZ = 20, SEND_HZ = 30;
-const BITS = ['fire', 'ads', 'jump', 'crouch', 'sprint', 'walk', 'reload', 'use', 'nade'];
+const BITS = ['fire', 'ads', 'jump', 'crouch', 'sprint', 'walk', 'reload', 'use', 'nade', 'gad', 'gnext'];
 // compact input: [mx, mz, yaw, pitch, bits, slot, next, buy]
 export function packInput(r) {
   let b = 0; BITS.forEach((k, j) => { if (r[k]) b |= 1 << j; });
   const a = [Math.round(r.mx * 100), Math.round(r.mz * 100), Math.round(r.yaw * 1000), Math.round(r.pitch * 1000), b, r.slot, r.next | 0];
-  if (r.buy) a.push(String(r.buy).slice(0, 12));
+  if (r.buy || r.my) { a.push(String(r.buy || '').slice(0, 12)); if (r.my) a.push(Math.round(r.my * 100)); }
   return a;
 }
 export function unpackInput(a, out = blankInput()) {
@@ -34,11 +34,11 @@ export function unpackInput(a, out = blankInput()) {
   const c = (v, lo, hi) => Math.max(lo, Math.min(hi, +v || 0));
   out.mx = c(a[0] / 100, -1, 1); out.mz = c(a[1] / 100, -1, 1); out.yaw = wrapA((+a[2] || 0) / 1000); out.pitch = c(a[3] / 1000, -1.5, 1.5);
   const b = a[4] | 0; BITS.forEach((k, j) => { out[k] = !!(b & (1 << j)); });
-  out.slot = Number.isInteger(a[5]) && a[5] >= -1 && a[5] <= 4 ? a[5] : -1; out.next = Math.sign(a[6] | 0); out.buy = typeof a[7] === 'string' ? a[7] : '';
+  out.slot = Number.isInteger(a[5]) && a[5] >= -1 && a[5] <= 4 ? a[5] : -1; out.next = Math.sign(a[6] | 0); out.buy = typeof a[7] === 'string' ? a[7] : ''; out.my = a.length > 8 ? c(a[8] / 100, -1, 1) : 0;
   return out;
 }
 // the events the guests need (cosmetic or HUD); the high-rate ones are rounded
-const NET_EV = new Set(['shot', 'impact', 'hit', 'kill', 'spawn', 'step', 'land', 'jump', 'throw', 'bounce', 'boom', 'smoke', 'plant', 'defuse', 'bombboom', 'bombdrop', 'bombpick', 'round', 'roundEnd', 'go', 'over', 'half', 'buy', 'knife', 'clang', 'reload', 'reloaded', 'switch', 'empty', 'tgtdown', 'z', 'ent']);
+const NET_EV = new Set(['shot', 'impact', 'hit', 'kill', 'spawn', 'step', 'land', 'jump', 'throw', 'bounce', 'boom', 'smoke', 'plant', 'defuse', 'bombboom', 'bombdrop', 'bombpick', 'round', 'roundEnd', 'go', 'over', 'half', 'buy', 'knife', 'clang', 'reload', 'reloaded', 'switch', 'empty', 'tgtdown', 'z', 'ent', 'drone', 'dshot']);
 const rnd = (e) => { const o = {}; for (const k in e) { const v = e[k]; o[k] = typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v; } return o; };
 
 export class AsHost {
@@ -103,7 +103,7 @@ export class AsHost {
 }
 
 // local-only events on the guest: its own player's are predicted on the mirror, the host's copies are dropped
-const OWN = new Set(['shot', 'impact', 'empty', 'reload', 'reloaded', 'switch', 'knife', 'clang', 'jump', 'step', 'land', 'throw']);
+const OWN = new Set(['shot', 'impact', 'empty', 'reload', 'reloaded', 'switch', 'knife', 'clang', 'jump', 'step', 'land', 'throw']);   // (drone events are host-only, shown to everybody)
 export class AsGuest {
   constructor(room, mirror, o = {}) {
     this.room = room; this.M = mirror; this.me = o.me ?? 1; mirror.mirror = true;
@@ -137,6 +137,7 @@ export class AsGuest {
     const pressed = (bit, v) => { const was = p.prev & bit; if (v) p.prev |= bit; else p.prev &= ~bit; return v && !was; };
     const jumpP = pressed(1, inp.jump), reloadP = pressed(2, inp.reload), nadeP = pressed(4, inp.nade), fireP = pressed(8, inp.fire);
     p.yaw = inp.yaw; p.pitch = Math.max(-1.45, Math.min(1.45, inp.pitch));
+    M.drones?.predict(p, inp);
     const frozen = M.frozen(p);
     M.move(p, frozen ? 0 : inp.mx, frozen ? 0 : inp.mz, inp, jumpP && !frozen);
     if (!live) { M.ev.length = n; return; }
@@ -152,7 +153,7 @@ export class AsGuest {
     const M = this.M, me = this.me, b = this.cur, a = this.prev, p = M.players[me];
     if (this.fresh) {
       this.fresh = false;
-      const ox = p.x, oy = p.y, oz = p.z, wasAlive = p.alive, prevBits = p.prev;
+      const ox = p.x, oy = p.y, oz = p.z, wasAlive = p.alive, prevBits = p.prev, dr0 = M.drones?.own(me);
       M.applySnapshot(b, me);
       // replay the inputs the host has not consumed yet (movement only)
       const ack = b.a?.[me] | 0, at = this.ring.buf.find((x) => x.seq === ack);
@@ -161,6 +162,7 @@ export class AsGuest {
       p.prev = (prevBits & ~1) | (at && at.input[4] & 4 ? 1 : 0);
       if (p.alive) for (const x of this.ring.pending()) this.predict(unpackInput(x, this.tmp), false);
       p.prev = prevBits;
+      if (M.drones) M.drones.settle(me, dr0);
       if (wasAlive && p.alive) {
         const ex = ox - p.x, ey = oy - p.y, ez = oz - p.z;
         if (Math.hypot(ex, ey, ez) < 2) { this.err.x += ex; this.err.y += ey; this.err.z += ez; } else this.err.x = this.err.y = this.err.z = 0;

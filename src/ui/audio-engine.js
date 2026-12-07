@@ -1769,3 +1769,21 @@ export const asfx = {
   down() { const t = now(); duck(0.5, 1.2, ['music']); osc('sawtooth', 300, t, 0.9, 0.03, { slide: 0.4, cut: 900 }); },
 };
 for (const k of Object.keys(asfx)) { const f = asfx[k]; asfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('asfx', k, e); } }; }
+
+// ---------------------------------------------------------------------------
+// ASSALTO — drone kit (dsfx). Synth only: rotor whirr, link lost, EMP pulse, radar ping, the armed quad's
+// stream, the UAV sweep, a plastic bump, a time-trial gate.
+// ---------------------------------------------------------------------------
+const DS = {};
+const dfree = (k, ms) => { const t = performance.now(); if (t - (DS[k] || 0) < ms) return false; DS[k] = t; return true; };
+export const dsfx = {
+  launch(v = 1, p = 0) { if (!dfree('dl', 120)) return; const t = now(); osc('sawtooth', 160, t, 0.5, 0.03 * v, { slide: 2.4, slideT: 0.45, cut: 1800, pan: p }); nz(0.4, 0.035 * v, { t, type: 'bandpass', f: 1500, q: 1, sweep: 3500, pan: p }); },
+  lost() { if (!dfree('dlost', 200)) return; const t = now(); nz(0.5, 0.06, { t, type: 'highpass', f: 2500 }); osc('square', 880, t, 0.4, 0.025, { slide: 0.3, cut: 2500 }); },
+  emp(v = 1, p = 0) { if (!dfree('demp', 120)) return; const t = now(); osc('sine', 90, t, 0.6, 0.14 * v, { slide: 3.5, slideT: 0.5, pan: p }); nz(0.7, 0.07 * v, { t, type: 'bandpass', f: 600, q: 0.8, sweep: 5000, pan: p }); },
+  ping(p = 0) { const t = now(); bell(mtof(88), t, 0.3, 0.03, { ratio: 2, index: 0.5, pan: p }); bell(mtof(95), t + 0.09, 0.3, 0.02, { ratio: 2, index: 0.5, pan: p }); },
+  gun(v = 1, p = 0) { if (!dfree('dg', 45)) return; const t = now(); nz(0.04, 0.05 * v, { t, type: 'highpass', f: 2200, pan: p }); osc('square', 520, t, 0.035, 0.02 * v, { slide: 0.5, cut: 2600, pan: p }); },
+  uav() { const t = now(); [64, 71, 76].forEach((n, i) => bell(mtof(n), t + i * 0.12, 0.5, 0.03, { ratio: 2, index: 0.7 })); },
+  bump(v = 1, p = 0) { if (!dfree('db', 90)) return; const t = now(); osc('triangle', 200, t, 0.07, 0.04 * v, { slide: 0.5, pan: p }); nz(0.05, 0.03 * v, { t, type: 'lowpass', f: 1200, pan: p }); },
+  gate() { if (!dfree('dgt', 60)) return; const t = now(); bell(mtof(84), t, 0.25, 0.03, { ratio: 2, index: 0.5 }); bell(mtof(91), t + 0.07, 0.3, 0.025, { ratio: 2, index: 0.5 }); },
+};
+for (const k of Object.keys(dsfx)) { const f = dsfx[k]; dsfx[k] = (...a) => { if (!ac()) return; try { f(...a); } catch (e) { console.warn('dsfx', k, e); } }; }
