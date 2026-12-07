@@ -7,7 +7,7 @@
 .dh-fly { position: absolute; inset: 0; display: none; }
 .dh-fly.on { display: block; }
 .dh-fly::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,12,24,.55) 100%); }
-.dh-top { position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 14px; background: rgba(8,14,22,.55); border-bottom: 2px solid #5bf0ff; }
+.dh-top { position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 84px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 14px; background: rgba(8,14,22,.55); border-bottom: 2px solid #5bf0ff; }
 .dh-kind { font-family: var(--display); font-style: italic; text-transform: uppercase; letter-spacing: .08em; font-size: 15px; color: #5bf0ff; }
 .dh-state { font-size: 12.5px; font-weight: 700; color: #ffd25a; min-height: 15px; }
 .dh-bars { position: absolute; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 16px; }

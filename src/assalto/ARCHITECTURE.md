@@ -94,6 +94,22 @@ Draw entities with a `def.view` plugin. While the local player rides, its camera
 
 Entity events are `{ k: 'ent', what: 'enter'|'leave'|'destroyed', ... }`. They are already forwarded online.
 
+## Drones (src/assalto/drones/)
+
+A flying `Entity` with no seat is a remotely piloted drone: the owner's body stays where it is (`p.pilot` = entity id, so `S.frozen(p)` is true and the body is vulnerable) and the owner's input record steers the drone (`DroneSys.input`). `S.drones` (a `DroneSys`) exists when the match has `gadgets: true` or the mode def has `drones: true`.
+
+| File | Role |
+| --- | --- |
+| `config.js` | `DCFG` per drone kind (recon, fpv, striker, racer, uav, jammer, relay), gadgets, UAV reward, fleet of Guerra di droni. |
+| `entities.js` | `Drone` base (`step`, `control`, battery, link, collisions, `detonate`) and the subclasses, registered as `dr_<id>`; `DroneSet` (an `Entities`). |
+| `system.js` | `DroneSys`: gadgets (F uses/recalls, T cycles), spotting marks per side, jamming, UAV reward, camera, HUD data, snapshot `D`, guest prediction (`predict` / `own` / `settle`). |
+| `bot.js` | Bot flying (`fly`, `botDrone`): recon scouting, FPV strikes, EMP use. |
+| `view.js`, `hud.js`, `sound.js`, `drones.css`, `menu.js` | Three.js plugin, DOM overlay, sound mapping, styles, menu pieces. |
+| `courses.js` | Pilota di droni courses (rings, medals, `prepare`). |
+
+Mode hooks used by drone modes (`modes/droni.js`, `modes/pilota.js`): `rules.droneInput(S, p, inp, g1, g2)`, `droneStep`, `droneEnd(S, e, by)`, `dronePack` / `droneUnpack` (mode state riding in the snapshot `D.m`), `droneBot(S, p, inp)`, `noGadgets`, and the HUD hook `top`. Online, the host simulates every drone; the guest predicts only its own (`AsGuest.predict` and the `own`/`settle` pair around `applySnapshot`) and eases the correction in the camera.
+Tests: `tools/assalto-droni-test.mjs` (node) and `tools/assalto-droni-e2e.mjs` (Playwright, 2-page online).
+
 ## Net snapshot fields
 
 `S.snapshot()` is sent at 20 Hz and is about 1 kB.
