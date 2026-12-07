@@ -120,7 +120,10 @@ export class TerrainNav {
               if (dx && dz && (!clearAt(this.x[a] + dx, top, this.z[a]) || !clearAt(this.x[a], top, this.z[a] + dz))) continue;
             } else if (dy < -STEP && dy > -4.2) {
               if (dx && dz) continue;
-              if (!clearAt(this.x[b], this.y[a], this.z[b]) || !clearAt(mx, this.y[a], mz) || !clearAt(mx, this.y[b], mz)) continue;
+              // a real edge only: no floor in the next column between the two heights (a slab over a room)
+              if (other.some((o) => this.y[o] > this.y[b] + 0.2 && this.y[o] < this.y[a] + STEP)) continue;
+              // over the edge at the upper height, then a free fall down the next column
+              if (!clearAt(mx, this.y[a], mz) || W.overlaps(this.x[b] - NR, this.y[b] + 0.05, this.z[b] - NR, this.x[b] + NR, this.y[a] - 0.3, this.z[b] + NR, mask) >= 0) continue;
               flags = L_DROP; cost = d + 0.5;
             } else if (dy > STEP && dy <= 1.1) {
               if (dx && dz) continue;
@@ -149,6 +152,25 @@ export class TerrainNav {
     W.on.set(saved);
     this.g = new Float32Array(n); this.f = new Float32Array(n); this.from = new Int32Array(n); this.seen = new Uint32Array(n); this.closedS = new Uint32Array(n); this.stamp = 0;
     this.heap = new Int32Array(n * 8 + 16);
+    // connected parts (links taken both ways): a query between two parts fails at once instead of searching
+    const comp = this.comp = new Int32Array(n).fill(-1), und = Array.from({ length: n }, () => []);
+    for (let k = 0; k < n; k++) { const A = this.adj[k]; for (let j = 0; j < A.length; j += 4) { und[k].push(A[j]); und[A[j]].push(k); } }
+    const q = new Int32Array(n);
+    for (let s = 0, c = 0; s < n; s++) {
+      if (comp[s] >= 0) continue;
+      let h = 0, t = 0; q[t++] = s; comp[s] = c;
+      while (h < t) { const k = q[h++]; for (const m of und[k]) if (comp[m] < 0) { comp[m] = c; q[t++] = m; } }
+      c++;
+    }
+    // one-way links (drops off roofs and ledges): what a hub of the biggest part reaches, and what reaches it.
+    // fwd[a] && !fwd[b] or bwd[b] && !bwd[a] proves there is no way from a to b (path() answers at once)
+    const size = new Int32Array(c0(comp)); for (let k = 0; k < n; k++) size[comp[k]]++;
+    let big = 0; for (let k = 1; k < size.length; k++) if (size[k] > size[big]) big = k;
+    const hub = comp.indexOf(big), rev = this.buildRev();
+    const reach = (out, next) => { let h = 0, t = 0; q[t++] = hub; out[hub] = 1; while (h < t) { const k = q[h++], A = next(k); for (let j = 0; j < A.length; j += next === revOf ? 3 : 4) if (!out[A[j]]) { out[A[j]] = 1; q[t++] = A[j]; } } };
+    const fwdOf = (k) => this.adj[k], revOf = (k) => rev[k];
+    reach(this.fwd = new Uint8Array(n), fwdOf); reach(this.bwd = new Uint8Array(n), revOf);
+    this.rev = rev;
     this.buildMs = Date.now() - t0;
   }
   hcell(x, z) { const cx = Math.max(0, Math.min(this.hw - 1, Math.floor(x / HC))), cz = Math.max(0, Math.min(this.hd - 1, Math.floor(z / HC))); return cz * this.hw + cx; }
@@ -172,10 +194,37 @@ export class TerrainNav {
     return best;
   }
   colOf() { return null; }
-  path(a, b, closed = null, maxIter = 40000) { return Nav.prototype.path.call(this, a, b, closed, maxIter); }
+  // A* with a slightly greedy heuristic (×1.25: long open-country paths expand far fewer nodes, a few % longer)
+  path(a, b, closed = null, maxIter = 30000) {
+    if (a < 0 || b < 0) return null;
+    if (a === b) return [a];
+    if (this.comp[a] !== this.comp[b] || (this.fwd[a] && !this.fwd[b]) || (this.bwd[b] && !this.bwd[a])) { this.fails = (this.fails || 0) + 1; return null; }
+    const s = ++this.stamp, H = this.heap, g = this.g, f = this.f, from = this.from, X = this.x, Y = this.y, Z = this.z, HW = 1.25;
+    let hn = 0;
+    const hx = X[b], hy = Y[b], hz = Z[b];
+    const h = (k) => HW * (Math.hypot(X[k] - hx, Z[k] - hz) + Math.abs(Y[k] - hy) * 0.5);
+    const push = (k) => { let i = hn++; while (i > 0) { const pa = (i - 1) >> 1; if (f[H[pa]] <= f[k]) break; H[i] = H[pa]; i = pa; } H[i] = k; };
+    const pop = () => { const top = H[0], last = H[--hn]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= hn) break; if (c + 1 < hn && f[H[c + 1]] < f[H[c]]) c++; if (f[H[c]] >= f[last]) break; H[i] = H[c]; i = c; } H[i] = last; return top; };
+    g[a] = 0; f[a] = h(a); this.seen[a] = s; from[a] = -1; push(a);
+    let it = 0;
+    while (hn > 0 && it++ < maxIter) {
+      const k = pop();
+      if (this.closedS[k] === s) continue; this.closedS[k] = s;
+      if (k === b) { const out = []; for (let c = b; c >= 0; c = from[c]) out.push(c); return out.reverse(); }
+      const A = this.adj[k];
+      for (let j = 0; j < A.length; j += 4) {
+        const m = A[j]; if (A[j + 3] && closed && closed(A[j + 3])) continue;
+        const ng = g[k] + A[j + 1];
+        if (this.seen[m] !== s || ng < g[m]) { this.seen[m] = s; g[m] = ng; f[m] = ng + h(m); from[m] = k; if (hn < H.length - 1) push(m); }
+      }
+    }
+    this.fails = (this.fails || 0) + 1;
+    return null;
+  }
   flow(sources, closed = null, out) { return Nav.prototype.flow.call(this, sources, closed, out); }
   buildRev() { return Nav.prototype.buildRev.call(this); }
   // the raster lookup (other packages: placement, vehicles)
   blocked(x, z) { const rx = Math.floor(x), rz = Math.floor(z); return rx < 0 || rz < 0 || rx >= this.rw || rz >= this.rd || !!this.blk[rz * this.rw + rx]; }
 }
+const c0 = (comp) => { let m = 0; for (let k = 0; k < comp.length; k++) if (comp[k] > m) m = comp[k]; return m + 1; };
 export const terrainNav = (map, o) => (world, mask) => new TerrainNav(map, world, mask, o);

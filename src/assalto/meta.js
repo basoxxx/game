@@ -85,6 +85,7 @@ export const MODES = {
   bomba: { id: 'bomba', name: 'Bomba', short: 'Bomba', icon: 'burst', sub: 'Round senza rientro: le Volpi piazzano l’ordigno in un sito, i Corvi lo difendono o lo disinnescano. Crediti e acquisti tra un round e l’altro.', teams: true },
   allenamento: { id: 'allenamento', name: 'Allenamento', short: 'Poligono', icon: 'target', sub: 'Poligono di tiro: bersagli a scomparsa, precisione, colpi alla testa e tempi di reazione.', teams: false },
   sfida: { id: 'sfida', name: 'Sfida del giorno', short: 'Sfida', icon: 'calendar', sub: 'Uguale per tutti oggi: una mappa, un’arma e una regola speciale.', teams: false },
+  royale: { id: 'royale', name: 'Ultimo in Piedi', short: 'Ultimo in Piedi', icon: 'compass', sub: 'Battaglia sull’Isola da 16 a 24, da soli o in coppia: salta dall’aereo, raccogli armi e corazze, resisti alla zona che si stringe. Vince l’ultimo in piedi.', teams: false },
   zombi: { id: 'zombi', name: 'Zombi', short: 'Zombi', icon: 'moon', sub: 'Ondate di non-morti al Luna Park Spento: da solo, con bot alleati o in co-op online da 2 a 4. Punti, cancelli, barricate, vantaggi e la cassa misteriosa.', teams: false },
 };
 export const DIFFS = {
@@ -134,6 +135,7 @@ export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
 export function matchXp(r) {
   if (!r) return 0;
   if (r.mode === 'allenamento') return Math.min(120, Math.round((r.score || 0) / 25));
+  if (r.mode === 'royale') { const n = Math.max(2, r.teams || 16), pl = Math.min(n, r.places?.[r.me] || n); return Math.round(40 + (r.kills || 0) * 15 + (r.heads || 0) * 3 + 140 * (n - pl) / (n - 1) + (r.won ? 120 : 0)); }
   if (r.mode === 'zombi') return Math.round(30 + (r.waves || 0) * 25 + (r.kills || 0) * 2 + (r.boss || 0) * 100 + (r.daily ? 40 : 0));
   let x = 40 + (r.kills || 0) * 12 + (r.heads || 0) * 4 + (r.plants || 0) * 25 + (r.defuses || 0) * 30 + (r.won ? 80 : 0);
   if (r.mode === 'sfida' && r.won) x += 60;

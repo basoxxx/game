@@ -136,7 +136,7 @@ function plan() {
     }
   }
   void lines;
-  add({ k: 'tower', x0: T.x + 7, z0: T.z - 13, x1: T.x + 12, z1: T.z - 8, y: T.y, floors: 3, town: 1 });
+  add({ k: 'tower', x0: T.x + 6.5, z0: T.z - 13, x1: T.x + 12.5, z1: T.z - 4.5, y: T.y, floors: 3, town: 1 });
   // farms in the fields
   for (const [x, z] of [[214, 488], [318, 574], [196, 590], [300, 470]]) {
     add({ k: 'house', x0: x, z0: z, x1: x + 10, z1: z + 10, y: rawHeight(x + 5, z + 5), floors: 2 });
@@ -265,13 +265,13 @@ function build() {
         wall(L, 'z', x0, z0 + t, z1 - t, y, hh, m, f === 0 ? [] : win(z0 + 1, z1 - 6.6));
         wall(L, 'z', x1 - t, z0 + t, z1 - t, y, hh, m, f === 0 ? [[doorE - 0.8, doorE + 0.8, 2.3]] : win(z0 + 1, z1 - 1));
         if (f > 0) {
-          // the slab with a stairwell over the stairs (west wall, rising north)
-          // (six 0.5 m steps of 1 m: one nav column per step)
-          const sx1 = x0 + t + 1.6, sz0 = z1 - t - 6;
-          L.push(box(sx1, z0 + t, x1 - t, z1 - t, 0.25, 'pavimento', y - 0.25));
-          L.push(box(x0 + t, z0 + t, sx1, sz0, 0.25, 'pavimento', y - 0.25));
-          steps(L, x0 + t, sz0, sx1, z1 - t, 'n', y - H, y, 'legno');
-          L.push(box(sx1, sz0 + 0.3, sx1 + 0.08, z1 - t, 1.0, 'legno', y));   // a rail round the stairwell
+          // the slab with a stairwell over the stairs (rising north along the west wall; along the east wall
+          // for the next floor up, so that the flights do not stack). Six 0.5 m steps of 1 m: one nav column each.
+          const east = f % 2 === 0, sxa = east ? x1 - t - 1.6 : x0 + t, sxb = east ? x1 - t : x0 + t + 1.6, sz0 = z1 - t - 6;
+          L.push(east ? box(x0 + t, z0 + t, sxa, z1 - t, 0.25, 'pavimento', y - 0.25) : box(sxb, z0 + t, x1 - t, z1 - t, 0.25, 'pavimento', y - 0.25));
+          L.push(box(sxa, z0 + t, sxb, sz0, 0.25, 'pavimento', y - 0.25));
+          steps(L, sxa, sz0, sxb, z1 - t, 'n', y - H, y, 'legno');
+          L.push(east ? box(sxa - 0.08, sz0 + 0.3, sxa, z1 - t, 1.0, 'legno', y) : box(sxb, sz0 + 0.3, sxb + 0.08, z1 - t, 1.0, 'legno', y));   // a rail round the stairwell
         }
         lootIn(x0 + 2.1, z0 + 1, x1 - 0.8, z1 - (f > 0 ? 6.6 : 1), y, f === 0 ? 2 + (r() < 0.5 ? 1 : 0) : 2, b.k === 'tower' || b.town ? 1.5 : 1);
       }

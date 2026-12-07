@@ -138,6 +138,7 @@ export class AssaltoSim {
   }
   // ───────── movement
   move(p, mx, mz, inp, jump) {
+    if (this.rules.locomotion?.(this, p, inp, jump)) return;   // a mode's own movement (flying, gliding...)
     const W = this.world, dt = DT;
     // crouch with headroom check
     const wantC = inp.crouch ? 1 : 0;

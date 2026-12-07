@@ -34,7 +34,7 @@ export class AssaltoGame {
     const o = this.o, root = this.root;
     root.classList.add('dz-root', 'as-live');
     root.innerHTML = '<canvas class="as-cv"></canvas>';
-    const S = this.sim = new AssaltoSim({ seed: this.seed, mode: o.mode, map: o.map, players: o.players, diff: o.diff, target: o.target, timeLimit: o.timeLimit, daily: o.daily, drill: o.drill, primary: o.primary });
+    const S = this.sim = new AssaltoSim({ seed: this.seed, mode: o.mode, map: o.map, players: o.players, diff: o.diff, target: o.target, timeLimit: o.timeLimit, daily: o.daily, drill: o.drill, primary: o.primary, ext: o.ext });
     S.mapName = o.mapName || '';
     const me = this.me, p = S.players[me];
     this.yaw = p.yaw; this.pitch = 0;
@@ -63,7 +63,7 @@ export class AssaltoGame {
       touchUI: o.touchUI, sens: o.sens, padSens: o.padSens, invertY: o.invertY, autoFire: o.autoFire, noLock: o.noLock,
       onPause: () => this.togglePause(), onScore: (on) => this.hud.showBoard(on),
       onBuy: () => { if (S.rules.canBuy) this.hud.showBuy(!this.hud.buyOn); }, buyOpen: () => this.hud.buyOn,
-      onUnlock: () => { if (!this.paused && !this.over && !this.hud.buyOn) this.togglePause(true); },
+      onUnlock: () => { if (!this.paused && !this.over && !this.hud.buyOn && !this.modal) this.togglePause(true); },
     });
     this.snd = new AssaltoSound(o.sound !== false);
     this.resize();
