@@ -250,7 +250,7 @@ if (!only || only.split(',').includes('online')) {
   check(sh.k === 1 && sh.shots > sh0, `online: the guest shoots from the passenger seat (seat ${sh.k}, ${sh0} → ${sh.shots} shots on the host)`);
   await Promise.all([A.screenshot({ path: `${OUT}/online-shoot-host.png` }), B.screenshot({ path: `${OUT}/online-shoot-guest.png` })]);
   // the end reaches both
-  await A.evaluate(() => { clearInterval(window.__god); window.__assalto.sim.cq.T[1] = 0.1; });
+  await A.evaluate(() => { clearInterval(window.__god); window.__assalto.sim.cq.T[1] = 0; });
   await Promise.all([A.waitForSelector('.as-res', { timeout: 20000 }).catch(() => fail('online: host has no results')), B.waitForSelector('.as-res', { timeout: 20000 }).catch(() => fail('online: guest has no results'))]);
   const tt = await Promise.all([A, B].map((p) => p.$eval('.as-res-sub', (e) => e.textContent).catch(() => '')));
   check(tt[0] && tt[0] === tt[1], `online: same results "${tt}"`);
