@@ -4,7 +4,9 @@
 // headshots, falloff, armour, the shotgun, the knife from behind), grenades, the range, Bomba (plant, defuse,
 // economy, half time), bots finish matches on every map, determinism, snapshot round-trip, input packing,
 // a host and a guest over an in-memory room (guest movement reaches the host, a guest shot is registered
-// with lag compensation, scores match), the daily spec and the store merge.
+// with lag compensation, scores match), the daily spec and the store merge. Zombi: wave scaling and type mix,
+// gates / wall weapons / perks / crate / barricade economy, down-revive-bleed rules, pathing and the specials,
+// the boss, bots clearing waves without the horde stalling, determinism and snapshots.
 import { AssaltoSim, DT, blankInput, dirOf, R, H_STAND, H_CROUCH } from '../src/assalto/sim.js';
 import { WEAPONS, ECON, MAP_IDS, dailySpec, levelOf, matchXp, SHOP } from '../src/assalto/meta.js';
 import { getMap } from '../src/assalto/maps.js';
@@ -316,6 +318,174 @@ section('online: host e ospite su una stanza in memoria');
   for (let i = 0; i < 30; i++) tick(inp(), inp({ mz: 1 }));
   ok(!HS.players[1].bot, 'the seat goes back to the guest when its inputs return');
   H.dispose(); G.dispose();
+}
+
+section('Zombi: ondate, economia, rianimazione, IA, rete');
+{
+  const Zm = await import('../src/assalto/modes/zombi.js');
+  const { waveCount, waveHp, isBossWave, typeFor, ZCFG, PERKS, maxAlive } = Zm;
+  const { dailyZombi, ZTWISTS } = await import('../src/assalto/meta.js');
+  // wave scaling
+  let mono = true; for (let w = 1; w < 40; w++) if (waveCount(w + 1) <= waveCount(w) || waveHp(w + 1) <= waveHp(w)) mono = false;
+  ok(mono, 'zombie count and health grow every wave');
+  ok(waveCount(1) >= 8 && waveCount(1) <= 12 && waveCount(10) > 3 * waveCount(1), `wave sizes (${waveCount(1)}, ${waveCount(5)}, ${waveCount(10)})`);
+  ok(waveCount(5, 4) > waveCount(5, 1) * 2 && maxAlive(4) > maxAlive(1), 'co-op waves are bigger');
+  ok(isBossWave(10) && isBossWave(20) && !isBossWave(9) && !isBossWave(0), 'the boss every 10 waves');
+  const mix = (w, tw) => { const c = {}; for (let i = 0; i < 1000; i++) { const t = typeFor(i / 1000, w, tw); c[t] = (c[t] || 0) + 1; } return c; };
+  ok(Object.keys(mix(1)).join() === 'normale', 'wave 1: only walkers');
+  const m12 = mix(12); ok(m12.corridore > 100 && m12.corazzato > 50 && m12.esplosivo > 30 && m12.normale > 300, `wave 12 mixes the types ${JSON.stringify(m12)}`);
+  ok(mix(1, 'corsa').corridore >= 400, 'daily twist "corsa": runners from wave 1');
+  const dz = dailyZombi(new Date(2026, 4, 3)); ok(dz.key === '2026-05-03' && ZTWISTS.includes(dz.twist) && dailyZombi(new Date(2026, 4, 3)).seed === dz.seed, 'the zombie daily is fixed for the day');
+
+  // a quiet park: no waves unless asked
+  const park = (players = [{ name: 'A' }], o = {}) => { const S = new AssaltoSim({ seed: 9, mode: 'zombi', map: 'lunapark', players, ...o }); S.zb.stateT = 1e9; for (const p of S.players) p.inv = 0; drain(S); return S; };
+  const hold = (S, sec, rec) => run(S, sec, () => [inp(rec)]);
+  {
+    const S = park(), p = S.players[0], Z = S.map.zombi;
+    ok(S.zb && S.zb.areas[0] === 1 && S.zb.areas[1] === 0 && p.pts === ZCFG.startPts && p.guns[1].id === 'vespa' && !p.guns[0], 'start: Ingresso open, 500 points, the Vespa 9');
+    // a gate: not enough points, then enough
+    const door = Z.doors.find((d) => d.id === 'giostre');
+    put(p, 23.4, 44, 0, Math.PI / 2); p.pts = 100;
+    hold(S, 0.1, { use: true, yaw: Math.PI / 2 }); hold(S, 0.1, { yaw: Math.PI / 2 });
+    ok(!S.zb.open.giostre && p.pts === 100 && drain(S).some((e) => e.k === 'z' && e.t === 'deny'), 'a gate stays shut without the points');
+    p.pts = 2000; hold(S, 0.1, { use: true, yaw: Math.PI / 2 }); hold(S, 0.1, { yaw: Math.PI / 2 });
+    ok(S.zb.open.giostre && S.zb.areas[door.area] === 1 && p.pts === 2000 - door.cost && S.world.doors.giostre.every((i) => !S.world.on[i]), 'a gate opens: points spent, area and its windows active');
+    // walk through the gate (west)
+    put(p, 23.4, 44, 0, Math.PI / 2); hold(S, 1.5, { mz: 1, yaw: Math.PI / 2 });
+    ok(p.x < 21.5, `the gate can be walked through (x ${p.x.toFixed(2)})`);
+    // wall weapon: buy, then ammo at half price
+    const wb = Z.wallbuys.find((b) => b.w === 'zanzara');
+    put(p, wb.x, wb.z); p.pts = 5000; drain(S);
+    hold(S, 0.1, { use: true }); hold(S, 0.6, {});
+    ok(p.guns[0]?.id === 'zanzara' && p.pts === 5000 - wb.cost && p.cur === 0, 'a wall weapon is bought into the main slot');
+    p.guns[0].res = 0; p.guns[0].mag = 3;
+    hold(S, 0.1, { use: true }); hold(S, 0.1, {});
+    ok(p.guns[0].res === WEAPONS.zanzara.reserve && p.guns[0].mag === WEAPONS.zanzara.mag && p.pts === 5000 - wb.cost - Math.round(wb.cost / 2), 'the same wall weapon again: ammo at half price');
+    // perks
+    const pk = Z.perks.find((x) => x.id === 'mano'), pe = Z.perks.find((x) => x.id === 'pelle');
+    put(p, pk.x, pk.z); p.pts = 9000;
+    hold(S, 0.1, { use: true }); hold(S, 0.1, {}); hold(S, 0.1, { use: true }); hold(S, 0.1, {});
+    ok(p.perks.join() === 'mano' && p.pts === 9000 - PERKS.mano.cost, 'a perk is bought once');
+    S.zb.areas[1] = 1; put(p, pe.x, pe.z); hold(S, 0.1, { use: true }); hold(S, 0.1, {});
+    ok(p.perks.includes('pelle') && p.maxHp === 200, 'Pelle Dura: 200 health');
+    // the mystery crate
+    const cr = Z.crates[S.zb.crate.at]; S.zb.crate.moveAt = 99;
+    put(p, cr.x, cr.z + 1.2); p.pts = 3000; drain(S);
+    hold(S, 0.1, { use: true }); hold(S, 0.1, {});
+    ok(S.zb.crate.st === 'roll' && p.pts === 3000 - ZCFG.crate, 'the crate rolls');
+    hold(S, 3.2, {});
+    const w = S.zb.crate.w;
+    ok(S.zb.crate.st === 'ready' && w && w !== 'zanzara', `the crate offers a weapon (${w})`);
+    hold(S, 0.1, { use: true }); hold(S, 0.6, {});
+    ok(p.guns[WEAPONS[w].slot === 1 ? 1 : 0]?.id === w && S.zb.crate.st === 'idle', 'the crate weapon is taken');
+    // the crate moves after its uses and gives the points back
+    S.zb.crate.moveAt = 1; S.zb.crate.uses = 0; const at0 = S.zb.crate.at; p.pts = 3000;
+    hold(S, 0.1, { use: true }); hold(S, 0.1, {});
+    ok(S.zb.crate.at !== at0 && p.pts === 3000, 'the crate moves to another open area and refunds');
+    // barricades: a zombie tears planks off, a player repairs them for points
+    const win = Z.windows.find((x) => x.id === 0), P = Zm.winPts(win);
+    S.zb.planks[0] = 2; put(p, P.ix, P.iz); p.pts = 0;
+    hold(S, ZCFG.repairT * 2 + 0.1, { use: true });
+    ok(S.zb.planks[0] === 4 && p.pts === 2 * ZCFG.repairPts, `repairing a barricade (${S.zb.planks[0]} planks, ${p.pts} points)`);
+  }
+  // points per hit and per kill, zombies crumble
+  {
+    const S = park(), p = S.players[0];
+    put(p, 32, 50, 0, 0); S.zb.wave = 1;
+    S.zb.Z.push({ id: 99, type: 'normale', x: 32, y: 0, z: 44, yaw: 0, vx: 0, vz: 0, hp: 200, max: 200, h: 1.75, w: 0.3, spd: 0, ph: 'chase', t: 9, win: 0, atk: 0, cd: 9, tear: 0, node: -1, nodeT: 0, stuck: 0, lx: 32, lz: 44, chk: 0, fuse: 0, slam: 9, slamT: 0, alive: true, zombie: true, spotted: 1 });
+    S.zb.left = 1;
+    const pitch = Math.atan2(1.0 - 1.62, 6);
+    hold(S, 0.5, { pitch }); hold(S, 0.05, { pitch, fire: true }); hold(S, 0.3, { pitch });
+    ok(p.pts === ZCFG.startPts + ZCFG.hitPts, `points for a hit (${p.pts})`);
+    for (let i = 0; i < 20 && S.zb.Z.length; i++) { hold(S, 0.05, { pitch, fire: true }); hold(S, 0.25, { pitch }); }
+    const ev = drain(S);
+    ok(!S.zb.Z.length && S.zb.kills === 1 && p.zk === 1 && ev.some((e) => e.k === 'z' && e.t === 'die'), 'the zombie crumbles to dust');
+    ok(p.pts >= ZCFG.startPts + ZCFG.killPts, `points for the kill (${p.pts})`);
+  }
+  // down and revive
+  {
+    const S = park([{ name: 'A' }, { name: 'B' }]), a = S.players[0], b = S.players[1];
+    put(a, 30, 50); put(b, 31, 50);
+    S.damage(b, 500, null, 'zombi');
+    ok(b.down && !b.alive && b.downT === ZCFG.bleed, 'at 0 health with a teammate up: down, not out');
+    run(S, 1, () => [inp({ use: true }), inp()]);
+    ok(b.down && a.useT > 0.2, 'reviving takes time');
+    run(S, ZCFG.revive, () => [inp({ use: true }), inp()]);
+    ok(b.alive && !b.down && b.hp >= 50 && b.hp < 80 && S.zb.revives === 1 && a.revives === 1, 'revived after holding E');
+    // Mano Amica halves it
+    S.damage(b, 500, null, 'zombi'); a.perks = ['mano'];
+    run(S, ZCFG.revive / 2 + 0.2, () => [inp({ use: true }), inp()]);
+    ok(b.alive, 'Mano Amica: revive in half the time');
+    // bleeding out
+    S.damage(b, 500, null, 'zombi'); put(a, 40, 50);
+    run(S, ZCFG.bleed - 1, () => [inp(), inp()]);
+    ok(b.down, 'still down before the bleed-out');
+    run(S, 1.5, () => [inp(), inp()]);
+    ok(!b.down && !b.alive && S.state === 'live', 'bled out: out until the next wave');
+    S.zb.stateT = 0.01; run(S, 0.1, () => [inp(), inp()]);
+    ok(b.alive && S.zb.wave === 1, 'back at the start of the next wave');
+    // nobody standing: the end
+    a.inv = b.inv = 0; S.damage(b, 500, null, 'zombi'); S.damage(a, 500, null, 'zombi');
+    run(S, 0.1, () => [inp(), inp()]);
+    ok(S.state === 'over' && S.result.mode === 'zombi' && S.result.wave === 1, 'the game ends when nobody is standing');
+    const solo = park(); solo.damage(solo.players[0], 500, null, 'zombi'); run(solo, 0.1);
+    ok(!solo.players[0].down && solo.state === 'over', 'solo: no one can revive, the run ends');
+  }
+  // zombies path to the player and attack; the special ones
+  {
+    const S = park(), p = S.players[0];
+    S.zb.areas = [1, 1, 1, 1]; for (const d of S.map.zombi.doors) { S.zb.open[d.id] = true; S.world.setDoor(d.id, true); }
+    put(p, 32, 50); S.zb.wave = 3; S.zb.left = 1;
+    S.zb.Z.push({ id: 5, type: 'normale', x: 24, y: 0, z: 10, yaw: 0, vx: 0, vz: 0, hp: 9999, max: 9999, h: 1.75, w: 0.3, spd: 2.5, ph: 'chase', t: 0, win: 0, atk: 0, cd: 0, tear: 0, node: -1, nodeT: 0, stuck: 0, lx: 24, lz: 10, chk: 0, fuse: 0, slam: 9, slamT: 0, alive: true, zombie: true, spotted: 1 });
+    let reached = -1; const z = S.zb.Z[0];
+    for (let i = 0; i < 60 * 60 && reached < 0; i++) { p.hp = 100; S.step(DT, [inp()]); if (Math.hypot(z.x - p.x, z.z - p.z) < 1.5) reached = i / 60; }
+    drain(S);
+    ok(reached > 0 && reached < 45, `a zombie paths across the park to the player (${reached.toFixed(1)} s)`);
+    let hurt = false; for (let i = 0; i < 120; i++) { S.step(DT, [inp()]); if (drain(S).some((e) => e.k === 'hit' && e.v === 0)) hurt = true; }
+    ok(hurt, 'it attacks');
+    // closed gates hold them in their area
+    const S2 = park(), q = S2.players[0]; put(q, 32, 50); S2.zb.left = 1;
+    S2.zb.Z.push({ ...z, id: 6, x: 24, z: 10, y: 0, node: -1, ph: 'chase', stuck: 0, lx: 24, lz: 10, chk: 0 });
+    run(S2, 12, () => [inp()]);
+    const zz = S2.zb.Z[0]; ok(!(zz.x > 22.5 && zz.x < 42 && zz.z > 34.5 && zz.z < 55), `a closed gate keeps the horde out of the Ingresso (${zz.x.toFixed(1)}, ${zz.z.toFixed(1)}, ${zz.ph})`);
+    // esplosivo: pops next to a player and pushes
+    const S3 = park(), r = S3.players[0]; put(r, 32, 50); S3.zb.left = 1;
+    S3.zb.Z.push({ ...z, id: 7, type: 'esplosivo', x: 32, y: 0, z: 48.6, hp: 50, max: 50, w: 0.32, node: -1, ph: 'chase', atk: 0, cd: 0, fuse: 0 });
+    let boom = false; for (let i = 0; i < 90; i++) { S3.step(DT, [inp()]); if (S3.ev.some((e) => e.k === 'boom')) { boom = true; break; } S3.ev.length = 0; }
+    ok(boom && r.vz > 2 && r.hp < 100 && !S3.zb.Z.length, `an esplosivo pops and pushes (vz ${r.vz.toFixed(1)}, hp ${r.hp.toFixed(0)})`);
+  }
+  // the boss on wave 10
+  {
+    const S = park([{ name: 'A', bot: true }, { name: 'B', bot: true }]);
+    S.zb.wave = 9; S.zb.stateT = 0.01;
+    let boss = null; for (let i = 0; i < 60 * 30 && !boss; i++) { S.step(DT, []); S.ev.length = 0; for (const p of S.players) p.hp = 100; boss = S.zb.Z.find((z) => z.type === 'boss'); }
+    ok(S.zb.wave === 10 && boss && boss.max >= 2400, `wave 10 brings il Domatore (${boss?.max} hp)`);
+  }
+  // the AI never stalls: bots clear waves on their own (health topped up)
+  {
+    const S = new AssaltoSim({ seed: 4, mode: 'zombi', map: 'lunapark', players: [0, 1, 2].map((i) => ({ bot: true, name: 'B' + i })) });
+    let maxStuck = 0, chaseIdle = 0;
+    for (let i = 0; i < 60 * 240 && S.zb.wave < 4; i++) {
+      S.step(DT, []); S.ev.length = 0;
+      for (const p of S.players) { p.hp = Math.max(p.hp, 80); if (p.down) { p.down = false; p.alive = true; p.hp = 100; } }
+      for (const z of S.zb.Z) maxStuck = Math.max(maxStuck, z.stuck);
+      if (S.zb.state === 'ondata' && S.zb.Z.length && S.zb.Z.every((z) => z.ph === 'chase' && Math.hypot(z.vx, z.vz) < 0.05 && z.atk <= 0)) chaseIdle++; else chaseIdle = 0;
+      if (chaseIdle > 600) break;
+    }
+    ok(S.zb.wave >= 4, `bots clear waves 1-3 by themselves (wave ${S.zb.wave}, ${S.zb.kills} kills)`);
+    ok(chaseIdle <= 600 && maxStuck < 8, `the horde never freezes (stuck ${maxStuck})`);
+  }
+  // determinism and snapshots
+  {
+    const mk = () => new AssaltoSim({ seed: 12, mode: 'zombi', map: 'lunapark', players: [{ bot: true }, { bot: true }] });
+    const A = mk(), B = mk(); run(A, 40); run(B, 40);
+    ok(A.hash() === B.hash() && A.zb.kills === B.zb.kills && A.zb.Z.length === B.zb.Z.length, 'the zombie mode is deterministic');
+    const G = new AssaltoSim({ seed: 12, mode: 'zombi', map: 'lunapark', players: [{ bot: true }, { bot: true }] }); G.mirror = true;
+    A.zb.open.giostre = true; A.world.setDoor('giostre', true);
+    G.applySnapshot(JSON.parse(JSON.stringify(A.snapshot())));
+    ok(G.zb.Z.length === A.zb.Z.length && G.zb.Z.every((z, i) => Math.abs(z.x - A.zb.Z[i].x) < 0.01 && z.type === A.zb.Z[i].type) && G.zb.wave === A.zb.wave && G.zb.open.giostre && !G.world.on[G.world.doors.giostre[0]], 'snapshots carry the horde, waves and gates');
+    ok(JSON.stringify(A.snapshot()).length < 6000, `zombie snapshot size (${JSON.stringify(A.snapshot()).length} B)`);
+  }
 }
 
 section('sfida del giorno, livelli, store');

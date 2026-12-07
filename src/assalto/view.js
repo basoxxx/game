@@ -137,9 +137,18 @@ export class AssaltoView {
     sun.position.copy(sd).multiplyScalar(60); this.sunDir = sd;
     if (this.tier === 'high') { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; const sc = sun.shadow.camera; sc.near = 1; sc.far = 160; }
     scene.add(sun, sun.target);
-    if (map.night) { // fairground lights
-      const cols = ['#ff5ad0', '#5ad8ff', '#ffd25a', '#8aff6a'];
-      for (let k = 0; k < (this.tier === 'low' ? 2 : 4); k++) { const L = new THREE.PointLight(cols[k], 30, 26, 1.6); L.position.set(12 + (k % 2) * 40, 6, 14 + Math.floor(k / 2) * 26); scene.add(L); }
+    if (map.night) {
+      // a night map: a brighter sky light and moon, then the map's lamps (coloured point lights with a glowing
+      // bulb); the low tier keeps the strongest few
+      hemi.intensity = this.tier === 'low' ? 1.05 : 1.05; sun.intensity = this.tier === 'low' ? 0.9 : 1.35;
+      const lamps = map.lights || [], n = this.tier === 'low' ? Math.min(3, lamps.length) : lamps.length;
+      const bulbs = new Inst(scene, new THREE.SphereGeometry(0.22, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), Math.max(1, lamps.length));
+      bulbs.begin();
+      lamps.forEach(([x, y, z, col, I = 40, D = 26], k) => {
+        if (k < n) { const L = new THREE.PointLight(col, I, D, 1.5); L.position.set(x, y, z); scene.add(L); }
+        C.set(col); bulbs.put(x, y + 0.25, z, 0, 1, 1, 1, C.r * 3, C.g * 3, C.b * 3);
+      });
+      bulbs.end();
     }
     if (this.tier !== 'low') applyHDRI(r, scene, HDRI[map.id] || 'day', { background: true, intensity: map.night ? 0.35 : 0.75 }).then((ok) => { if (ok && map.night) scene.backgroundIntensity = 0.5; });
     this.buildWorld();
@@ -200,7 +209,7 @@ export class AssaltoView {
     const map = this.map, W = this.sim.world, low = this.tier === 'low', groups = {};
     const ao = (y, y0, h) => { const k = Math.min(1, (y - y0) / Math.max(0.5, Math.min(1.4, h))); return 0.62 + 0.38 * Math.sqrt(k); };
     map.boxes.forEach((b, i) => {
-      if (b.door || b.bar != null) return;
+      if (b.door || b.bar != null || b.m === 'none') return;
       const [x0, y0, z0] = b.a, [x1, y1, z1] = b.b;
       if (x1 < -0.5 || z1 < -0.5 || x0 > map.W + 0.5 || z0 > map.D + 0.5) { if (!(y1 > 1)) return; }
       const g = (groups[b.m] ||= { pos: [], nor: [], col: [] });
@@ -350,8 +359,8 @@ export class AssaltoView {
     const F = this.fig; for (const k in F) F[k].begin();
     S.players.forEach((p, i) => {
       const a = this.anim[i];
-      if (i === me && cs.fp && p.alive) return;
-      if (!p.alive) { if (a.dieT < 0 || a.dieT > 0.6) return; a.dieT += dt; }
+      if (i === me && ((cs.fp && p.alive) || p.down)) return;
+      if (!p.alive && !p.down) { if (a.dieT < 0 || a.dieT > 0.6) return; a.dieT += dt; }
       const sp = Math.hypot(p.vx, p.vz);
       a.walk += ((p.ground ? Math.min(1, sp / 4.5) : 0.3) - a.walk) * Math.min(1, dt * 10);
       a.ph += sp * dt * 2.1;

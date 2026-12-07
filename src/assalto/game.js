@@ -41,6 +41,8 @@ export class AssaltoGame {
     const tier = this.tier = o.tier || 'high';
     this.pr = pixelRatio(tier === 'low' ? 1 : 1.5);
     this.view = new AssaltoView(root.querySelector('canvas'), S, { tier, sr: o.sr, motionBlur: o.motionBlur, fov: o.fov || 78, me, preserve: o.preserve });
+    // the mode's own drawables (zombies...): a view plugin loaded on demand
+    if (S.def.view) { const m = await S.def.view(); if (this.view) this.view.plugins.push(m.attach(this.view, S)); }
     this.guard = new FrameGuard([
       { fps: 52, run: () => this.view.setQuality('scale') },
       { fps: 46, run: () => this.view.setQuality('ao') },
@@ -200,7 +202,7 @@ export class AssaltoGame {
     const S = this.sim, p = S.players[this.me]; if (!p.alive) return [dyaw, dpitch];
     const ey = S.eye(p);
     let best = null, bd = 0.11;
-    for (const q of S.enemies(p)) {
+    for (const q of (S.botEnemies ? S.botEnemies(S, p) : S.enemies(p))) {
       const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 60 || d < 0.5) continue;
       const ty = q.y + q.h * 0.7 - ey, ya = Math.atan2(-dx, -dz), pa = Math.atan2(ty, d);
       const ex = wrapA(ya - this.yaw), ep = pa - this.pitch, a = Math.hypot(ex, ep) * Math.min(1, d / 8 + 0.3);
@@ -340,7 +342,7 @@ export class AssaltoGame {
     r.ace = !!this.ace; r.firstKill = !!this.firstKill;
     return r;
   }
-  table() { return this.sim.players.map((q) => ({ name: q.name, team: q.team, bot: q.bot, kills: q.kills, deaths: q.deaths, assists: q.assists, heads: q.heads, shots: q.shots, hits: q.hits, plants: q.plants, defuses: q.defuses, pts: Math.floor(q.pts || 0), zk: q.zk || 0 })); }
+  table() { return this.sim.players.map((q) => ({ name: q.name, team: q.team, bot: q.bot, kills: q.kills, deaths: q.deaths, assists: q.assists, heads: q.heads, shots: q.shots, hits: q.hits, plants: q.plants, defuses: q.defuses, pts: Math.floor(q.pts || 0), zk: q.zk || 0, revives: q.revives || 0 })); }
   end() {
     if (this.over) return;
     this.over = true; this.paused = false;

@@ -240,6 +240,9 @@ function lunapark() {
   for (const w of windows) {
     if (w.axis === 'x') { L.push(box(w.x - 1, w.z - 0.25, w.x + 1, w.z + 0.25, 1.0, 'sill', 0, { mask: 1 })); L.push(box(w.x - 1, w.z - 0.25, w.x + 1, w.z + 0.25, 2.2, 'plank', 0, { mask: 2, see: true, bar: w.id })); }
     else { L.push(box(w.x - 0.25, w.z - 1, w.x + 0.25, w.z + 1, 1.0, 'sill', 0, { mask: 1 })); L.push(box(w.x - 0.25, w.z - 1, w.x + 0.25, w.z + 1, 2.2, 'plank', 0, { mask: 2, see: true, bar: w.id })); }
+    // an invisible, see-through blocker above the sill: players cannot climb out (zombies climb in by script)
+    if (w.axis === 'x') L.push(box(w.x - 1, w.z - 0.25, w.x + 1, w.z + 0.25, 1.8, 'none', 1.0, { mask: 1, see: true }));
+    else L.push(box(w.x - 0.25, w.z - 1, w.x + 0.25, w.z + 1, 1.8, 'none', 1.0, { mask: 1, see: true }));
     // the pocket outside the window where zombies appear
     const px = w.axis === 'x' ? w.x : w.x + w.out * 1.6, pz = w.axis === 'x' ? w.z + w.out * 1.6 : w.z;
     pockets.push({ x: px, z: pz, win: w.id, area: w.area });
@@ -273,6 +276,8 @@ function lunapark() {
     id: 'lunapark', W, D, boxes: L, sky: ['#2b2547', '#6b4a6e'], fog: ['#3a2f4c', 18, 70], sun: [0.3, 1, 0.5], ground: 'tiles', night: true,
     spawns: [[[30, 51, 0], [33, 51, 0], [30, 47.5, 0], [34, 47.5, 0]], [[32, 51, 0]]], ffa: [[32, 50]], sites: {},
     zombi: { doors, windows, pockets, wallbuys, perks, crates, areas: ['Ingresso', 'Giostre', 'Autoscontri', 'Ruota'] },
+    // lamps of the fair (night maps): [x, y, z, colour, intensity, distance]
+    lights: [[32, 4.2, 47, '#ffd9a0', 55, 24], [12, 5.2, 32, '#ff6ad8', 45, 22], [12, 4.2, 48, '#6ad8ff', 35, 18], [51, 4.2, 32, '#6ad8ff', 45, 22], [51, 4.2, 48, '#ffd25a', 35, 18], [32, 6, 13, '#d86aff', 55, 28], [14, 4.2, 9, '#8aff6a', 30, 16], [50, 4.2, 12, '#ff8a5a', 30, 16], [32, 4.2, 25, '#ffd9a0', 35, 18]],
   };
 }
 

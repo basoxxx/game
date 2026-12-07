@@ -53,9 +53,11 @@ export class Bot {
     let yaw = p.yaw, pitch = p.pitch, mx = 0, mz = 0;
     // weapon housekeeping
     const g = S.curGun(p);
-    if (p.cur === 4 || p.cur === 3) inp.slot = p.guns[0] ? 0 : 1;
-    else if (g && g.mag === 0 && g.res === 0 && !S.rules.infAmmo) inp.slot = p.cur === 0 ? 1 : 3;
-    else if (p.cur === 1 && p.guns[0] && (p.guns[0].mag > 0 || p.guns[0].res > 0) && !t) inp.slot = 0;
+    const inf = S.rules.infAmmo || S.twist === 'nastro', ammo = (s) => { const q = p.guns[s]; return !!q && (q.mag > 0 || q.res > 0 || inf); };
+    if (p.cur === 4) inp.slot = ammo(0) ? 0 : ammo(1) ? 1 : 3;
+    else if (p.cur === 3) { if (ammo(0)) inp.slot = 0; else if (ammo(1)) inp.slot = 1; }
+    else if (g && g.mag === 0 && g.res === 0 && !inf) inp.slot = p.cur === 0 && ammo(1) ? 1 : 3;
+    else if (p.cur === 1 && ammo(0) && !t) inp.slot = 0;
     if (g && !t && g.mag < WEAPONS[g.id].mag * 0.45 && (g.res > 0 || S.rules.infAmmo)) inp.reload = true;
     if (g && g.mag === 0) inp.reload = true;
     if (t) {

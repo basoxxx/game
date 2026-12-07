@@ -50,8 +50,31 @@ export class AssaltoSound {
         case 'round': case 'go': asfx.round(); break;
         case 'buy': if (e.p === me) asfx.buy(); break;
         case 'tgtdown': asfx.hit(e.head, true); break;
+        case 'z': this.zombi(e, me, S); break;
       }
     } catch {}
+  }
+  // the zombie mode's events (k: 'z', t: what)
+  zombi(e, me, S) {
+    const zat = (id) => S.zb?.Z.find((z) => z.id === id);
+    switch (e.t) {
+      case 'rise': { const [v, p] = this.at(e.x, e.z, 30); if (v > 0.05) asfx.groan(p, v); break; }
+      case 'swing': case 'windup': { const z = zat(e.id); if (z) { const [v, p] = this.at(z.x, z.z, 20); if (v > 0.1) asfx.groan(p, Math.min(1, v * 1.4)); } break; }
+      case 'fuse': { const z = zat(e.id); if (z) { const [v] = this.at(z.x, z.z, 25); if (v > 0.1) asfx.beep(true); } break; }
+      case 'die': { const [v, p] = this.at(e.x, e.z, 40); if (v > 0.05) asfx.crumble(p); break; }
+      case 'plank': if (e.up) { if (e.p === me) asfx.plank(); } else { const [v] = this.at(e.x ?? 0, e.z ?? 0, 30); if (v > 0.1) asfx.plank(); } break;
+      case 'slam': { const [v, p] = this.at(e.x, e.z, 50); asfx.boom(Math.max(0.2, v), p); if (v > 0.4) rumble(v, 300); break; }
+      case 'wave': asfx.wave(); break;
+      case 'clear': asfx.round(); break;
+      case 'buy': if (e.p === me) asfx.cash(); break;
+      case 'perk': if (e.p === me) asfx.perk(); break;
+      case 'crate': asfx.crate(); break;
+      case 'door': asfx.door(); break;
+      case 'down': if (e.p === me) { asfx.down(); rumble(1, 400); } break;
+      case 'deny': if (e.p === me) asfx.deny(); break;
+      case 'revive': case 'back': if (e.p === me) asfx.spawn(); break;
+      case 'boss': asfx.defuse(); break;
+    }
   }
   beep(fast) { if (this.on) asfx.beep(fast); }
   mood(m) { try { music.setMood?.(m); } catch {} }

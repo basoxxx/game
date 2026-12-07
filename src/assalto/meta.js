@@ -85,6 +85,7 @@ export const MODES = {
   bomba: { id: 'bomba', name: 'Bomba', short: 'Bomba', icon: 'burst', sub: 'Round senza rientro: le Volpi piazzano l’ordigno in un sito, i Corvi lo difendono o lo disinnescano. Crediti e acquisti tra un round e l’altro.', teams: true },
   allenamento: { id: 'allenamento', name: 'Allenamento', short: 'Poligono', icon: 'target', sub: 'Poligono di tiro: bersagli a scomparsa, precisione, colpi alla testa e tempi di reazione.', teams: false },
   sfida: { id: 'sfida', name: 'Sfida del giorno', short: 'Sfida', icon: 'calendar', sub: 'Uguale per tutti oggi: una mappa, un’arma e una regola speciale.', teams: false },
+  zombi: { id: 'zombi', name: 'Zombi', short: 'Zombi', icon: 'moon', sub: 'Ondate di non-morti al Luna Park Spento: da solo, con bot alleati o in co-op online da 2 a 4. Punti, cancelli, barricate, vantaggi e la cassa misteriosa.', teams: false },
 };
 export const DIFFS = {
   recluta: { id: 'recluta', name: 'Recluta', react: 0.62, aimErr: 0.16, turn: 3.2, head: 0.08, track: 1.3, burst: 3, nade: 0.0, strafe: 0.3 },
@@ -97,7 +98,12 @@ export const MAPS = [
   { id: 'uffici', name: 'Uffici Bassi', sub: 'Due piani di scrivanie, corridoi stretti e una scala nel mezzo.', color: '#9aa6b8' },
 ];
 export const MAP_IDS = MAPS.map((m) => m.id);
-export const mapInfo = (id) => MAPS.find((m) => m.id === id) || MAPS[0];
+// maps of a single mode (not in the match map picker)
+export const MODE_MAPS = [
+  { id: 'lunapark', name: 'Luna Park Spento', sub: 'Giostre ferme, autoscontri e la grande ruota, di notte. Quattro zone dietro cancelli.', color: '#8a6bff', mode: 'zombi' },
+  { id: 'poligono', name: 'Poligono', sub: 'Il campo di tiro della Lega.', color: '#9ce04a', mode: 'allenamento' },
+];
+export const mapInfo = (id) => MAPS.find((m) => m.id === id) || MODE_MAPS.find((m) => m.id === id) || MAPS[0];
 
 // ---- bot names (original, light-hearted)
 export const BOT_NAMES = [
@@ -128,6 +134,7 @@ export const skinOf = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
 export function matchXp(r) {
   if (!r) return 0;
   if (r.mode === 'allenamento') return Math.min(120, Math.round((r.score || 0) / 25));
+  if (r.mode === 'zombi') return Math.round(30 + (r.waves || 0) * 25 + (r.kills || 0) * 2 + (r.boss || 0) * 100 + (r.daily ? 40 : 0));
   let x = 40 + (r.kills || 0) * 12 + (r.heads || 0) * 4 + (r.plants || 0) * 25 + (r.defuses || 0) * 30 + (r.won ? 80 : 0);
   if (r.mode === 'sfida' && r.won) x += 60;
   return Math.round(x);
@@ -150,6 +157,19 @@ export function dailySpec(d = new Date()) {
   return { key, seed: hashStr('assalto-seed:' + key) & 0xffffff, twist, map, weapon, target: 15, bots: 5, diff: 'veterano' };
 }
 
+// the zombie daily variant: same seed and twist for everybody today
+export const ZTWISTS = [
+  { id: 'corsa', name: 'Notte di corsa', desc: 'gli zombi corrono già dalla prima ondata' },
+  { id: 'corazza', name: 'Corazze arrugginite', desc: 'tanti corazzati, ma ogni punto vale una volta e mezzo' },
+  { id: 'nastro', name: 'Nastro infinito', desc: 'caricatori senza fine e granate a volontà' },
+  { id: 'pistola', name: 'Solo pistola', desc: 'niente armi al muro né cassa: solo la Vespa 9, ma dorata' },
+];
+export function dailyZombi(d = new Date()) {
+  const key = dayKey(d), r = rng(hashStr('assalto-zombi:' + key));
+  const twist = ZTWISTS[Math.floor(r() * ZTWISTS.length)];
+  return { key, seed: hashStr('assalto-zseed:' + key) & 0xffffff, twist, map: 'lunapark', zombi: true };
+}
+
 // achievements (hub: counters via report(); 'ach' ids reported by the screen)
 export const ACHIEVEMENTS = [
   { id: 'p10', name: 'Recluta della Lega', desc: 'Apri Assalto Baso 10 volte', plays: 10 },
@@ -161,4 +181,7 @@ export const ACHIEVEMENTS = [
   { id: 'ace', name: 'Asso', desc: 'Elimina da solo tutta la squadra avversaria in un round' },
   { id: 'range', name: 'Occhio di falco', desc: 'Chiudi l’allenamento con almeno l’80% di precisione e 1500 punti' },
   { id: 'lv10', name: 'Veterano', desc: 'Raggiungi il livello 10' },
+  { id: 'zw10', name: 'Notte lunga', desc: 'Arriva all’ondata 10 degli Zombi' },
+  { id: 'zboss', name: 'Domatore domato', desc: 'Fai sbriciolare il Domatore' },
+  { id: 'zrev', name: 'Mano tesa', desc: 'Rialza un compagno a terra negli Zombi' },
 ];

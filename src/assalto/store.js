@@ -7,7 +7,7 @@ const DEF = () => ({
   skins: {}, mode: 'squadre', map: 'porto', diff: 'veterano', primary: 'grifone', bots: 7, target: 0, team: 0, rangeW: 'grifone',
   opt: { sens: 1, padSens: 1, invertY: false, fov: 78, autoFire: null, aimAssist: true, sr: 'bilanciato', motionBlur: false, crossColor: '#ffffff' },
   online: { bots: true, mode: 'squadre' },
-  zmap: 'lunapark', zbots: 1,
+  zmap: 'lunapark', zbots: 1, zdaily: false,
 });
 export function asLoad() {
   const d = DEF();

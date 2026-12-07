@@ -30,6 +30,18 @@ export function figureParts() {
   };
 }
 
+// ───────── zombie parts (same pivots as the figures): ragged shirt, bare head with a jaw and a tuft, bony
+// arms, trousers and shoes. White parts take the per-instance colour (shirt / skin by type). No gore.
+export function zombieParts() {
+  const W = '#ffffff', P = '#d9d4c8', T = '#6f6a5e', S = '#3a3530';
+  return {
+    torso: merge([paint(rbox(0.46, 0.56, 0.27, 0.06, 3), W), paint(tr(rbox(0.48, 0.12, 0.29, 0.03), 0, -0.24, 0), T), paint(tr(rbox(0.16, 0.2, 0.05, 0.02), 0.1, -0.08, -0.13, 0, 0, 0.3), P), paint(tr(rbox(0.12, 0.14, 0.05, 0.02), -0.12, 0.12, -0.13, 0, 0, -0.4), P)]),
+    head: merge([paint(rbox(0.27, 0.29, 0.27, 0.09, 3), W), paint(tr(rbox(0.22, 0.08, 0.2, 0.03), 0, -0.13, -0.03), P), paint(tr(rbox(0.2, 0.07, 0.22, 0.03), 0.02, 0.15, 0.02, 0, 0, 0.2), S)]),
+    arm: merge([paint(tr(rbox(0.13, 0.3, 0.13, 0.05), 0, -0.14, 0), W), paint(tr(rbox(0.1, 0.3, 0.1, 0.04), 0, -0.44, 0), P), paint(tr(rbox(0.11, 0.11, 0.08, 0.03), 0, -0.63, 0), P)]),
+    leg: merge([paint(tr(rbox(0.17, 0.44, 0.18, 0.05), 0, -0.2, 0), T), paint(tr(rbox(0.15, 0.4, 0.16, 0.04), 0, -0.6, 0), T), paint(tr(rbox(0.16, 0.1, 0.26, 0.03), 0, -0.84, -0.04), S)]),
+  };
+}
+
 // ───────── first-person weapons. Returns a Group with userData.muzzle (Object3D) and the materials to skin.
 const MAT = {};
 function mats(skin) {

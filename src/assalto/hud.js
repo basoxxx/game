@@ -163,7 +163,7 @@ export class AssaltoHud {
     const g = c.getContext('2d'); g.fillStyle = 'rgba(30,36,44,0.92)'; g.fillRect(0, 0, c.width, c.height);
     const boxes = [...M.boxes].sort((a, b) => a.b[1] - b.b[1]);
     for (const b of boxes) {
-      if (b.bar != null) continue;
+      if (b.bar != null || b.m === 'none') continue;
       const h = b.b[1], v = Math.max(60, Math.min(200, 70 + h * 22));
       g.fillStyle = b.door ? 'rgba(220,80,100,0.9)' : `rgb(${v},${v + 6},${v + 14})`;
       g.fillRect(b.a[0] * k, b.a[2] * k, (b.b[0] - b.a[0]) * k, (b.b[2] - b.a[2]) * k);
