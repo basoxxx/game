@@ -1,5 +1,6 @@
 // Assalto Baso — the CC0 asset layer (entry point, loaded lazily by game.js after the view exists).
-// attachAssets(view, S, game) upgrades a running view in place and returns its plugin (also game.assets):
+// attachAssets(view, S, game) upgrades a running view in place and returns its layer (view.assetLayer, also game.assets; driven by
+// view.js like a plugin, but kept out of view.plugins, which holds the map's and the mode's own drawables):
 //   • figures: animated Toon Shooter soldiers (characters.js) for the nearest players, team-recoloured;
 //   • first-person guns from Ultimate Guns (viewmodel.js), hands and muzzle kept from models.js;
 //   • terrain maps with biomes (Isola): splatted terrain, instanced GLB vegetation with LOD, POI props on the
@@ -19,7 +20,7 @@ export async function attachAssets(view, S, game) {
   plug.update = (v, dt) => { plug.isola?.update?.(v, dt); };
   plug.onEvent = (v, e) => { plug.figs?.onEvent(e); };
   plug.dispose = () => { plug.figs?.dispose(); plug.isola?.dispose?.(); };
-  view.plugins.push(plug);
+  view.assetLayer = plug;
   if (game) game.assets = plug;
   await Promise.all(jobs.map((j) => j.catch((e) => console.warn('[assalto assets]', e))));
   plug.ready = true;

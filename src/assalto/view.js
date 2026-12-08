@@ -342,6 +342,7 @@ export class AssaltoView {
       case 'tgtdown': { C.set('#ffd060'); this.parts.burst(e.x, 1.4, e.z, 14, C, 3, 0.07, 0.5, -6); break; }
     }
     for (const pl of this.plugins) pl.onEvent?.(this, e);
+    this.assetLayer?.onEvent?.(this, e);   // assets/index.js (CC0 models), kept out of the mode plugins
   }
   addMark(x, y, z, nx, ny, nz) {
     const k = this.markI = (this.markI + 1) % 120;
@@ -457,6 +458,7 @@ export class AssaltoView {
       this.tgtI.end();
     }
     for (const pl of this.plugins) pl.update?.(this, dt);
+    this.assetLayer?.update?.(this, dt);   // assets/index.js (CC0 models), kept out of the mode plugins
     this.updateVM(dt, cs);
     this.vm.lastYaw = cs.yaw; this.vm.lastPitch = cs.pitch;
   }
@@ -537,6 +539,7 @@ export class AssaltoView {
   }
   dispose() {
     for (const pl of this.plugins) pl.dispose?.(this);
+    this.assetLayer?.dispose?.(this);   // assets/index.js (CC0 models), kept out of the mode plugins
     this.pipe.dispose();
     this.scene.traverse((o) => { o.geometry?.dispose?.(); });
     releaseGL(this.renderer, null);

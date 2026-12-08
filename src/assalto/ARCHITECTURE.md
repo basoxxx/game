@@ -411,7 +411,7 @@ Real models and textures (all CC0: Quaternius, Kenney, KayKit, Poly Haven) live 
 | `assets/packs.js` | Optional packs registry (below). |
 | `maps/isola-poi.js` | Pure data: Isola POIs (military compound at the hill bunker, harbour stacks, airfield, piazza lamps) as collider boxes (`poi_*` materials, drawn as boxes without assets) + model placements (`map.poi`). |
 
-View hooks used (small, in `view.js`): `view.figs` (`begin(cs)` / `draw(p, i, a, dt, sxz, sy)` → true when drawn / `end(dt)`), `view.vmModel(id, skin, teamColor)` (a first-person model or null), `view.ground` and `mesh.userData.m` on the merged box meshes (so a plugin can hide a material it re-draws).
+View hooks used (small, in `view.js`): `view.assetLayer` (update / onEvent / dispose like a plugin, but not in `view.plugins`, whose count the mode tests check), `view.figs` (`begin(cs)` / `draw(p, i, a, dt, sxz, sy)` → true when drawn / `end(dt)`), `view.vmModel(id, skin, teamColor)` (a first-person model or null), `view.ground` and `mesh.userData.m` on the merged box meshes (so a plugin can hide a material it re-draws).
 
 ### Asset packs (optional, lazy per mode)
 
