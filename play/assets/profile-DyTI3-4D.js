@@ -1,0 +1,20 @@
+/* empty css             */import{r as g,aV as r,A as f,aW as d,aX as b,aY as y,s as A,aZ as S,a_ as v,i as c,a$ as u,e as n,b0 as k,b1 as w,b2 as I}from"./index-CmL0ucYt.js";const T=[["face","Viso"],["eyes","Occhi"],["mouth","Bocca"],["hat","Cappello"]],L=a=>new Date(a).toLocaleDateString("it-IT",{day:"numeric",month:"short"});function O(a){const s=I.map(e=>({name:e.name,desc:e.desc,at:a.ach[e.id],scope:"Hub"}));for(const e of v)for(const l of e.achievements||[])s.push({name:l.name,desc:l.desc,at:a.ach[`${e.id}:${l.id}`],scope:e.title});return s.sort((e,l)=>!!l.at-!!e.at||(l.at||0)-(e.at||0))}g({id:"profile",full:!0,render(){const a=d(),s=S(a),e=O(a),l=e.filter(t=>t.at).length,o=Object.values(a.stats).reduce((t,i)=>t+(i.plays||0),0),m=Object.values(a.stats).reduce((t,i)=>t+(i.wins||0),0),p=Object.entries(a.stats).map(([t,i])=>[v.find($=>$.id===t),i]).filter(([t])=>t).sort((t,i)=>i[1].plays-t[1].plays);return`<div class="lg-screen bh pf-screen">
+      <div class="lg-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+      <header class="lg-head pf-head"><button class="btn icon-btn ph-back" data-a="pf-back" aria-label="Indietro" data-tip="Indietro (Esc)">${c("left")}</button><h1 class="pf-title">Profilo</h1></header>
+      <div class="pf-grid">
+        <section class="pf-card pf-edit" aria-label="Modifica profilo">
+          <div class="pf-big" id="pf-av">${u(a.avatar,132)}</div>
+          <label class="pf-field">Nome<input id="pf-name" data-input="pf-name" maxlength="16" autocomplete="off" value="${n(a.name)}" aria-label="Nome del giocatore"></label>
+          ${T.map(([t,i])=>`<div class="pf-part"><span>${i}</span><button class="btn ghost sm" data-a="pf-part" data-k="${t}" data-d="-1" aria-label="${i} precedente">${c("left")}</button><b data-pf="${t}">${a.avatar[t]+1}/${b[t]}</b><button class="btn ghost sm" data-a="pf-part" data-k="${t}" data-d="1" aria-label="${i} successivo">${c("right")}</button></div>`).join("")}
+          <label class="pf-field">Colore<input id="pf-hue" type="range" min="0" max="359" value="${a.avatar.hue}" data-input="pf-hue" aria-label="Colore dell’avatar"></label>
+          <div class="pf-row"><button class="btn" data-a="pf-rand">${c("reset")} Casuale</button><button class="btn primary" data-a="pf-back">${c("check")} Fatto</button></div>
+        </section>
+        <section class="pf-card" aria-label="Livello e statistiche">
+          <div class="pf-lv"><b>Livello ${s.level}</b><span>${s.xp.toLocaleString("it-IT")} / ${s.to.toLocaleString("it-IT")} XP</span></div>
+          <i class="pf-bar big"><u style="width:${(s.pct*100).toFixed(1)}%"></u></i>
+          <div class="pf-stats"><div><b>${o}</b><small>partite aperte</small></div><div><b>${m}</b><small>vittorie</small></div><div><b>${k(a)}</b><small>giorni di serie</small></div><div><b>${w(a).length}</b><small>sfide di oggi</small></div></div>
+          ${p.length?`<h3 class="hb-h">Per gioco</h3><ul class="pf-per">${p.map(([t,i])=>`<li style="--acc:${t.accent}"><b>${n(t.title)}</b><span>${i.plays} aperture · ${i.wins||0} vittorie</span></li>`).join("")}</ul>`:'<p class="hb-empty">Gioca per riempire le statistiche.</p>'}
+        </section>
+        <section class="pf-card pf-ach" aria-label="Obiettivi"><h3 class="hb-h">${c("trophy")} Obiettivi <em>${l}/${e.length}</em></h3>
+          <ul>${e.map(t=>`<li class="${t.at?"on":""}"><i>${c(t.at?"check":"trophy")}</i><span><b>${n(t.name)}</b><small>${n(t.scope)} · ${n(t.desc)}${t.at?` · ${L(t.at)}`:""}</small></span></li>`).join("")}</ul></section>
+      </div></div>`},actions:{"pf-back"(){try{y()}catch{}A.back?.(),f.go("launcher")},"pf-name"(a){r({name:a.value})},"pf-hue"(a){r({avatar:{hue:+a.value}}),h()},"pf-part"(a){const s=a.dataset.k,e=b[s],l=d();r({avatar:{[s]:(l.avatar[s]+ +a.dataset.d+e)%e}});const o=document.querySelector(`[data-pf="${s}"]`);o&&(o.textContent=`${d().avatar[s]+1}/${e}`),h()},"pf-rand"(){const a=s=>Math.floor(Math.random()*s);r({avatar:{hue:a(360),face:a(5),eyes:a(5),mouth:a(5),hat:a(6)}}),f.refresh()}}});function h(){const a=document.getElementById("pf-av");a&&(a.innerHTML=u(d().avatar,132))}
