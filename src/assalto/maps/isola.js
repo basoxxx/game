@@ -17,6 +17,7 @@
 //   map.biomeAt(x, z) -> 'sea'|'beach'|'meadow'|'fields'|'town'|'forest'|'hills'|'airfield'|'harbour'|'jungle'
 import { makeTerrain, registerMap } from '../maps.js';
 import { terrainNav } from '../nav-terrain.js';
+import { poiLayout, POI_MATS } from './isola-poi.js';
 
 export const ISOLA = { W: 1024, D: 1024, RES: 4, N: 257, CX: 512, CZ: 512, WATER: 0 };
 const { W, D, RES, N, CX, CZ } = ISOLA;
@@ -350,8 +351,12 @@ function build() {
   // the hills: the radio mast, rocks
   const Hl = REGIONS.hills, my = ground(Hl.x + 14, Hl.z - 4);
   L.push(box(Hl.x + 13, Hl.z - 5, Hl.x + 15, Hl.z - 3, 0.6, 'cemento', my - 0.3), box(Hl.x + 13.7, Hl.z - 4.3, Hl.x + 14.3, Hl.z - 3.7, 26, 'antenna', my + 0.3));
+  // points of interest (isola-poi.js): collider boxes here, CC0 models in the asset layer
+  const POI = poiLayout({ ground, regions: REGIONS, harbourZ: hz });
+  L.push(...POI.boxes);
+  const poiR = POI.boxes.map((b) => ({ x0: b.a[0], z0: b.a[2], x1: b.b[0], z1: b.b[2] }));
   // ── decoration: trees, rocks and bushes (jittered grid; collision boxes for trunks and rocks)
-  const clearOf = (x, z, m) => !rects.some((b) => rectDist(x, z, b) < m) && rectDist(x, z, RUNWAY) > 12 && rectDist(x, z, REGIONS.airfield) > 2;
+  const clearOf = (x, z, m) => !rects.some((b) => rectDist(x, z, b) < m) && !poiR.some((b) => rectDist(x, z, b) < m) && rectDist(x, z, RUNWAY) > 12 && rectDist(x, z, REGIONS.airfield) > 2;
   for (let gz = 0; gz < D; gz += 9) for (let gx = 0; gx < W; gx += 9) {
     const x = gx + r() * 9, z = gz + r() * 9, b = biomeAt(x, z), u = r(), y = ground(x, z);
     const dens = { forest: 0.8, jungle: 0.55, hills: 0.1, meadow: 0.07, beach: 0.025, fields: 0.012, town: 0, airfield: 0, harbour: 0, sea: 0 }[b] || 0;
@@ -394,6 +399,7 @@ function build() {
       mattone: ['#b9765a', 'concrete_wall_008', 0.9, 0, 0.45], tetto: ['#b65a3e', null, 0.85, 0, 1], pavimento: ['#c9c2b4', 'concrete_floor_worn_001', 0.9, 0, 0.3], legno: ['#9a6e44', null, 0.8, 0, 1], legno2: ['#7d5a3a', null, 0.85, 0, 1],
       fienile: ['#a8432f', 'corrugated_iron_02', 0.8, 0.2, 0.4], lamiera: ['#9aa5ad', 'corrugated_iron_02', 0.55, 0.6, 0.4], lamiera2: ['#7f8f8a', 'corrugated_iron_02', 0.6, 0.5, 0.4], fieno: ['#e2c46a', null, 1, 0, 1],
       cassa: ['#b98a52', null, 0.8, 0, 1], cassa2: ['#8f6a3e', null, 0.8, 0, 1], cemento: ['#b9b6ae', 'concrete_floor_worn_001', 0.9, 0, 0.3], pietra: ['#c8bfae', 'concrete_floor_worn_001', 0.9, 0, 0.5],
+      ...POI_MATS,
       molo: ['#a39f97', 'concrete_floor_worn_001', 0.9, 0, 0.3], cisterna: ['#d8d4c8', 'metal_plate', 0.5, 0.5, 0.5], metallo: ['#b0b6bb', 'metal_plate', 0.5, 0.7, 0.6], antenna: ['#d8443a', 'metal_plate', 0.5, 0.6, 0.6],
     },
     spawns: [
@@ -401,7 +407,7 @@ function build() {
       [[640, 420], [646, 420], [652, 420], [658, 420], [640, 426], [646, 426], [652, 426], [658, 426]].map(([x, z]) => [x, z, 0.9]),
     ],
     ffa: places.map((p) => groundSpot(p.x + 6, p.z + 6)),
-    sites: {}, loot, places, props, navFine, rects,
+    sites: {}, loot, places, props, navFine, rects, poi: POI.items,
     hooks: {
       sea: { y: ISOLA.WATER, shelf: 45, deep: -9, note: 'wading depth (−1 m) for 45 m off the coast, then deep water: boats float at y' },
       airfield: { ...A, runway: { ...RUNWAY, y: A.y, dir: [1, 0] }, apron: { x0: 230, z0: 712, x1: 350, z1: 748 }, park: [{ x: 300, z: 712, yaw: -Math.PI / 2 }, { x: 330, z: 712, yaw: -Math.PI / 2 }] },

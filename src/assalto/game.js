@@ -48,6 +48,8 @@ export class AssaltoGame {
     if (S.def.view) { const m = await S.def.view(); if (this.view) this.view.plugins.push(m.attach(this.view, S, this)); }
     // drones (gadgets, UAV, the drone modes): their own view plugin and HUD overlay, loaded on demand
     let DroneHud = null;
+    // CC0 models (soldiers, guns, island dressing): loaded lazily, the procedural look stays until they arrive / if they fail
+    this.assetsReady = import('./assets/index.js').then((m) => this.view && m.attachAssets(this.view, S, this)).catch(() => null);
     if (S.drones) { const [vm, hm] = await Promise.all([import('./drones/view.js'), import('./drones/hud.js')]); if (this.view) this.view.plugins.push(vm.attach(this.view, S)); DroneHud = hm.DroneHud; }
     this.guard = new FrameGuard([
       { fps: 52, run: () => this.view.setQuality('scale') },
