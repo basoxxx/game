@@ -258,3 +258,10 @@
   .as-live:has(.as-touch) .as-ammo { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(4%); align-items: flex-start; text-align: left; }
   .as-live:has(.as-touch) .as-tb.fire2 { top: 36%; left: 25%; }
 }
+
+/* floating start button on phones / short screens */
+.as-fab { display: none; }
+@media (pointer: coarse), (max-height: 600px) {
+  .as-menu .as-fab { display: inline-flex; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 60; box-shadow: 0 6px 22px rgba(0,0,0,.55); padding: 12px 22px; font-size: 1.05rem; }
+  .as-menu .as-setup { padding-bottom: 76px; }
+}

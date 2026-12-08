@@ -153,7 +153,12 @@ function menu(p) {
   const panel = MENU_EXT[p.mode] ? MENU_EXT[p.mode].panel(p, UI()) : pk ? pk.panel(p, packH()) : isAl(p.mode) ? alPanel(p) : p.mode === 'conquista' ? cqPanel(p) : p.mode === 'zombi' ? zombiPanel(p) : p.mode === 'droni' ? droniPanel(p, mapPick, diffSeg) : p.mode === 'pilota' ? pilotaPanel(p) : p.mode === 'allenamento' ? rangePanel(p) : p.mode === 'sfida' ? dailyPanel(p) : p.mode === 'online' ? onlinePanel(p) : matchPanel(p);
   return `<div class="full-screen as-menu">
     ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Azione', title: 'Assalto Baso', sub: 'Volpi contro Corvi in prima persona: mira, granate, ordigni e tanta tattica. Nessun sangue: chi viene colpito esce di scena.', right: `<div class="as-wallet"><div class="w-k">Livello</div><b>${L.lv}</b><div class="as-xp"><i style="width:${Math.round((L.into / L.need) * 100)}%"></i></div><div class="w-s">${L.into}/${L.need} XP · ${p.kills} eliminazioni</div></div>` })}
-    <div class="as-setup">${modeCards(p)}${panel}${armeria(p)}${options(p)}${guide()}</div></div>`;
+    <div class="as-setup">${modeCards(p)}${panel}${armeria(p)}${options(p)}${guide()}</div>${playFab(panel)}</div>`;
+}
+// phones: the start button sits far down the long menu, so a floating copy stays on screen
+function playFab(panel) {
+  const m = /<button class="btn primary big" data-a="as-play">([\s\S]*?)<\/button>/.exec(panel);
+  return m ? `<button class="btn primary as-fab" data-a="as-play">${m[1]}</button>` : '';
 }
 
 // helpers for the packs' panels and match configs (modes/menu.js)
