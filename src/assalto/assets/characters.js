@@ -8,7 +8,8 @@
 // kit's Character_Main + Pants materials; the gun in hand is one of the kit's 14 hand weapons (others hidden).
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { loadGLB } from './loader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { loadGLB, floatGeo } from './loader.js';
 
 export const CHAR_FILES = ['chars/soldier.glb', 'chars/enemy.glb', 'chars/hazmat.glb'];
 const HAND_WEAPONS = ['AK', 'SMG', 'Pistol', 'Revolver', 'Revolver_Small', 'Shotgun', 'Sniper', 'Sniper_2', 'RocketLauncher', 'GrenadeLauncher', 'ShortCannon', 'Knife_1', 'Knife_2', 'Shovel'];
@@ -16,9 +17,58 @@ const HAND_WEAPONS = ['AK', 'SMG', 'Pistol', 'Revolver', 'Revolver_Small', 'Shot
 export const GUN_MAP = { vespa: 'Pistol', zanzara: 'SMG', grifone: 'AK', tuono: 'Shotgun', airone: 'Sniper', lama: 'Knife_1', nade: '', plasma: 'ShortCannon', raggio: 'Sniper_2', razzo: 'RocketLauncher', tagliola: '' };
 const HEIGHT = 1.78;
 
-// prepare one body template: scale to HEIGHT, list its weapon nodes and team materials
+// one draw per model part: the kit splits every part by material (body 5, head 3, guns 3-4 primitives), so the
+// primitives of a node are merged into one mesh with the material colours as vertex colours. aTeam marks the
+// recoloured materials (1 Character_Main, 2 Pants) and the metal ones (3); one material per figure (figMaterial)
+const TEAM_MAT = { Character_Main: 1, Pants: 2, Grey: 3, DarkGrey: 3 };
+function mergeNode(obj) {
+  const meshes = obj.isMesh ? [obj] : obj.children.filter((c) => c.isMesh);
+  if (!meshes.length || meshes.length !== (obj.isMesh ? 1 : obj.children.length)) return;
+  const geos = meshes.map((m) => {
+    const g = floatGeo(m.geometry), n = g.attributes.position.count, c = new Float32Array(n * 3), t = new Float32Array(n);
+    const mc = m.material.color || new THREE.Color(1, 1, 1), vc = g.attributes.color, tm = TEAM_MAT[m.material.name] || 0;
+    for (let i = 0; i < n; i++) {
+      c[i * 3] = mc.r * (vc ? vc.getX(i) : 1); c[i * 3 + 1] = mc.g * (vc ? vc.getY(i) : 1); c[i * 3 + 2] = mc.b * (vc ? vc.getZ(i) : 1); t[i] = tm;
+    }
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aTeam', new THREE.BufferAttribute(t, 1));
+    if (!g.index) g.setIndex([...Array(n).keys()]);
+    g.clearGroups(); return g;
+  });
+  const geo = mergeGeometries(geos, false);
+  if (!geo) return;
+  const m0 = meshes[0], mat = new THREE.MeshStandardMaterial({ vertexColors: true });
+  let out;
+  if (m0.isSkinnedMesh) { out = new THREE.SkinnedMesh(geo, mat); out.bind(m0.skeleton, m0.bindMatrix); }
+  else out = new THREE.Mesh(geo, mat);
+  out.name = obj.name; out.userData.fig = true;
+  if (obj.isMesh) {
+    out.position.copy(obj.position); out.quaternion.copy(obj.quaternion); out.scale.copy(obj.scale);
+    const par = obj.parent, k = par.children.indexOf(obj); par.children[k] = out; out.parent = par; obj.parent = null;
+  } else { for (const m of meshes) obj.remove(m); obj.add(out); out.name = obj.name + '_m'; }
+}
+function figMaterial(team) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, emissive: 0x000000 });
+  const uTeam = { value: team.clone() };
+  m.userData.uTeam = uTeam;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTeam = uTeam;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTeam;\nvarying float vTeam;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTeam = aTeam;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTeam;\nvarying float vTeam;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vTeam > 0.5 && vTeam < 2.5) diffuseColor.rgb = uTeam * (vTeam > 1.5 ? 0.38 : 0.9);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (vTeam > 2.5) metalnessFactor = 0.35;');
+  };
+  m.customProgramCacheKey = () => 'assalto-fig';
+  return m;
+}
+
+// prepare one body template: merge the parts, scale to HEIGHT, list its weapon nodes
 function template(gltf) {
   const root = gltf.scene;
+  const nodes = new Set();
+  root.traverse((o) => { if (!o.isMesh) return; const p = o.parent; nodes.add(p && !p.isBone && p !== root && p.children.every((c) => c.isMesh) ? p : o); });
+  for (const n of nodes) mergeNode(n);
   root.updateMatrixWorld(true);
   const weapons = {};
   root.traverse((o) => { if (HAND_WEAPONS.includes(o.name)) { weapons[o.name] = o; o.visible = false; } });
@@ -52,15 +102,13 @@ export class Figures {
     const T = this.bodies[bi].tpl, root = SkeletonUtils.clone(T.root);
     const holder = new THREE.Group(); holder.add(root); root.scale.setScalar(T.scale); root.position.y = T.y0;
     const col = v.colors[i] || new THREE.Color('#ff7a2f'), mats = [], weapons = {};
+    const fm = figMaterial(col); mats.push(fm);
     root.traverse((o) => {
       if (HAND_WEAPONS.includes(o.name)) weapons[o.name] = o;
       if (!o.isMesh) return;
       o.castShadow = this.shadow; o.frustumCulled = false;
-      const m = o.material.clone();
-      if (m.name === 'Character_Main') m.color.copy(col).multiplyScalar(0.9);
-      else if (m.name === 'Pants') m.color.copy(col).multiplyScalar(0.38);
-      m.roughness = Math.max(0.55, m.roughness ?? 0.7); m.metalness = m.name === 'Grey' || m.name === 'DarkGrey' ? 0.35 : 0;
-      m.emissive = new THREE.Color(0, 0, 0); o.material = m; mats.push(m);
+      if (o.userData.fig) o.material = fm;
+      else { const m = o.material.clone(); m.emissive = new THREE.Color(0, 0, 0); o.material = m; mats.push(m); }
     });
     let torso = null, neck = null; root.traverse((o) => { if (o.isBone && o.name === 'Torso') torso = o; if (o.isBone && o.name === 'Neck') neck = o; });
     const mixer = new THREE.AnimationMixer(root), actions = {};

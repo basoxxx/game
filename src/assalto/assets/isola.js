@@ -169,8 +169,8 @@ async function vegetation(view, S, o, oldProps) {
   for (const k in VEG) libs[VEG[k].lib] ||= modelLib(VEG[k].lib);
   for (const k in libs) libs[k] = await libs[k];
   const hi = view.tier === 'high', touch = o.touch;
-  const near = hi ? (touch ? 55 : 75) : touch ? 38 : 50;
-  const budget = { tree: hi ? (touch ? 120 : 230) : touch ? 60 : 110, small: hi ? 300 : 150 };
+  const near = hi ? (touch ? 48 : 62) : touch ? 34 : 44;
+  const budget = { tree: hi ? (touch ? 70 : 140) : touch ? 45 : 70, small: hi ? (touch ? 90 : 160) : touch ? 60 : 90 };
   const group = new THREE.Group(); view.scene.add(group);
   // per kind: the variants as instanced models
   const V = {}, perVar = {};
