@@ -13,6 +13,7 @@ import { CHARACTERS, BODIES, WHEELS, PAINTS, ITEMS } from './data.js';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
 import { rng, hashStr } from './track.js';
+import { KartTips } from './tips.js';
 import { KtHost, KtGuest, predicted } from './online.js';
 
 const STEP = 1 / 60;
@@ -34,7 +35,7 @@ export function buildField({ players, n, seed = 1, battle = false }) {
 }
 
 export class KartGame {
-  // o: { mode, track, laps, cls, players: [{ char, body, wheels, paint, input: { kb, pad, touch } }], field (optional karts), n, seed, tier, ghost, volume, onEnd, onPause, autoGas }
+  // o: { mode, track, laps, cls, players: [{ char, body, wheels, paint, input: { kb, pad, touch } }], field (optional karts), n, seed, tier, ghost (trace), showGhost, tips: { seen, save }, volume, onEnd, onPause, autoGas }
   constructor(root, o) { this.root = root; this.o = o; this.paused = false; this.over = false; this.acc = 0; this.frames = 0; this.trace = []; }
   async start() {
     const o = this.o, root = this.root;
@@ -69,7 +70,9 @@ export class KartGame {
       pb.addEventListener('click', () => this.togglePause()); root.appendChild(pb);
     }
     this.sound = new KartSound((o.volume ?? 1) > 0);
-    if (o.ghost && o.mode === 'tt') this.view.setGhost(true);
+    if (o.ghost && o.mode === 'tt') { if (o.showGhost !== false) this.view.setGhost(true); this.ghostDist(o.ghost); }
+    root.classList.toggle('tt', o.mode === 'tt');
+    if (o.tips && this.players.length === 1 && !o.net) this.tips = new KartTips({ ...o.tips, touch: !!this.touch });
     this.resize();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(root);
     this.onVis = () => { if (document.hidden && !this.paused && !this.over && sim.state !== 'done') this.togglePause(true); };
@@ -173,6 +176,7 @@ export class KartGame {
   }
   onEvent(e) {
     const S = this.sim;
+    if (this.tips) this.tips.event(e, S.karts[this.players[0].kart]);
     this.view.onEvent(e);
     const pi = e.k != null ? this.players.findIndex((p) => p.kart === e.k) : -1;
     const k = e.k != null ? S.karts[e.k] : null;
@@ -192,7 +196,7 @@ export class KartGame {
       case 'boost': if (e.start) { H.msg(pi, e.perfect ? 'Partenza perfetta!' : 'Partenza a razzo!', e.perfect ? 'good big' : 'good', 1.3); if (e.perfect) H.flash(pi, 'rgba(255,210,63,.35)'); } else if (e.tier) H.msg(pi, ['', 'Mini-turbo!', 'Super turbo!', 'Ultra turbo!'][e.tier], 't' + e.tier, 0.8); else if (e.trick) H.msg(pi, 'Acrobazia!', 'good', 0.8); this.view.kick(pi, 0.15); break;
       case 'slip': H.msg(pi, 'Scia!', 'good', 0.8); break;
       case 'stall': H.msg(pi, 'Motore ingolfato!', 'bad', 1.2); break;
-      case 'hit': H.flash(pi, 'rgba(255,60,60,.45)'); this.view.kick(pi, e.kind === 'blast' ? 0.9 : 0.5); if (e.kind !== 'bump') H.msg(pi, e.kind === 'blast' ? 'Kaboom!' : 'Che botta!', 'bad', 0.9); try { navigator.vibrate?.(60); } catch {} break;
+      case 'hit': H.flash(pi, 'radial-gradient(ellipse at center, transparent 38%, rgba(255,40,40,.62))'); this.view.kick(pi, e.kind === 'blast' ? 0.9 : 0.5); if (e.kind !== 'bump') H.msg(pi, e.kind === 'blast' ? 'Kaboom!' : 'Che botta!', 'bad', 0.9); try { navigator.vibrate?.(60); } catch {} break;
       case 'shield': H.msg(pi, 'Scudo!', 'good', 0.8); H.flash(pi, 'rgba(74,214,255,.4)'); break;
       case 'wall': this.view.kick(pi, e.pow * 0.5); break;
       case 'land': this.view.kick(pi, e.pow * 0.3); break;
@@ -213,16 +217,43 @@ export class KartGame {
     const S = this.sim, v = this.view;
     v.update(dt, this.players.map((p) => p.kart));
     if (this.o.ghost && v.ghost) this.placeGhost();
+    if (this.gDist && (this.gapT = (this.gapT || 0) - dt) <= 0) { this.gapT = 0.12; this.hud.delta(this.ghostGap()); }
     if (this.camOverride) this.camOverride(v);
     else if (!this.players.length) v.updateCamera(0, S.order?.[0] || S.karts[0], dt);
-    else this.players.forEach((p, i) => { const k = S.karts[p.kart]; v.updateCamera(i, k.out && S.t - (k.outT || 0) > 1.5 ? (S.order || S.karts).find((x) => !x.out) || k : k, dt); }); // knocked out: watch the leader
+    else this.players.forEach((p, i) => { const k = S.karts[p.kart]; const rear = this.inputs.rear(i), snap = rear !== !!p.rear; p.rear = rear; v.updateCamera(i, k.out && S.t - (k.outT || 0) > 1.5 ? (S.order || S.karts).find((x) => !x.out) || k : k, dt, { rear, snap }); }); // knocked out: watch the leader
     v.render();
     this.hud.update(dt);
-    this.touch?.update(S.state !== 'done' && !this.paused);
+    const p0 = this.players[0], k0 = p0 && S.karts[p0.kart];
+    if (this.touch) { this.touch.update(S.state !== 'done' && !this.paused); this.touch.setItem(k0.item && k0.roul <= 0 ? this.hud.vp[0].item.innerHTML : '', k0.uses); }
+    if (this.tips && !this.paused) { const h = this.tips.update(dt, S, k0); if (h !== this.tipHtml) { this.tipHtml = h; this.hud.tip(h); } }
+    // a Ricciolo closing in: beeps, faster as it gets near
+    const th = this.paused ? 0 : Math.min(...this.players.map((p) => p.threat || 99));
+    if (th > 0 && th < 99) this.sound.threat(th);
     // one engine voice: player 1's, or once P1 is over the line (or knocked out), the next player still racing
     const pe = this.players.map((p) => S.karts[p.kart]).find((q) => q && !q.finished && !q.out);
     if (pe && !this.paused) this.sound.engine(pe, S.state); else this.sound.stopEngine();
     if (S.state === 'done' && !this.over) this.end();
+  }
+  // distance along the track the ghost had covered at each of its samples (for the live gap)
+  ghostDist(G) {
+    const W = this.sim.world, n = G.length / 5, D = this.gDist = new Float32Array(n), o = {};
+    let ni = -1, last = null, dist = this.sim.karts[0].dist;
+    for (let i = 0; i < n; i++) {
+      const p = W.probe(G[i * 5 + 1], G[i * 5 + 3], ni, o); ni = p.ni;
+      let d = p.prog - (last ?? this.sim.karts[0].lastP); if (d < -W.len / 2) d += W.len; else if (d > W.len / 2) d -= W.len;
+      dist += d; last = p.prog; D[i] = dist;
+    }
+    this.gAt = 0;
+  }
+  // seconds behind (+) or ahead (−) of the ghost, where the kart is now
+  ghostGap() {
+    const D = this.gDist, G = this.o.ghost, k = this.sim.karts[0], S = this.sim;
+    if (!D || D.length < 3 || S.state !== 'race' || S.t < 3 || k.finished) return null;
+    let i = this.gAt; while (i < D.length - 1 && D[i] < k.dist) i++; while (i > 0 && D[i - 1] >= k.dist) i--;
+    this.gAt = i;
+    if (i === 0 || D[i] < k.dist) return null;
+    const f = (k.dist - D[i - 1]) / Math.max(0.01, D[i] - D[i - 1]);
+    return S.t - (G[(i - 1) * 5] + (G[i * 5] - G[(i - 1) * 5]) * f);
   }
   placeGhost() {
     const G = this.o.ghost, t = this.sim.t; const n = G.length / 5; if (n < 2 || this.sim.state === 'count') { this.view.ghost.visible = false; return; }

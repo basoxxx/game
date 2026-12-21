@@ -46,10 +46,11 @@ export class Hud {
       ${this.multi ? `<div class="kt-tag">G${i + 1}</div>` : ''}
       <div class="kt-msg"></div><div class="kt-count"></div><div class="kt-final"><span>Ultimo giro!</span></div>
       <div class="kt-rocket"><div class="kt-rk-bar"><i class="z-stall"></i><i class="z-good"></i><i class="z-perf"></i><u></u><b></b></div><span></span></div><div class="kt-wrong">Contromano!</div>
+      <div class="kt-warn" aria-hidden="true">${itemIcon('ricciolo', 34)}<b>!</b></div>${this.multi ? '' : '<div class="kt-delta"></div><div class="kt-tip"></div>'}
       <div class="kt-speed"><b>0</b> km/h</div><div class="kt-drift"><i></i><i></i><i></i></div>`;
     this.el.appendChild(d);
     const q = (s) => d.querySelector(s);
-    return { d, pos: q('.kt-pos b'), lap: q('.kt-lap b'), time: q('.kt-time'), laps: q('.kt-laps'), item: q('.kt-item-in'), uses: q('.kt-item em'), slot: q('.kt-item'), coins: q('.kt-coins b'), msg: q('.kt-msg'), final: q('.kt-final'), rocket: q('.kt-rocket'), rkNeedle: q('.kt-rk-bar b'), rkMark: q('.kt-rk-bar u'), rkLabel: q('.kt-rocket span'), count: q('.kt-count'), wrong: q('.kt-wrong'), lines: q('.kt-lines'), flash: q('.kt-flash'), speed: q('.kt-speed b'), drift: q('.kt-drift'), balloons: q('.kt-balloons'), hits: q('.kt-hits'), last: {}, msgT: 0, roulT: 0 };
+    return { d, pos: q('.kt-pos b'), lap: q('.kt-lap b'), time: q('.kt-time'), laps: q('.kt-laps'), item: q('.kt-item-in'), uses: q('.kt-item em'), slot: q('.kt-item'), coins: q('.kt-coins b'), msg: q('.kt-msg'), final: q('.kt-final'), rocket: q('.kt-rocket'), rkNeedle: q('.kt-rk-bar b'), rkMark: q('.kt-rk-bar u'), rkLabel: q('.kt-rocket span'), count: q('.kt-count'), wrong: q('.kt-wrong'), lines: q('.kt-lines'), flash: q('.kt-flash'), speed: q('.kt-speed b'), drift: q('.kt-drift'), warn: q('.kt-warn'), delta: q('.kt-delta'), tip: q('.kt-tip'), balloons: q('.kt-balloons'), hits: q('.kt-hits'), last: {}, msgT: 0, roulT: 0 };
   }
   makeMap() {
     const W = this.sim.world.main; const c = document.createElement('canvas'); c.className = 'kt-map'; c.width = 180; c.height = 180;
@@ -77,10 +78,18 @@ export class Hud {
       const small = Math.min(W, H) < 560;
       const sz = this.multi ? Math.min(124, Math.min(W, H) * 0.2) : small ? 104 : 168;
       Object.assign(this.map.style, { width: sz + 'px', height: sz + 'px' });
-      this.map.className = 'kt-map' + (this.q4 ? ' q4' : this.multi ? ' mid' : '');
+      this.map.className = 'kt-map' + (small ? ' phone' : '') + (this.q4 ? ' q4' : this.multi ? ' mid' : '');
     }
   }
   msg(i, text, cls = '', dur = 1.4) { const v = this.vp[i]; if (!v) return; v.msg.textContent = text; v.msg.className = 'kt-msg on ' + cls; v.msgT = dur; }
+  // contextual hint of the first races (KartTips in game.js): one line above the controls
+  tip(html) { const el = this.vp[0]?.tip; if (!el) return; if (html) el.innerHTML = html; el.classList.toggle('on', !!html); }
+  // time trial: gap to the ghost at the same point of the track (s, negative = ahead of the record)
+  delta(d) {
+    const v = this.vp[0], s = d == null ? '' : `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`;
+    if (!v?.delta || v.last.dl === s) return;
+    v.last.dl = s; v.delta.textContent = s; v.delta.className = 'kt-delta' + (s ? d < 0 ? ' on up' : ' on down' : '');
+  }
   // final lap: a chequered banner sweeps across the view and the lap counter turns red
   finalLap(i) { const v = this.vp[i]; if (!v) return; v.final.classList.remove('on'); void v.final.offsetWidth; v.final.classList.add('on'); v.lap?.parentElement.classList.add('final'); }
   // rocket-start gauge under the countdown: the needle runs to "Via!", the mark shows when the gas went
@@ -107,6 +116,8 @@ export class Hud {
   flash(i, col = '#fff') { const v = this.vp[i]; if (!v) return; v.flash.style.background = col; v.flash.classList.remove('on'); void v.flash.offsetWidth; v.flash.classList.add('on'); }
   update(dt) {
     this.t += dt;
+    const cnt = this.sim.state === 'count';
+    if (cnt !== this.last.cnt) { this.last.cnt = cnt; this.el.classList.toggle('counting', cnt); }
     const S = this.sim, slow = (this.acc = (this.acc || 0) + dt) > 1 / 15;
     if (slow) this.acc = 0;
     this.players.forEach((p, i) => {
@@ -128,6 +139,10 @@ export class Hud {
       // drift tier
       const dt_ = k.drift ? k.dTier : -1;
       if (dt_ !== L.dt) { const up = dt_ > 0 && dt_ > (L.dt ?? -1); L.dt = dt_; v.drift.className = 'kt-drift' + (dt_ >= 0 ? ' on t' + dt_ : ''); if (up) { void v.drift.offsetWidth; v.drift.classList.add('pop'); } }
+      // a Ricciolo is coming from behind: the closer it gets, the faster the sign blinks
+      const th = S.state === 'race' ? S.threat(k) : 0, tz = !th ? 0 : th < 14 ? 2 : 1;
+      p.threat = th;
+      if (tz !== L.th) { L.th = tz; v.warn.className = 'kt-warn' + (tz ? ' on' : '') + (tz === 2 ? ' near' : ''); }
       if (!slow) return;
       v.wrong.classList.toggle('on', k.wrongT > 1 && S.state === 'race');
       if (S.battle) {

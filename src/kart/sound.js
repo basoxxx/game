@@ -30,6 +30,7 @@ export class KartSound {
   }
   restoreMusic() { safe(() => { if (this.song && this.songT) this.song.T = this.songT; }); this.song = this.songT = null; }
   stopEngine() { if (this.eng) safe(() => engineStop()); this.eng = false; }
+  threat(d) { if (this.on && this.rate('threat', d < 14 ? 170 : 420)) safe(() => osfx.beep()); }
   // mine: the event concerns a human player (always audible); near: close to any player (split screen)
   event(e, mine, near) {
     if (!this.on) return;

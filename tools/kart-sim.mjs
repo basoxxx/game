@@ -106,6 +106,33 @@ for (const [track, lat] of [['cometa', 14], ['vulcano', 13]]) {
   if (!ok) fail++;
   console.log(`${ok ? 'ok' : '!!'} slipstream: near ${JSON.stringify(near)} far ${JSON.stringify(far)}`);
 }
+// Ricciolo warning: only a homing pasta behind the kart and pointed at it counts
+{
+  const sim = new Sim({ mode: 'race', track: 'prato', laps: 3, cls: 'normale', karts: [{ char: 'baso', human: 0 }, { char: 'lella', human: -1 }], seed: 5 });
+  while (sim.state === 'count') sim.step(1 / 60);
+  const k = sim.karts[0], fx = Math.sin(k.h), fz = Math.cos(k.h);
+  const put = (d, dh, owner = 1) => { sim.proj = [{ type: 'ricciolo', x: k.x + fx * d, z: k.z + fz * d, y: k.y, h: k.h + dh, owner, age: 0 }]; return sim.threat(k); };
+  const r = [put(-20, 0), put(-20, Math.PI), put(20, Math.PI), put(-60, 0), put(-20, 0, 0)];
+  sim.proj = [];
+  const ok = Math.abs(r[0] - 20) < 0.01 && r.slice(1).every((x) => x === 0) && sim.threat(k) === 0;
+  if (!ok) fail++;
+  console.log(`${ok ? 'ok' : '!!'} ricciolo warning: ${JSON.stringify(r)}`);
+}
+// rivals: they overtake a slow kart in their lane instead of running into it, and use the ramps
+{
+  const sim = new Sim({ mode: 'race', track: 'canyon', laps: 3, cls: 'esperto', karts: karts(8), seed: 11 });
+  let tricks = 0, rear = 0;
+  while (sim.state !== 'done' && sim.t < 200) { sim.step(1 / 60); for (const e of sim.popEvents()) if (e.t === 'trick') tricks++; }
+  const s2 = new Sim({ mode: 'race', track: 'prato', laps: 3, cls: 'esperto', karts: [{ char: 'baso', human: 0 }, { char: 'lella', human: -1 }], seed: 5 });
+  while (s2.state === 'count') s2.step(1 / 60);
+  s2.F.boxes.length = 0;
+  const [a, b] = s2.karts, p = s2.world.main.pointAt(30), q = s2.world.main.pointAt(5);
+  for (const [k, w, s] of [[a, p, 30], [b, q, 5]]) { k.x = w.x; k.z = w.z; k.h = Math.atan2(w.tx, w.tz); k.lastP = k.dist = s; }
+  for (let i = 0; i < 360; i++) { a.input.thr = a.fwd < 9 ? 1 : 0; s2.step(1 / 60); for (const e of s2.popEvents()) if (e.t === 'bump') rear++; }
+  const ok = tricks > 0 && rear === 0 && b.dist > a.dist;
+  if (!ok) fail++;
+  console.log(`${ok ? 'ok' : '!!'} rivals: ${tricks} tricks on the canyon ramps, slow kart passed ${b.dist > a.dist} with ${rear} bumps`);
+}
 // difficulty: a "decent driver" (the AI driving the human kart at skill 0.85, so no rubber band and
 // no rival pace factor) over the 16 Grand Prix races with the real GP field. 100 cc must be winnable,
 // 150 cc clearly harder. Rubber band is symmetric (rivals behind get no extra catch-up surge).
