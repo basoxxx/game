@@ -1,6 +1,8 @@
 // Voragine — you are a sinkhole opening in a city. Swallow anything smaller than you, grow,
 // swallow the smaller rival sinkholes. Three.js; the hole is cut out of the ground with the stencil
 // buffer so whatever falls in is really seen going down.
+// Online (o.net = { room, host, me, order, names, looks, cpu }, src/voragine/online.js): the host decides who swallows
+// what; a guest moves its own hole and shows its own bites at once, everything else comes from the host.
 import * as THREE from 'three';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
@@ -10,6 +12,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { KINDS, MILESTONES, CITIES, BIG, FAC, layoutCity, HALF, ROAD, BLOCK, NB, roadC, rng } from './city.js';
 import { MODES, DIFFS, SKINS, TRAILS, pickMissions } from './meta.js';
+import { VgHost, VgGuest } from './online.js';
 import { vsfx, sfx as uisfx } from '../ui/audio.js';
 
 export { MODES, DIFFS, SKINS };
@@ -18,8 +21,10 @@ const RIVAL_COLORS = ['#ff4d6d', '#ffb000', '#2ec4b6', '#3a86ff', '#c77dff', '#8
 // the autopilot (tests, attract mode) plays like a strong human
 const STRONG = { speed: 1, smart: 1, aggro: 0.9, react: 0.25 };
 
-const R0 = 1.6, GROW = 0.25, EAT = 0.92;
-const radiusOf = (pts) => R0 + GROW * Math.sqrt(Math.max(0, pts));
+const R0 = 1.6, EAT = 0.92;
+// alone the hole grows faster (one mouth for a whole city); against rivals the city also grows back (see regrow)
+const GROW = { solo: 0.25, vs: 0.215 };
+const REGROW = { wait: 24, every: 1.6, rise: 0.75 }; // seconds before an eaten thing comes back (+ `every` per metre of radius), and to rise
 const BOUND = HALF + 4;
 const CELL = 14;
 const POWERS = {
@@ -27,6 +32,8 @@ const POWERS = {
   speed: { name: 'Turbo', color: '#2ee6a6', dur: 7, icon: '⚡', desc: 'velocità +45%' },
   size: { name: 'Mega', color: '#ffc928', dur: 8, icon: '⬤', desc: 'voragine più grande' },
 };
+const NO_REGROW = new Set(['landmark', 'ship', 'lighthouse', 'chimney', 'bell']); // the city's one monument stays eaten
+const POWER_IDS = Object.keys(POWERS);
 const ASSET = './assets/voragine/';
 
 // ---------- sound: a thin bridge to the game-wide audio engine (shared context and effects bus,
@@ -130,12 +137,33 @@ function wellTexture(color) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(4, 1); return t;
 }
 
+// ---------- see-through buildings: whatever stands between the camera and the player's hole is dithered away as a
+// whole (per-instance aFade, driven by updateOccluders); the first half metre stays as a footprint
+const FADE_VARS = '\nattribute float aFade; varying float vFade; varying float vFadeY;';
+const FADE_VERT = `
+{ vec4 wp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  wp = instanceMatrix * wp;
+#endif
+  vFade = aFade; vFadeY = wp.y; }`;
+const FADE_FN = '\nvarying float vFade; varying float vFadeY; float bay2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }';
+const FADE_FRAG = `
+  if (vFade > 0.01 && vFadeY > 0.45) { vec2 fc = gl_FragCoord.xy; if (vFade > bay2(0.5 * fc) * 0.25 + bay2(fc) + 0.03) discard; }`;
+function patchFade(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + FADE_VARS).replace('#include <begin_vertex>', '#include <begin_vertex>' + FADE_VERT);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + FADE_FN).replace('void main() {', 'void main() {' + FADE_FRAG);
+  };
+  mat.customProgramCacheKey = () => 'vg-fade';
+  return mat;
+}
+
 // ---------- shader patch shared by every city object: baked base occlusion, per-instance facade
 // variety, animated water. Same code for every material, so programs are shared.
 function patchObject(mat, uni) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uAo = uni.ao; sh.uniforms.uFac = uni.fac; sh.uniforms.uTime = uni.time; sh.uniforms.uCut = uni.cut; sh.uniforms.uCamP = uni.camP;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uFac; varying vec3 vLocal; varying vec3 vWorld;')
+    sh.uniforms.uAo = uni.ao; sh.uniforms.uFac = uni.fac; sh.uniforms.uTime = uni.time;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uFac; varying vec3 vLocal;' + FADE_VARS)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
 #if defined(USE_MAP) && defined(USE_INSTANCING)
   if (uFac.x > 0.0) { float hI = fract(sin(float(gl_InstanceID) * 12.9898 + 4.1) * 43758.5453); vec2 sh = vec2(floor(hI * uFac.x) / uFac.x, floor(fract(hI * 7.13) * uFac.y) / uFac.y); vMapUv += sh;
@@ -144,15 +172,9 @@ function patchObject(mat, uni) {
   #endif
   }
 #endif`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;\n{ vec4 wp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n wp = instanceMatrix * wp;\n#endif\n vWorld = (modelMatrix * wp).xyz; }');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uAo; uniform float uTime; uniform vec4 uCut; uniform vec3 uCamP; varying vec3 vLocal; varying vec3 vWorld;')
-      .replace('void main() {', `void main() {
-  // see-through dither on whatever stands between the camera and the player's hole
-  if (uCut.w > 0.0 && vWorld.y > 3.5 && length(vWorld.xz - uCut.xz) > uCut.w * 1.02) {
-    vec3 a = uCamP, ab = vec3(uCut.x, 0.0, uCut.z) - a; float t = clamp(dot(vWorld - a, ab) / dot(ab, ab), 0.0, 1.0);
-    float d = length(vWorld - (a + ab * t)), R = uCut.w * 1.15 + 3.0;
-    if (t < 0.995 && d < R) { vec2 f = floor(mod(gl_FragCoord.xy, 4.0)); float b = mod(f.x * 2.0 + f.y * 3.0 + f.x * f.y, 4.0) / 4.0 + 0.125; if (smoothstep(R, R * 0.55, d) * 0.85 > b) discard; }
-  }`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;' + FADE_VERT);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uAo; uniform float uTime; varying vec3 vLocal;' + FADE_FN)
+      .replace('void main() {', 'void main() {' + FADE_FRAG)
       .replace('#include <color_fragment>', `#include <color_fragment>
   diffuseColor.rgb *= mix(uAo.y, 1.0, smoothstep(0.0, uAo.x, vLocal.y));
   if (uAo.z > 0.5) { float w = sin(length(vLocal.xz) * 7.0 - uTime * 4.0) * 0.5 + 0.5; float w2 = sin(vLocal.x * 5.0 + uTime * 2.3) * sin(vLocal.z * 4.0 - uTime * 1.7); diffuseColor.rgb += w * 0.16 + w2 * 0.07; }`);
@@ -207,6 +229,15 @@ class Particles {
   }
 }
 
+// a flat ring with free inner and outer radii (RingGeometry: the first half of the vertices is the inner edge)
+function ring(m, r0, r1) {
+  const d = m.userData; if (Math.abs((d.r0 ?? -1) - r0) < 0.004 && Math.abs(d.r1 - r1) < 0.004) return;
+  const p = m.geometry.attributes.position, a = p.array, n = p.count;
+  if (!d.dir) { d.dir = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const l = Math.hypot(a[i * 3], a[i * 3 + 2]) || 1; d.dir[i * 2] = a[i * 3] / l; d.dir[i * 2 + 1] = a[i * 3 + 2] / l; } }
+  for (let i = 0; i < n; i++) { const r = i < n / 2 ? r0 : r1; a[i * 3] = d.dir[i * 2] * r; a[i * 3 + 2] = d.dir[i * 2 + 1] * r; }
+  d.r0 = r0; d.r1 = r1; p.needsUpdate = true;
+}
+
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpE = new THREE.Euler(0, 0, 0, 'YXZ'), tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpV = new THREE.Vector3(), tmpA = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -218,13 +249,15 @@ export class VoragineGame {
     this.o = { mode: 'classica', city: 'centro', diff: 'normale', skin: 'notte', trail: 'nessuna', tier: 'high', volume: 0.5, daily: null, ...opts };
     this.mode = MODES[this.o.mode] || MODES.classica;
     this.diff = DIFFS[this.o.diff] || DIFFS.normale;
-    this.seed = this.o.daily?.seed ?? ((Date.now() & 0xffffff) + 7);
-    this.rand = rng(this.seed);
+    this.net = this.o.net || null; this.guest = !!this.net && !this.net.host;
+    this.seed = this.net?.seed ?? this.o.daily?.seed ?? ((Date.now() & 0xffffff) + 7);
+    // effects never touch the match's generator: the daily's power-ups are the same with every graphics tier
+    this.rand = rng(this.seed); this.fxr = rng(this.seed ^ 0x5bd1e995); this.powr = rng(this.seed + 77);
     this.paused = false; this.over = false; this.time = this.mode.time; this.count = 3;
     this.keys = new Set(); this.pointer = null; this.joy = null;
     this.h = []; this.objs = []; this.movers = []; this.grid = new Map(); this.popAcc = 0; this.popT = 0;
-    this.stats = { eaten: 0, holes: 0, biggest: '', start: 0, powers: 0, kinds: {} };
-    this.uTime = { value: 0 }; this.uCut = { value: new THREE.Vector4(0, 0, 0, 0) }; this.uCamP = { value: new THREE.Vector3() }; this.clock = 0; this.timers = []; this.waves = []; this.wobbling = new Set(); this.powers = []; this.powerT = 14;
+    this.stats = { bestCombo: 0, eaten: 0, holes: 0, biggest: '', start: 0, powers: 0, kinds: {} };
+    this.uTime = { value: 0 }; this.clock = 0; this.timers = []; this.waves = []; this.regrowing = []; this.rising = []; this.moveT = 0; this.powerId = 0; this.wobbling = new Set(); this.powers = []; this.powerT = 14;
     this.shake = 0; this.slow = null; this.lastBig = -99;
     this.falling = []; this._qPool = []; this._wPool = []; // objects mid-fall (updateFalling only walks these) and recycled tumble state
   }
@@ -240,7 +273,7 @@ export class VoragineGame {
       <canvas class="vg-mini" id="vg-mini" width="160" height="160"></canvas>
       <button class="vg-pausebtn" id="vg-pausebtn" aria-label="Pausa">II</button>
       <div class="vg-labels" id="vg-labels"></div><div class="vg-pops" id="vg-pops"></div>
-            <ul class="vg-feed" id="vg-feed" aria-live="polite"></ul><div class="vg-toast" id="vg-toast"></div><div class="vg-combo" id="vg-combo"></div><div class="vg-count" id="vg-count"></div>
+            <ul class="vg-feed" id="vg-feed" aria-live="polite"></ul><div class="vg-toast" id="vg-toast"></div><div class="vg-combo" id="vg-combo"></div><div class="vg-count" id="vg-count"></div><div class="vg-hint" id="vg-hint"></div>
       <div class="vg-joy" id="vg-joy"><i></i></div>
     </div>`;
     this.cv = root.querySelector('.vg-cv');
@@ -262,7 +295,7 @@ export class VoragineGame {
     this.texLoader = new THREE.TextureLoader();
     this.texCache = new Map();
 
-    const city = this.city = layoutCity(o.city, o.daily?.seed);
+    const city = this.city = layoutCity(o.city, this.seed); // a new street plan every match (the same for everybody online and in the daily)
     const cfg = this.cfg = city.cfg;
     const scene = this.scene = new THREE.Scene();
     scene.background = new THREE.Color(cfg.sky);
@@ -280,6 +313,7 @@ export class VoragineGame {
     scene.add(new THREE.HemisphereLight(cfg.night ? '#6d7bd6' : cfg.snow ? '#e8f0ff' : '#dfeeff', cfg.night ? '#1a1c2a' : cfg.snow ? '#9aa6b8' : '#5a6b4a', cfg.amb));
     const sun = this.sun = new THREE.DirectionalLight(cfg.sun, cfg.night ? 0.55 : cfg.snow ? 1.55 : 1.9);
     sun.castShadow = r.shadowMap.enabled; sun.shadow.mapSize.set(tier === 'high' ? 2048 : 1024, tier === 'high' ? 2048 : 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
+    sun.shadow.intensity = cfg.night ? 0.75 : 0.6; // the towers' shadows must not turn the streets black
     scene.add(sun, sun.target);
     if (cfg.night) scene.add(new THREE.AmbientLight('#3b3f7a', 0.5));
 
@@ -325,9 +359,27 @@ export class VoragineGame {
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(root);
     this.last = performance.now(); this.stats.start = Date.now();
     this.updateCamera(1, true);
+    if (this.net) this.startNet();
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
     document.activeElement?.blur?.();
+  }
+  startNet() {
+    const N = this.net;
+    if (this.guest) { this.link = new VgGuest(N.room, this, { me: N.me }); this.link.onEnd = (d) => this.remoteEnd(d); return; }
+    this.link = new VgHost(N.room, this, { order: N.order });
+    this.link.onAway = (i, away) => { const h = this.h[i]; if (!h || this.over) return; h.remote = !away; h.net = null; h.ai.t = 0; this.feed(away ? `${h.name} si è scollegato: gioca il computer` : `${h.name} è tornato`, h.color); };
+    // a hidden tab gets no animation frames: the host keeps the match going for the others on a timer
+    this.bgT = setInterval(() => {
+      if (!document.hidden || this.over || this.dead) return;
+      const now = performance.now(); let dt = Math.min(0.5, (now - this.last) / 1000); this.last = now;
+      for (; dt > 0 && !this.over; dt -= 1 / 30) this.step(Math.min(dt, 1 / 30));
+    }, 100);
+  }
+  remoteEnd(d) {
+    if (this.over) return;
+    d.R.forEach((r, i) => { const h = this.h[i]; if (h) { h.pts = r[0] / 10; h.out = !!r[1]; h.outAt = r[2]; } });
+    this.finish(d.why);
   }
   tex(name, srgb = true) {
     if (this.texCache.has(name)) return this.texCache.get(name);
@@ -340,8 +392,8 @@ export class VoragineGame {
   // ---------- city objects as instanced meshes
   matFor(role, k, fac) {
     const cfg = this.cfg, night = cfg.night;
-    const uni = { ao: { value: new THREE.Vector3(k.ao, 0.5, role === 'water' ? 1 : 0) }, fac: { value: new THREE.Vector2(0, 0) }, time: this.uTime, cut: this.uCut, camP: this.uCamP };
-    if (role === 'glow') return night ? new THREE.MeshBasicMaterial({ vertexColors: true, color: '#d8d0bc' }) : new THREE.MeshLambertMaterial({ vertexColors: true, color: cfg.sunset ? '#c7b9a0' : '#8fa3b8', emissive: cfg.sunset ? '#3a2a14' : '#000000' });
+    const uni = { ao: { value: new THREE.Vector3(k.ao, 0.5, role === 'water' ? 1 : 0) }, fac: { value: new THREE.Vector2(0, 0) }, time: this.uTime };
+    if (role === 'glow') return patchFade(night ? new THREE.MeshBasicMaterial({ vertexColors: true, color: '#d8d0bc' }) : new THREE.MeshLambertMaterial({ vertexColors: true, color: cfg.sunset ? '#c7b9a0' : '#8fa3b8', emissive: cfg.sunset ? '#3a2a14' : '#000000' }));
     if (role === 'beam' || role === 'pool') return new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     if (role === 'water') return patchObject(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.88, emissive: night ? '#0d2a44' : '#123c58' }), uni);
     if (role === 'facade') {
@@ -364,9 +416,9 @@ export class VoragineGame {
     const big = (k) => k.r >= 1.2;
     for (const [id, n] of Object.entries(counts)) {
       const k = KINDS[id], parts = k.build();
-      const list = [];
+      const list = [], fade = new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage);
       parts.forEach((p, pi) => {
-        const geom = p.isBufferGeometry ? p : p.g;
+        const geom = p.isBufferGeometry ? p : p.g; geom.setAttribute('aFade', fade);
         const role = p.isBufferGeometry ? (pi === 0 ? 'base' : k.glow ? 'glow' : 'detail') : p.role;
         if ((role === 'beam' || role === 'pool') && !cfg.night) return;
         const m = new THREE.InstancedMesh(geom, this.matFor(role, k, p.fac), n);
@@ -376,7 +428,7 @@ export class VoragineGame {
         this.scene.add(m);
         list.push({ m, role, pi, pick: !!k.pick?.includes(pi) });
       });
-      this.meshes[id] = { list, n: 0 };
+      this.meshes[id] = { list, n: 0, fade };
     }
     const place = (kind, x, z, rot, s, mover = null) => {
       const k = KINDS[kind], M = this.meshes[kind], i = M.n++;
@@ -396,12 +448,14 @@ export class VoragineGame {
       this.movers.push(place(m.kind, x, z, rot, m.s, m));
     }
     for (const { list } of Object.values(this.meshes)) for (const e of list) { e.m.instanceMatrix.needsUpdate = true; if (e.m.instanceColor) e.m.instanceColor.needsUpdate = true; }
+    this.objs.forEach((ob, i) => { ob.id = i; });
+    this.tall = this.objs.filter((ob) => ob.h >= 5 && ob.r >= 1.1); // what can hide the hole from the camera
     this.totalPts = this.objs.reduce((a, b) => a + b.pts, 0);
     this.eatenPts = 0; this.myPts = 0;
   }
   setMatrix(ob) {
     const M = this.meshes[ob.k.id];
-    if (ob.st === 2) { for (const e of M.list) e.m.setMatrixAt(ob.i, ZERO); M.dirty = true; return; }
+    if (ob.st === 2 || ob.st === 4) { for (const e of M.list) e.m.setMatrixAt(ob.i, ZERO); M.dirty = true; return; }
     if (ob.q && ob.st === 1) { // falling: the orientation turns around the centre of mass
       tmpQ.copy(ob.q);
       tmpV.set(0, ob.h * 0.45, 0).applyQuaternion(tmpQ);
@@ -411,9 +465,25 @@ export class VoragineGame {
       if (ob.lean) { tmpQ2.setFromAxisAngle(tmpA.set(ob.lax, 0, ob.laz), ob.lean); tmpQ.premultiply(tmpQ2); }
       tmpP.set(ob.x, ob.y, ob.z);
     }
-    tmpM.compose(tmpP, tmpQ, tmpS.set(ob.s, ob.s, ob.s));
+    const up = ob.st === 3 ? ob.s * (1 - Math.pow(1 - ob.grow, 3) * Math.cos(ob.grow * 7)) : ob.s; // rising: a springy scale-up
+    tmpM.compose(tmpP, tmpQ, tmpS.set(ob.st === 3 ? ob.s * Math.min(1, 0.4 + ob.grow) : ob.s, Math.max(0.01, up), ob.st === 3 ? ob.s * Math.min(1, 0.4 + ob.grow) : ob.s));
     for (const e of M.list) e.m.setMatrixAt(ob.i, (e.pick && e.pi !== ob.pick) || (e.role === 'beam' && !ob.mover) ? ZERO : tmpM);
     M.dirty = true;
+  }
+  // fade whatever stands between the camera and the player's hole (and a margin round it); a bite keeps more of itself
+  updateOccluders(dt) {
+    const f = this.focus || this.me, C = this.cam.position, on = f && !this.camOverride, k = Math.min(1, dt * 7);
+    const back = on ? Math.max(1, C.z - f.z) : 1, slope = on ? C.y / back : 1, lim = on ? f.r * EAT : 0;
+    for (const ob of this.tall) {
+      let want = 0;
+      if (on && ob.st === 0) {
+        const dz = ob.z - f.z, food = ob.r < lim, R = food ? f.r * 0.45 : f.r * 1.2 + 3.5;
+        if (dz > -ob.r * 0.5 && dz - ob.r < back + 4 && ob.h > (dz - ob.r - R) * slope && Math.abs(ob.x - f.x) < ob.r + R * Math.max(0.35, 1 - dz / back)) want = food ? 0.5 : 0.88;
+      }
+      const v = ob.fade || 0; if (v === want) continue;
+      const n = Math.abs(want - v) < 0.02 ? want : v + (want - v) * k;
+      ob.fade = n; const M = this.meshes[ob.k.id]; M.fade.array[ob.i] = n; M.fade.needsUpdate = true;
+    }
   }
   gridKey(cx, cz) { return cx * 1000 + cz; }
   gridAdd(ob) { const k = ob.gk = this.gridKey(Math.floor(ob.x / CELL), Math.floor(ob.z / CELL)); let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(ob); }
@@ -443,25 +513,25 @@ export class VoragineGame {
   puff(x, z, r, color) {
     const n = Math.min(this.tier === 'low' ? 24 : 60, Math.round(4 + r * 5)), c = new THREE.Color(color);
     for (let k = 0; k < n; k++) {
-      const a = this.rand() * Math.PI * 2, rr = r * (0.4 + this.rand() * 0.8), sp = 2 + this.rand() * (3 + r * 0.6), l = 0.55 + this.rand() * 0.35;
+      const a = this.fxr() * Math.PI * 2, rr = r * (0.4 + this.fxr() * 0.8), sp = 2 + this.fxr() * (3 + r * 0.6), l = 0.55 + this.fxr() * 0.35;
       TC.setRGB(c.r * l + 0.25, c.g * l + 0.23, c.b * l + 0.2);
-      this.fx.emit(x + Math.cos(a) * rr, 0.3 + this.rand() * r * 0.4, z + Math.sin(a) * rr, Math.cos(a) * sp * 0.6, 3 + this.rand() * (4 + r * 0.5), Math.sin(a) * sp * 0.6, TC, 0.45 + Math.min(1.2, r * 0.09) + this.rand() * 0.4, 0.6 + this.rand() * 0.7, 14, 0.9, 0.05, 0.6);
+      this.fx.emit(x + Math.cos(a) * rr, 0.3 + this.fxr() * r * 0.4, z + Math.sin(a) * rr, Math.cos(a) * sp * 0.6, 3 + this.fxr() * (4 + r * 0.5), Math.sin(a) * sp * 0.6, TC, 0.45 + Math.min(1.2, r * 0.09) + this.fxr() * 0.4, 0.6 + this.fxr() * 0.7, 14, 0.9, 0.05, 0.6);
     }
   }
   confetti(x, z, r, n = 110) {
     const cols = ['#ff3d7f', '#ffc928', '#2ee6a6', '#1e90ff', '#8b5cff', '#ffffff', '#ff7b00'];
     for (let i = 0; i < n; i++) {
-      const a = this.rand() * Math.PI * 2, sp = 4 + this.rand() * 6 + r * 0.4;
+      const a = this.fxr() * Math.PI * 2, sp = 4 + this.fxr() * 6 + r * 0.4;
       TC.set(cols[i % cols.length]);
-      this.fx.emit(x + Math.cos(a) * r, 0.5, z + Math.sin(a) * r, Math.cos(a) * sp * 0.5, 10 + this.rand() * 10 + r * 0.6, Math.sin(a) * sp * 0.5, TC, 0.45 + r * 0.035, 2 + this.rand() * 1.2, 7, 1.6);
+      this.fx.emit(x + Math.cos(a) * r, 0.5, z + Math.sin(a) * r, Math.cos(a) * sp * 0.5, 10 + this.fxr() * 10 + r * 0.6, Math.sin(a) * sp * 0.5, TC, 0.45 + r * 0.035, 2 + this.fxr() * 1.2, 7, 1.6);
     }
   }
   firework(x, y, z, color, n = 70, sp = 13) {
     const c = new THREE.Color(color);
     for (let i = 0; i < n; i++) {
-      const u = this.rand() * 2 - 1, t = this.rand() * Math.PI * 2, s = Math.sqrt(1 - u * u), v = sp * (0.75 + this.rand() * 0.3);
-      TC.copy(c).lerp(new THREE.Color('#ffffff'), this.rand() * 0.4);
-      this.glow.emit(x, y, z, s * Math.cos(t) * v, u * v, s * Math.sin(t) * v, TC, 0.45 + sp * 0.025, 1 + this.rand() * 0.6, 6, 1.4, -1e9);
+      const u = this.fxr() * 2 - 1, t = this.fxr() * Math.PI * 2, s = Math.sqrt(1 - u * u), v = sp * (0.75 + this.fxr() * 0.3);
+      TC.copy(c).lerp(new THREE.Color('#ffffff'), this.fxr() * 0.4);
+      this.glow.emit(x, y, z, s * Math.cos(t) * v, u * v, s * Math.sin(t) * v, TC, 0.45 + sp * 0.025, 1 + this.fxr() * 0.6, 6, 1.4, -1e9);
     }
   }
   shockwave(x, z, r, color) {
@@ -483,11 +553,11 @@ export class VoragineGame {
       this.trailT -= dt;
       while (this.trailT <= 0) {
         this.trailT += this.tier === 'low' ? 0.05 : 0.022;
-        const T = this.trail, a = this.rand() * Math.PI * 2, back = me.r * 0.95;
+        const T = this.trail, a = this.fxr() * Math.PI * 2, back = me.r * 0.95;
         const x = me.x - (me.vx / v) * back + Math.cos(a) * me.r * 0.35, z = me.z - (me.vz / v) * back + Math.sin(a) * me.r * 0.35;
-        if (T.id === 'arcobaleno') TC.setHSL((this.clock * 0.6) % 1, 0.95, 0.6); else TC.set(T.colors[(this.rand() * T.colors.length) | 0]);
-        const sys = T.add ? this.glow : this.fx, s = (0.35 + me.r * 0.05) * (T.twinkle ? 0.8 + this.rand() * 0.9 : 1);
-        sys.emit(x, 0.25, z, (this.rand() - 0.5) * 1.5, T.float ? 1.5 + this.rand() * 2.5 : 0.6 + this.rand(), (this.rand() - 0.5) * 1.5, TC, s, 0.55 + this.rand() * 0.5, T.float ? -1.5 : 3, 1.2);
+        if (T.id === 'arcobaleno') TC.setHSL((this.clock * 0.6) % 1, 0.95, 0.6); else TC.set(T.colors[(this.fxr() * T.colors.length) | 0]);
+        const sys = T.add ? this.glow : this.fx, s = (0.35 + me.r * 0.05) * (T.twinkle ? 0.8 + this.fxr() * 0.9 : 1);
+        sys.emit(x, 0.25, z, (this.fxr() - 0.5) * 1.5, T.float ? 1.5 + this.fxr() * 2.5 : 0.6 + this.fxr(), (this.fxr() - 0.5) * 1.5, TC, s, 0.55 + this.fxr() * 0.5, T.float ? -1.5 : 3, 1.2);
       }
     }
     this.fx.update(dt); this.glow.update(dt);
@@ -519,12 +589,16 @@ export class VoragineGame {
     const inner = spots.findIndex(([x, z]) => Math.abs(x) < HALF * 0.6 && Math.abs(z) < HALF * 0.6);
     if (inner > 0) [spots[0], spots[inner]] = [spots[inner], spots[0]];
     const names = [...RIVAL_NAMES].sort(() => sr() - 0.5);
-    const cols = RIVAL_COLORS.filter((c) => c.toLowerCase() !== skin.color.toLowerCase());
-    this.h.push(this.makeHole({ name: 'Tu', color: skin.color, rainbow: skin.rainbow, hue: skin.hue, player: true, x: spots[0][0], z: spots[0][1] }));
-    for (let i = 0; i < this.mode.rivals; i++) this.h.push(this.makeHole({ name: names[i], color: cols[i % cols.length], x: spots[i + 1][0], z: spots[i + 1][1] }));
-    this.me = this.h[0];
+    const N = this.net, taken = (N ? N.looks : [skin.color]).map((c) => c.toLowerCase()), cols = RIVAL_COLORS.filter((c) => !taken.includes(c.toLowerCase()));
+    if (N) N.order.forEach((_, i) => { const h = this.makeHole({ name: i === N.me ? 'Tu' : N.names[i], color: N.looks[i], player: i === N.me, x: spots[i][0], z: spots[i][1] }); h.human = true; h.remote = i !== N.me; this.h.push(h); });
+    else this.h.push(this.makeHole({ name: 'Tu', color: skin.color, rainbow: skin.rainbow, hue: skin.hue, player: true, x: spots[0][0], z: spots[0][1] }));
+    const base = this.h.length, bots = N ? (N.cpu ? 8 - base : 0) : this.mode.rivals;
+    for (let i = 0; i < bots; i++) this.h.push(this.makeHole({ name: names[i], color: cols[i % cols.length], x: spots[i + base][0], z: spots[i + base][1] }));
+    this.h.forEach((h, i) => { h.i = i; });
+    this.me = this.h[N ? N.me : 0];
     this.spots = spots;
   }
+  radius(pts) { return R0 + (this.mode.rivals || this.net ? GROW.vs : GROW.solo) * Math.sqrt(Math.max(0, pts)); }
   makeHole({ name, color, rainbow, hue, player, x, z }) {
     const g = new THREE.Group();
     const mask = new THREE.Mesh(new THREE.CircleGeometry(1, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
@@ -536,10 +610,11 @@ export class VoragineGame {
     const bottom = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', ...stencilIn, fog: false }));
     bottom.position.y = -1; bottom.renderOrder = -1;
     const rim = new THREE.Mesh(new THREE.RingGeometry(1, 1.07, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }));
-    rim.position.y = 0.06;
+    rim.position.y = 0.06; rim.frustumCulled = false;
     const glow = new THREE.Mesh(new THREE.RingGeometry(1.07, 1.35, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false }));
-    glow.position.y = 0.05;
+    glow.position.y = 0.05; glow.frustumCulled = false;
     const band = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.1, 64, 1, 0, Math.PI * 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.55), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+    band.frustumCulled = false;
     // cracked ground around the rim: darker asphalt ring that fades out
     const crackCv = document.createElement('canvas'); crackCv.width = 256; crackCv.height = 8;
     { const c = crackCv.getContext('2d'), gr = c.createLinearGradient(0, 0, 256, 0); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, 256, 8); }
@@ -552,7 +627,7 @@ export class VoragineGame {
     this.scene.add(g);
     const lab = document.createElement('div'); lab.className = 'vg-lab' + (player ? ' me' : ''); lab.style.setProperty('--c', color); lab.innerHTML = player ? `<b>${name}</b>` : `<i class="vg-arr">➤</i><b>${name}</b>`;
     this.$('vg-labels').appendChild(lab);
-    const h = { name, color, rainbow, hue, player: !!player, x, z, vx: 0, vz: 0, pts: 0, r: R0, alive: true, out: false, respawn: 0, g, well, bottom, rim, glow, band, shade, lab, kills: 0, eaten: 0, ai: { t: 0, tx: x, tz: z, wob: this.rand() * 10 }, lvl: 0, depth: 0, pw: null, pulse: 0 };
+    const h = { name, color, rainbow, hue, player: !!player, x, z, vx: 0, vz: 0, pts: 0, r: R0, alive: true, out: false, respawn: 0, g, well, bottom, rim, glow, band, shade, lab, kills: 0, eaten: 0, ai: { t: 0, tx: x, tz: z, wob: this.rand() * 10 }, lvl: 0, depth: 0, pw: null, pulse: 0, combo: 0, lastEat: -9, spawnN: 0 };
     this.applyHoleSize(h);
     return h;
   }
@@ -564,16 +639,23 @@ export class VoragineGame {
     h.g.children[0].scale.setScalar(r);
     h.well.scale.set(r, depth, r);
     h.bottom.scale.setScalar(r); h.bottom.position.y = -depth;
-    h.rim.scale.setScalar(pr); h.glow.scale.setScalar(pr);
+    // rim, halo and light band keep a readable width at every size (a giant hole must not paint the streets violet)
+    const w1 = 0.1 + pr * 0.035, w2 = w1 + 0.34 + pr * 0.07;
+    ring(h.rim, pr, pr + w1); ring(h.glow, pr + w1, pr + w2); ring(h.band, r, r + 0.14 + r * 0.045);
     h.shade?.scale.setScalar(r);
   }
 
   // ---------- power-ups: rare pick-ups on the crossroads
   spawnPower() {
-    const types = Object.keys(POWERS), type = types[(this.rand() * types.length) | 0];
+    const types = Object.keys(POWERS), type = types[(this.powr() * types.length) | 0];
     const free = this.spots.filter(([x, z]) => this.h.every((h) => !h.alive || Math.hypot(h.x - x, h.z - z) > h.r + 22) && this.powers.every((p) => Math.hypot(p.x - x, p.z - z) > 40));
     if (!free.length) return;
-    const [x, z] = free[(this.rand() * free.length) | 0], P = POWERS[type];
+    const [x, z] = free[(this.powr() * free.length) | 0];
+    this.addPower(++this.powerId, type, x, z);
+    this.link?.op('p', this.powerId, POWER_IDS.indexOf(type), Math.round(x * 100), Math.round(z * 100));
+  }
+  addPower(id, type, x, z) {
+    const P = POWERS[type];
     const g = new THREE.Group();
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), new THREE.MeshBasicMaterial({ color: P.color }));
     const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
@@ -581,24 +663,27 @@ export class VoragineGame {
     ring.position.y = 0.1;
     const beamM = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 30, 12, 1, true).translate(0, 15, 0), new THREE.MeshBasicMaterial({ color: P.color, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
     g.add(gem, core, ring, beamM); g.position.set(x, 0, z); this.scene.add(g);
-    this.powers.push({ type, x, z, g, gem, core, ring, t: 0, life: 30 });
+    this.powers.push({ id, type, x, z, g, gem, core, ring, t: 0, life: 30 });
   }
   updatePowers(dt) {
-    this.powerT -= dt;
-    if (this.powerT <= 0) { this.powerT = 17 + this.rand() * 9; if (this.powers.length < 2) this.spawnPower(); }
+    if (!this.guest) this.powerT -= dt;
+    if (this.powerT <= 0) { this.powerT = 17 + this.powr() * 9; if (this.powers.length < 2) this.spawnPower(); }
     for (let i = this.powers.length - 1; i >= 0; i--) {
       const p = this.powers[i]; p.t += dt; p.life -= dt;
       p.gem.position.y = p.core.position.y = 2.4 + Math.sin(p.t * 2.5) * 0.4; p.gem.rotation.y = p.t * 1.8; p.core.rotation.y = -p.t * 2.4;
       const s = Math.min(1, p.t * 3) * (p.life < 3 ? 0.5 + 0.5 * Math.abs(Math.sin(p.t * 8)) : 1); p.g.scale.setScalar(Math.max(0.01, s));
       p.ring.scale.setScalar(1 + Math.sin(p.t * 4) * 0.12);
+      if (this.guest) { if (p.life < -4) this.dropPower(i, null); continue; } // the host says who takes it
       let taker = null;
       for (const h of this.h) if (h.alive && !h.out && Math.hypot(h.x - p.x, h.z - p.z) < h.r + 1.2) { taker = h; break; }
-      if (taker || p.life <= 0) {
-        this.scene.remove(p.g); p.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); this.powers.splice(i, 1);
-        if (taker) this.takePower(taker, p);
-      }
+      if (taker || p.life <= 0) { this.link?.op('t', p.id, taker ? taker.i : -1); this.dropPower(i, taker); }
     }
     for (const h of this.h) if (h.pw) { h.pw.t -= dt; if (h.pw.t <= 0) { h.pw = null; if (h.player) this.sfx.whoosh(); } }
+  }
+  dropPower(i, taker) {
+    const p = this.powers[i];
+    this.scene.remove(p.g); p.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); this.powers.splice(i, 1);
+    if (taker) this.takePower(taker, p);
   }
   takePower(h, p) {
     const P = POWERS[p.type];
@@ -638,7 +723,7 @@ export class VoragineGame {
     this.onLeave = (e) => { if (e.pointerType === 'mouse') this.pointer = null; };
     cv.addEventListener('pointermove', this.onPM); cv.addEventListener('pointerdown', this.onPD);
     window.addEventListener('pointerup', this.onPU); window.addEventListener('pointercancel', this.onPU); cv.addEventListener('pointerleave', this.onLeave);
-    this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
+    this.onVis = () => { if (document.hidden && !this.paused && !this.over && !this.net) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.$('vg-pausebtn').addEventListener('click', () => this.togglePause());
     this.root.classList.add('dz-root');
@@ -669,6 +754,7 @@ export class VoragineGame {
     if (this.paused) d[2] = 0;
   }
   inputDir() {
+    if (this.paused) return [0, 0, 0]; // online the match goes on behind the menu
     let x = 0, z = 0;
     const K = this.keys;
     if (K.has('KeyW') || K.has('ArrowUp')) z -= 1; if (K.has('KeyS') || K.has('ArrowDown')) z += 1;
@@ -701,7 +787,7 @@ export class VoragineGame {
     for (const h of this.h) {
       if (!h.alive) continue;
       h.glow.material.opacity = 0.18 + Math.sin(t * 3 + h.r) * 0.06 + (h.player ? 0.06 : 0) + (h.pw ? 0.2 + Math.sin(t * 12) * 0.08 : 0);
-      if (h.band) { h.band.rotation.y = -t * (h.pw ? 4.5 : 1.6); h.band.scale.setScalar(h.r); h.band.position.set(0, 0.07, 0); }
+      if (h.band) { h.band.rotation.y = -t * (h.pw ? 4.5 : 1.6); h.band.position.set(0, 0.07, 0); }
       if (h.pw) { const c = POWERS[h.pw.type].color; h.band.material.color.set(c); } else if (h.bandC !== false) { h.band.material.color.set(h.color).lerp(TC.set('#ffffff'), 0.55); }
     }
   }
@@ -720,13 +806,12 @@ export class VoragineGame {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
     if (!this.over) this.pollPad();
-    if (!this.paused && !this.over) this.step(dt);
+    if ((!this.paused || this.net) && !this.over) this.step(dt);
     else if (this.over) this.updateFx(dt);
     this.updateCamera(dt);
     this.flush();
     if (this.sky) this.sky.position.copy(this.cam.position);
-    if (this.me?.alive && !this.camOverride) this.uCut.value.set(this.me.x, 0, this.me.z, this.me.r); else this.uCut.value.w = 0;
-    this.uCamP.value.copy(this.cam.position);
+    this.updateOccluders(dt);
     this.animateRims(now / 1000);
     this.updateSnow(dt);
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.cam);
@@ -746,34 +831,48 @@ export class VoragineGame {
     }
     // countdown
     if (this.count > 0) {
-      const before = Math.ceil(this.count); this.count -= dt; const after = Math.ceil(this.count);
       const el = this.$('vg-count');
+      if (this.link && !this.link.ready()) { // online: wait for every player to have the city on screen
+        if (!this._wait) { this._wait = true; el.classList.add('wait'); el.textContent = 'Si aspettano gli altri…'; }
+        this.link.update(dt); this.animateMovers(dt); this.updateHud(dt); return;
+      }
+      if (this._wait) { this._wait = false; el.classList.remove('wait'); el.textContent = ''; }
+      this.hint(true);
+      const before = Math.ceil(this.count); this.count -= dt; const after = Math.ceil(this.count);
       if (after !== before || !el.textContent) { el.textContent = after > 0 ? after : 'Via!'; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); this.sfx.beep(after <= 0); }
-      if (this.count <= 0) setTimeout(() => { if (el) el.textContent = ''; }, 700);
+      if (this.count <= 0) { setTimeout(() => { if (el) el.textContent = ''; }, 700); this.later(4, () => this.hint(false)); }
+      this.link?.update(dt);
       this.animateMovers(dt);
       this.updateHud(dt);
       return;
     }
     this.time -= dt;
+    if (this.guest) this.link.pull(dt); // clock, points and the other holes from the host
     this.animateMovers(dt);
     this.moveHoles(dt);
     this.suction(dt);
     this.eat(dt);
+    this.regrow(dt);
     this.updateFalling(dt);
     this.updatePowers(dt);
     this.updateFx(dt);
     this.updateHud(dt);
+    this.link?.update(dt);
+    if (this.guest) return; // the host blows the whistle
     if (this.time <= 0) this.finish('time');
     else if (this.o.mode === 'battaglia' && this.h.filter((h) => !h.out).length <= 1) this.finish('last');
+    else if (this.net && this.o.mode === 'battaglia' && this.h.every((h) => !h.human || h.out)) { this.allOutT = (this.allOutT || 0) + dt; if (this.allOutT > 1.4) this.finish('eaten'); }
     else if (this.o.mode === 'solitaria' && this.eatenPts >= this.totalPts * 0.985) this.finish('all');
   }
+  // every mover's place is a function of the match clock, so traffic is the same on every device
   animateMovers(dt) {
+    this.moveT += dt;
+    const lim = HALF + ROAD / 2 + 4;
     for (const ob of this.movers) {
-      if (ob.st !== 0) continue;
-      const m = ob.mover;
-      m.t += m.dir * m.speed * dt;
-      const lim = HALF + ROAD / 2 + 4;
-      if (m.t > lim) m.t = -lim; else if (m.t < -lim) m.t = lim;
+      if (ob.st !== 0 && ob.st !== 4) continue;
+      const m = ob.mover; m.t0 ??= m.t;
+      const w = m.t0 + m.dir * m.speed * this.moveT + lim, last = m.t; m.t = w - Math.floor(w / (2 * lim)) * 2 * lim - lim;
+      if (ob.st === 4) { if (Math.abs(m.t - last) < lim) continue; ob.st = 0; } // eaten traffic comes back from the edge of town
       if (m.axis === 'x') { ob.x = m.t; ob.z = m.line; } else { ob.x = m.line; ob.z = m.t; }
       if (ob.k.id === 'person') ob.y = Math.abs(Math.sin(m.t * 3.2)) * 0.08;
       this.setMatrix(ob);
@@ -783,15 +882,35 @@ export class VoragineGame {
   moveHoles(dt) {
     for (const h of this.h) {
       if (h.out) continue;
-      if (!h.alive) { h.respawn -= dt; if (h.respawn <= 0) this.respawn(h); continue; }
+      if (!h.alive) { h.respawn -= dt; if (h.respawn <= 0 && !this.guest) this.respawn(h); continue; }
       let dx = 0, dz = 0, amt = 0;
+      if (h.remote || (this.guest && !h.player)) { this.moveRemote(h, dt); continue; }
       if (h.player && !this.autopilot) [dx, dz, amt] = this.inputDir();
       else[dx, dz, amt] = this.think(h, dt, h.player ? STRONG : this.diff);
       const sp = (7.8 + h.r * 0.3) * (h.player ? 1 : this.diff.speed) * (h.pw?.type === 'speed' ? 1.45 : 1);
       const k = 1 - Math.exp(-dt * 7);
       h.vx += (dx * amt * sp - h.vx) * k; h.vz += (dz * amt * sp - h.vz) * k;
       h.x = Math.max(-BOUND, Math.min(BOUND, h.x + h.vx * dt)); h.z = Math.max(-BOUND, Math.min(BOUND, h.z + h.vz * dt));
-      const target = radiusOf(h.pts) * (h.pw?.type === 'size' ? 1.3 : 1);
+      this.settle(h, dt);
+    }
+  }
+  // a hole driven from another device: ease towards its last known place (the host also caps the speed)
+  moveRemote(h, dt) {
+    const n = h.net;
+    if (n) {
+      const age = Math.min(0.2, (performance.now() - n.at) / 1000), gx = n.x + (n.vx || 0) * age, gz = n.z + (n.vz || 0) * age;
+      const dx = gx - h.x, dz = gz - h.z, d = Math.hypot(dx, dz);
+      const cap = this.guest ? Infinity : (7.8 + h.r * 0.3) * (h.pw?.type === 'speed' ? 1.45 : 1) * 1.7 * dt, mv = Math.min(d * (1 - Math.exp(-dt * 16)), cap);
+      const mx = d > 1e-4 ? (dx / d) * mv : 0, mz = d > 1e-4 ? (dz / d) * mv : 0;
+      h.x = Math.max(-BOUND, Math.min(BOUND, h.x + mx)); h.z = Math.max(-BOUND, Math.min(BOUND, h.z + mz));
+      if (dt > 0) { h.vx = mx / dt; h.vz = mz / dt; }
+    } else h.vx = h.vz = 0;
+    this.settle(h, dt);
+  }
+  // size, shield, looks and the magnet of a hole that has just moved
+  settle(h, dt) {
+    {
+      const target = this.radius(h.pts) * (h.pw?.type === 'size' ? 1.3 : 1);
       h.r += (target - h.r) * (1 - Math.exp(-dt * 3.5));
       h.pulse = Math.max(0, (h.pulse || 0) - dt * 4);
       if (h.shield > 0) { h.shield -= dt; h.g.visible = h.shield <= 0 || Math.sin(this.clock * 18) > -0.3; }
@@ -812,7 +931,11 @@ export class VoragineGame {
   }
   respawn(h) {
     const free = this.spots.map(([x, z]) => ({ x, z, d: Math.min(...this.h.filter((o) => o !== h && o.alive).map((o) => Math.hypot(o.x - x, o.z - z) - o.r)) })).sort((a, b) => b.d - a.d)[0];
-    h.x = free.x; h.z = free.z; h.vx = h.vz = 0; h.alive = true; h.r = radiusOf(h.pts) * 0.6; h.g.visible = true; h.lab.style.display = ''; h.pw = null;
+    this.link?.op('r', h.i, Math.round(free.x * 100), Math.round(free.z * 100), h.spawnN + 1);
+    this.placeHole(h, free.x, free.z);
+  }
+  placeHole(h, x, z) {
+    h.x = x; h.z = z; h.vx = h.vz = 0; h.net = null; h.spawnN++; h.alive = true; h.r = this.radius(h.pts) * 0.6; h.g.visible = true; h.lab.style.display = ''; h.pw = null;
     h.ai.t = 0; h.shield = 3; this.applyHoleSize(h);
     if (h.player) this.toast('Sei di nuovo in gioco! Protetto per 3 secondi');
   }
@@ -845,6 +968,7 @@ export class VoragineGame {
         if (s > bs) { bs = s; best = { x: ob.x, z: ob.z }; }
       }
       for (const p of this.powers) { const d = Math.hypot(p.x - h.x, p.z - h.z); if (d < 60 && R() < 0.4 + smart * 0.5) { const s = (6 + h.r * 2) / (d + 6); if (s > bs) { bs = s; best = { x: p.x, z: p.z }; } } }
+      ai.prey = null; // a prey that got away (or outgrew us) is forgotten
       if (!best) { if (Math.hypot(ai.tx - h.x, ai.tz - h.z) < 6 || ai.wander === undefined) { const s = this.spots[(R() * this.spots.length) | 0]; ai.tx = s[0]; ai.tz = s[1]; ai.wander = 1; } }
       else { ai.tx = best.x; ai.tz = best.z; ai.prey = best.hole || null; ai.wander = undefined; }
     }
@@ -891,12 +1015,13 @@ export class VoragineGame {
   eat() {
     const q = this._e || (this._e = []);
     for (const h of this.h) {
-      if (!h.alive || h.out) continue;
+      if (!h.alive || h.out || (this.guest && !h.player)) continue;
       const lim = h.r * EAT;
       this.query(h.x, h.z, h.r + 1, q);
       for (let i = 0; i < q.length; i++) this.tryEat(h, q[i], lim);
       for (const ob of this.movers) if (ob.st === 0) this.tryEat(h, ob, lim);
     }
+    if (this.guest) return;
     // holes swallowing holes
     for (const a of this.h) {
       if (!a.alive || a.out) continue;
@@ -912,6 +1037,16 @@ export class VoragineGame {
     const dx = ob.x - h.x, dz = ob.z - h.z;
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d + ob.r * 0.4 > h.r) return;
+    this.swallow(h, ob);
+    if (this.guest) ob.pred = this.clock; // shown at once; the host's word follows (see checkBites)
+    else this.link?.op('e', ob.id, h.i);
+  }
+  // guest: a bite the host never confirmed goes back where it was
+  checkBites() { for (const ob of this.objs) if (ob.pred && this.clock - ob.pred > 2.5) { ob.pred = 0; this.restore(ob, false); } }
+  // an object goes down h: the fall, the points, and the fuss when it is the player's
+  swallow(h, ob) {
+    const dx = ob.x - h.x, dz = ob.z - h.z, d = Math.sqrt(dx * dx + dz * dz);
+    if (ob.st === 3) { const i = this.rising.indexOf(ob); if (i >= 0) this.rising.splice(i, 1); ob.grow = 1; }
     ob.st = 1; ob.hole = h; ob.ft = 0; ob.hits = 0;
     // start the tumble from the current pose: it keeps leaning in and spins as it drops
     tmpE.set(0, ob.rot, 0); ob.q = (this._qPool.pop() || new THREE.Quaternion()).setFromEuler(tmpE);
@@ -920,39 +1055,40 @@ export class VoragineGame {
     ob.cy = ob.y + ob.h * 0.45;
     const m = ob.mover, mv = m ? m.dir * m.speed : 0;
     ob.vx = m && m.axis === 'x' ? mv : 0; ob.vz = m && m.axis === 'z' ? mv : 0;
-    ob.vy = ob.h < 3 ? 1.5 + this.rand() * 2 : 0; // small things pop up as they get sucked in
+    ob.vy = ob.h < 3 ? 1.5 + this.fxr() * 2 : 0; // small things pop up as they get sucked in
     const dl = d || 1, toX = -dx / dl, toZ = -dz / dl;
-    const spin = (1.6 + 4 / (ob.h + 1)) * (0.8 + this.rand() * 0.5);
-    ob.w = (this._wPool.pop() || new THREE.Vector3()).set(toZ * spin + (this.rand() - 0.5) * 0.8, (this.rand() - 0.5) * 2.5, -toX * spin + (this.rand() - 0.5) * 0.8);
+    const spin = (1.6 + 4 / (ob.h + 1)) * (0.8 + this.fxr() * 0.5);
+    ob.w = (this._wPool.pop() || new THREE.Vector3()).set(toZ * spin + (this.fxr() - 0.5) * 0.8, (this.fxr() - 0.5) * 2.5, -toX * spin + (this.fxr() - 0.5) * 0.8);
     this.wobbling.delete(ob); ob.lean = 0;
     // combo: a quick string of gulps is worth a little more
     const now = this.mode.time - this.time;
     // combo: a quick string of real bites (pedestrians and props keep it alive but don't count)
-    if (h.player) { const alive = now - (this.lastEat ?? -9) < 1.1; if (ob.pts >= 1) this.combo = alive ? (this.combo || 0) + 1 : 1; else if (!alive) this.combo = 0; this.lastEat = now; }
-    const bonus = h.player ? 1 + Math.min(25, (this.combo || 1) - 1) * 0.01 : 1;
+    const alive = now - h.lastEat < 1.1; if (ob.pts >= 1) h.combo = alive ? h.combo + 1 : 1; else if (!alive) h.combo = 0; h.lastEat = now;
+    const bonus = h.player || h.human ? 1 + Math.min(25, Math.max(0, h.combo - 1)) * 0.01 : 1;
     const dbl = this.time <= 15 ? 2 : 1; // the last 15 seconds: everything is worth double (the city % is not)
-    h.pts += ob.pts * bonus * dbl; h.eaten++;
+    if (!this.guest) h.pts += ob.pts * bonus * dbl;
+    h.eaten++; ob.goneT = this.clock;
     this.eatenPts += ob.pts;
     h.pulse = Math.min(1, (h.pulse || 0) + Math.min(1, ob.r / (h.r * 0.6)));
     if (ob.r >= 1.2 && Math.hypot(ob.x - this.me.x, ob.z - this.me.z) < 90) this.puff(ob.x, ob.z, Math.min(ob.r, 14), ob.k.r > 4 ? '#b8ad9c' : '#8f8678');
     if (h.player) {
       this.myPts += ob.pts;
-      this.stats.bestCombo = Math.max(this.stats.bestCombo || 0, this.combo);
+      this.stats.bestCombo = Math.max(this.stats.bestCombo, h.combo);
       this.stats.eaten++;
       this.stats.kinds[ob.k.id] = (this.stats.kinds[ob.k.id] || 0) + 1;
       if (!this.stats.big || ob.pts > this.stats.big.pts) this.stats.big = ob;
-      this.popAcc += ob.pts * 10 * dbl;
+      this.popAcc += ob.pts * bonus * 10 * dbl;
       this.sfx.gulp(Math.min(1, ob.r / 12), ob.k);
       // screen shake scaled by how big the bite is for this hole
       const rel = ob.r / Math.max(1, h.r);
       if (rel > 0.3) this.shake = Math.min(1.2, this.shake + rel * 0.55 * Math.min(1.6, ob.r / 4));
       // slow motion only for a bite that is huge for THIS hole; a repeat inside the cooldown gets a short beat
-      if ((BIG.has(ob.k.id) || ob.r >= 9) && !this.slow && ob.r / h.r > 0.45) {
+      if ((BIG.has(ob.k.id) || ob.r >= 9) && !this.slow && !this.net && ob.r / h.r > 0.45) {
         const repeat = this.clock - this.lastBig < 7;
         this.lastBig = this.clock; this.bigMoment(ob, repeat);
       }
       this.progress('eat', 1, ob.k.id);
-      this.progress('combo', this.combo);
+      this.progress('combo', h.combo);
       this.progress('pct', (this.myPts / this.totalPts) * 100);
     }
   }
@@ -967,20 +1103,23 @@ export class VoragineGame {
     this.later(0.35, () => this.puff(ob.x, ob.z, Math.min(ob.r, 16), '#a89c88'));
   }
   swallowHole(a, b) {
-    a.pts += b.pts * 0.5 + 8; a.kills++;
+    const gain = b.pts * 0.5 + 8; // (before the victim is halved: the popup shows what was really won)
+    if (!this.guest) a.pts += gain;
+    this.link?.op?.('s', a.i, b.i);
+    a.kills++;
     b.alive = false; b.g.visible = false; b.lab.style.display = 'none'; b.pw = null;
-    if (this.mode.respawn) { b.respawn = 3; b.pts *= 0.5; }
+    if (this.mode.respawn) { b.respawn = 3; if (!this.guest) b.pts *= 0.5; }
     else { b.out = true; b.outAt = this.mode.time - this.time; }
     const near = Math.hypot(b.x - this.me.x, b.z - this.me.z) < 110;
     if (near) { this.shockwave(b.x, b.z, b.r, b.color); this.firework(b.x, 1.5, b.z, b.color, a.player ? 120 : 50, 10 + b.r); this.puff(b.x, b.z, b.r + 2, '#9a8f7e'); }
     if (a.player) {
-      this.stats.holes++; this.sfx.eatHole(); this.toast(`Hai divorato ${b.name}!`); this.popAcc += (b.pts * 0.5 + 8) * 10; this.shake = 1.2; this.flash(b.color);
+      this.stats.holes++; this.sfx.eatHole(); this.toast(`Hai divorato ${b.name}!`); this.popAcc += gain * 10; this.shake = 1.2; this.flash(b.color);
       this.later(0.25, () => this.firework(b.x + 4, 14 + a.r, b.z - 3, '#ffffff', 60, 12));
       this.progress('rival', 1);
     } else if (b.player) { this.stats.deaths = (this.stats.deaths || 0) + 1; this.sfx.lost(); this.flash('#ff2040'); this.shake = 1; this.toast(this.mode.respawn ? `${a.name} ti ha inghiottito! Riparti tra 3 secondi…` : `${a.name} ti ha inghiottito!`, true); }
-    else { this.sfx.rivalGone(); if (!near) this.feed(`${a.name} ha divorato ${b.name}`, a.color); }
+    else { this.sfx.rivalGone(); if (!near || this.net) this.feed(`${a.name} ha divorato ${b.name}`, a.color); }
     // game time (paused with the game, dropped by destroy): a quit or a restart in this beat must not end the old match
-    if (b.player && !this.mode.respawn) this.later(1.4, () => this.finish('eaten'));
+    if (b.player && !this.mode.respawn && !this.net) this.later(1.4, () => this.finish('eaten'));
   }
   // a small log line (rival vs rival far away, out of sight): fades after a few seconds, never more than three
   feed(text, color) {
@@ -1009,16 +1148,43 @@ export class VoragineGame {
         const nx = -dx / (d || 1), nz = -dz / (d || 1), vn = ob.vx * nx + ob.vz * nz;
         if (vn > 0) {
           ob.vx -= vn * nx * 1.45; ob.vz -= vn * nz * 1.45; ob.vy *= 0.6; ob.hits++;
-          ob.w.x += (this.rand() - 0.5) * 6; ob.w.z += (this.rand() - 0.5) * 6; ob.w.y += (this.rand() - 0.5) * 3;
+          ob.w.x += (this.fxr() - 0.5) * 6; ob.w.z += (this.fxr() - 0.5) * 6; ob.w.y += (this.fxr() - 0.5) * 3;
         }
         const k = (h.r - ext) / (d || 1); if (k < 1 && k > 0) { ob.x = h.x - dx * k; ob.z = h.z - dz * k; }
       }
       const wl = ob.w.length();
       if (wl > 1e-4) { tmpQ2.setFromAxisAngle(tmpA.copy(ob.w).divideScalar(wl), wl * dt); ob.q.premultiply(tmpQ2); }
       ob.w.multiplyScalar(Math.exp(-dt * 0.4));
-      if (ob.cy < -(Math.min(h.depth - 1, ob.h * 1.15 + 5))) { ob.st = 2; this._qPool.push(ob.q); this._wPool.push(ob.w); ob.q = null; ob.w = null; F[fi] = F[F.length - 1]; F.pop(); }
+      if (ob.cy < -(Math.min(h.depth - 1, ob.h * 1.15 + 5))) { ob.st = 2; this._qPool.push(ob.q); this._wPool.push(ob.w); ob.q = null; ob.w = null; F[fi] = F[F.length - 1]; F.pop(); if (this.mode.rivals && !this.guest && !NO_REGROW.has(ob.k.id)) this.regrowing.push({ ob, t: REGROW.wait + ob.r * REGROW.every }); }
       this.setMatrix(ob);
     }
+  }
+
+  // against rivals the city heals: what was eaten rises again after a while, away from every mouth, so the
+  // double-points finale still has something to fight for (alone the city % must only go up)
+  regrow(dt) {
+    const L = this.regrowing;
+    for (let i = L.length - 1; i >= 0; i--) {
+      const e = L[i]; e.t -= dt; if (e.t > 0) continue;
+      const ob = e.ob;
+      if (!ob.mover && this.h.some((h) => h.alive && !h.out && Math.hypot(h.x - ob.ox, h.z - ob.oz) < h.r + ob.r + 9)) { e.t = 2; continue; }
+      L[i] = L[L.length - 1]; L.pop();
+      this.restore(ob); this.link?.op('g', ob.id);
+    }
+    if (this.guest && (this.biteT = (this.biteT || 0) - dt) <= 0) { this.biteT = 0.5; this.checkBites(); }
+    for (let i = this.rising.length - 1; i >= 0; i--) {
+      const ob = this.rising[i]; ob.grow = Math.min(1, ob.grow + dt / REGROW.rise);
+      if (ob.grow >= 1) { ob.st = 0; this.rising[i] = this.rising[this.rising.length - 1]; this.rising.pop(); }
+      this.setMatrix(ob);
+    }
+  }
+  restore(ob, anim = true) {
+    const f = this.falling.indexOf(ob); if (f >= 0) { this.falling[f] = this.falling[this.falling.length - 1]; this.falling.pop(); }
+    ob.q = null; ob.w = null; ob.lean = 0; ob.y = 0; ob.hole = null; ob.pred = 0;
+    if (ob.mover) { ob.st = 4; return; } // waits for its next lap
+    ob.x = ob.ox; ob.z = ob.oz; this.gridMove(ob);
+    if (anim) { ob.st = 3; ob.grow = 0.02; if (!this.rising.includes(ob)) this.rising.push(ob); if (ob.r >= 3 && Math.hypot(ob.x - this.me.x, ob.z - this.me.z) < 70) this.puff(ob.x, ob.z, Math.min(ob.r, 8), '#b8ad9c'); } else ob.st = 0;
+    this.setMatrix(ob);
   }
 
   // ---------- missions
@@ -1044,9 +1210,11 @@ export class VoragineGame {
   }
 
   // ---------- camera, HUD, labels
+  // out of an online battle: watch the biggest hole left
+  watching() { return this.net && this.me.out ? this.ranking().find((h) => !h.out && h.alive) || this.me : this.me; }
   updateCamera(dt, snap) {
     if (this.camOverride) { this.camOverride(this.cam); return; } // key art / photo tools
-    const me = this.me, r = me.r;
+    const me = this.focus = this.watching(), r = me.r;
     const portrait = this.cam.aspect < 0.9 ? 1.35 : 1;
     const zoom = this.slow ? 0.93 : 1;
     this.punch = Math.max(0, (this.punch || 0) - dt * 1.5);
@@ -1084,7 +1252,7 @@ export class VoragineGame {
       // off screen: pin to the edge, pointing towards it (danger if bigger, prey if smaller)
       let x = tmpV.x, y = tmpV.y; if (tmpV.z > 1) { x = -x; y = -y; }
       const k = 1 / Math.max(Math.abs(x), Math.abs(y), 1e-3);
-      let px = Math.min(w - m - 20, Math.max(m + 20, ((x * k + 1) / 2) * w)), py = Math.min(hgt - m - 30, Math.max(m + 70, ((1 - y * k) / 2) * hgt));
+      let px = Math.min(w - m - 20, Math.max(m + 20, ((x * k + 1) / 2) * w)), py = Math.min(hgt - m - (this.compact ? 84 : 30), Math.max(m + 70, ((1 - y * k) / 2) * hgt));
       // keep clear of the minimap and the leaderboard
       for (const R of this._rects) if (px > R.l && px < R.r && py > R.t && py < R.b) py = R.t > hgt / 2 ? R.t : R.b;
       const d = Math.hypot(h.x - this.me.x, h.z - this.me.z);
@@ -1099,8 +1267,8 @@ export class VoragineGame {
     const me = this.me;
     const ce = this.$('vg-combo');
     if (ce) {
-      const live = this.combo >= 5 && (this.mode.time - this.time) - (this.lastEat ?? -9) < 0.9;
-      if (live) { const t = `Combo x${this.combo}`; if (ce.textContent !== t) { ce.textContent = t; ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); } }
+      const live = me.combo >= 5 && (this.mode.time - this.time) - me.lastEat < 0.9;
+      if (live) { const t = `Combo x${me.combo}`; if (ce.textContent !== t) { ce.textContent = t; ce.classList.remove('pop'); void ce.offsetWidth; ce.classList.add('pop'); } }
       ce.classList.toggle('on', live);
     }
     const t = Math.max(0, Math.ceil(this.time));
@@ -1132,7 +1300,7 @@ export class VoragineGame {
         // size-up punch: a short zoom-out and a double ring shockwave from the rim
         this.punch = 1; this.shockwave(me.x, me.z, me.r * 1.05, '#ffffff'); this.later(0.14, () => this.shockwave(this.me.x, this.me.z, this.me.r * 1.05, this.me.color));
         const cols = ['#ffc928', '#ff3d7f', '#2ee6a6', '#1e90ff'];
-        for (let i = 0; i < 3; i++) this.later(0.15 + i * 0.22, () => { const a = this.rand() * Math.PI * 2; this.firework(this.me.x + Math.cos(a) * this.me.r * 1.2, 12 + this.me.r * 1.6 + this.rand() * 6, this.me.z + Math.sin(a) * this.me.r * 1.2 - this.me.r * 0.5, cols[(i + lvl) % cols.length], 60, 9 + this.me.r * 0.3); });
+        for (let i = 0; i < 3; i++) this.later(0.15 + i * 0.22, () => { const a = this.fxr() * Math.PI * 2; this.firework(this.me.x + Math.cos(a) * this.me.r * 1.2, 12 + this.me.r * 1.6 + this.fxr() * 6, this.me.z + Math.sin(a) * this.me.r * 1.2 - this.me.r * 0.5, cols[(i + lvl) % cols.length], 60, 9 + this.me.r * 0.3); });
       }
       me.lvl = lvl;
       this.progress('level', lvl);
@@ -1180,6 +1348,12 @@ export class VoragineGame {
       g.fillStyle = '#000'; g.fill(); g.lineWidth = h.player ? 2.5 : 1.5; g.strokeStyle = h.player ? '#fff' : h.color; g.stroke();
     }
   }
+  // first matches: how to move and what to do, under the countdown
+  hint(on) {
+    const el = this.$('vg-hint'); if (!el || !this.o.hint) return;
+    if (on && !el.textContent) el.textContent = `${matchMedia('(pointer: coarse)').matches ? 'Trascina il dito per muoverti' : 'Muovi il mouse o usa WASD'}: inghiotti ciò che è più piccolo di te`;
+    el.classList.toggle('on', on);
+  }
   toast(text, bad) {
     const el = this.$('vg-toast'); if (!el) return;
     el.textContent = text; el.classList.toggle('bad', !!bad); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
@@ -1189,6 +1363,7 @@ export class VoragineGame {
   finish(why) {
     if (this.over || this.dead) return;
     this.over = true; this.root.classList.remove('dz-root');
+    if (this.net?.host) this.link.end({ why, R: this.h.map((h) => [Math.round(h.pts * 10), h.out ? 1 : 0, h.outAt || 0]) });
     const rank = this.ranking(), me = this.me;
     const pos = rank.indexOf(me) + 1;
     const score = Math.round(me.pts * 10);
@@ -1199,9 +1374,9 @@ export class VoragineGame {
     const mCoins = missions.filter((m) => m.done).reduce((a, m) => a + m.coins, 0);
     const coins = Math.round(Math.sqrt(score) / 2) + stars * 8 + this.stats.holes * 5 + mCoins;
     this.sfx.end(pos === 1 || stars >= 2);
-    if (pos === 1 || stars >= 3) { this.confetti(me.x, me.z, me.r, 160); for (let i = 0; i < 5; i++) this.later(i * 0.2, () => this.firework(me.x + (this.rand() - 0.5) * 30, 18 + me.r * 1.5, me.z - 10 + (this.rand() - 0.5) * 20, ['#ffc928', '#ff3d7f', '#2ee6a6', '#1e90ff', '#ffffff'][i], 80, 12)); }
+    if (pos === 1 || stars >= 3) { this.confetti(me.x, me.z, me.r, 160); for (let i = 0; i < 5; i++) this.later(i * 0.2, () => this.firework(me.x + (this.fxr() - 0.5) * 30, 18 + me.r * 1.5, me.z - 10 + (this.fxr() - 0.5) * 20, ['#ffc928', '#ff3d7f', '#2ee6a6', '#1e90ff', '#ffffff'][i], 80, 12)); }
     this.o.onEnd?.({
-      why, pos, of: this.h.length, score, stars, coins, mCoins, pct, mine, mode: this.o.mode, city: this.o.city, daily: this.o.daily?.key || null,
+      why, pos, of: this.h.length, score, stars, coins, mCoins, pct, mine, mode: this.o.mode, city: this.o.city, daily: this.o.daily?.key || null, online: !!this.net,
       eaten: this.stats.eaten, holes: this.stats.holes, combo: this.stats.bestCombo || 0, big: this.stats.big?.k?.label || '', radius: me.r, missions, powers: this.stats.powers,
       ranking: rank.map((h) => ({ name: h.name, color: h.color, score: Math.round(h.pts * 10), player: h.player, out: h.out })),
     });
@@ -1212,7 +1387,7 @@ export class VoragineGame {
   updateDust(dt) { this.updateFx(dt); }
 
   destroy() {
-    this.dead = true; cancelAnimationFrame(this.raf);
+    this.dead = true; cancelAnimationFrame(this.raf); clearInterval(this.bgT); this.link?.dispose(); this.link = null;
     window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true);
     window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
     document.removeEventListener('visibilitychange', this.onVis);

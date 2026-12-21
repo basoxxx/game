@@ -7,6 +7,7 @@ import { sfx } from '../ui/audio.js';
 import { listSaves } from '../engine/state.js';
 import { introSeen } from './intro-flag.js';
 import { vgLoad, vgBestOverall } from '../voragine/store.js';
+import { dailySpec as vgDaily, MODES as VG_MODES } from '../voragine/meta.js';
 import { ordaLoad, ordaStars } from '../orda/store.js';
 import { launcherModes, dailyStatus as ordaDaily } from '../orda/modes-entries.js';
 import { baseDesc, baseSummary } from '../orda/base/badge.js';
@@ -101,13 +102,15 @@ export const GAMES = [
     id: 'voragine', category: 'Arcade', section: 'Voragine', title: 'Voragine', genre: 'Arcade · città', accent: '#8b5cff',
     desc: 'Sei una voragine che si apre in città: inghiotti tutto ciò che è più piccolo di te, cresci e divora le voragini rivali.',
     stat: () => { const p = vgLoad(); const b = vgBestOverall(p); return b ? `Record ${b.toLocaleString('it-IT')} punti · ${p.games} partite` : '2 minuti, 7 città e 26 missioni da divorare'; },
-    tags: ['arcade', 'città', 'voragine', 'battaglia'], players: { local: [1, 1] },
+    tags: ['arcade', 'città', 'voragine', 'battaglia', 'io'], players: { local: [1, 1], online: [2, 6] }, online: true,
     achievements: [{ id: 'p10', name: 'Fame nera', desc: 'Apri Voragine 10 volte', plays: 10 }, { id: 'w10', name: 'Divoratrice', desc: 'Vinci 10 partite', wins: 10 }],
+    daily: () => { const d = vgDaily(), p = vgLoad(); return { name: `Sfida del giorno · ${VG_MODES[d.mode].name}`, done: p.daily?.key === d.key && !!p.daily.done, go: () => App.go('voragine', { from: 'launcher', daily: 1 }) }; },
     play: () => App.go('voragine', { from: 'launcher' }),
     modes: [
       { id: 'quick', icon: 'play', name: 'Gioca subito', desc: () => { const p = vgLoad(); return `Ultima scelta: ${({ classica: 'Classica', battaglia: 'Battaglia', solitaria: 'Solitaria' })[p.mode] || 'Classica'}`; }, go: () => App.go('voragine', { from: 'launcher', quick: 1 }), tag: 'Via!' },
       { id: 'classica', icon: 'trophy', name: 'Classica', desc: '2 minuti contro 7 voragini rivali.', go: () => App.go('voragine', { from: 'launcher', mode: 'classica' }) },
       { id: 'battaglia', icon: 'burst', name: 'Battaglia', desc: 'Chi viene inghiottito è fuori. Resta l’ultima.', go: () => App.go('voragine', { from: 'launcher', mode: 'battaglia' }) },
+      { id: 'online', icon: 'globe', name: 'Online', desc: 'Da 2 a 6 giocatori nella stessa città: crea una stanza o entra con un codice.', go: () => App.go('voragine', { from: 'launcher' }) },
       { id: 'solitaria', icon: 'target', name: 'Solitaria', desc: 'Divora la città da sola: percentuale e stelle.', go: () => App.go('voragine', { from: 'launcher', mode: 'solitaria' }) },
     ],
   },
