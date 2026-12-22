@@ -11,7 +11,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { Sim } from './sim.js';
+import { Sim, MIN_BOOST } from './sim.js';
 import { SpHost, SpGuest } from './online.js';
 import { ARENAS, MODES, POWERS, skinColors, patternColor, matchCoins, matchStars } from './meta.js';
 import { buildArena } from './arena.js';
@@ -24,6 +24,8 @@ const hexRGB = (n) => [lin(((n >> 16) & 255) / 255), lin(((n >> 8) & 255) / 255)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Math.round(n).toLocaleString('it-IT');
 const tv = new THREE.Vector3(), tc = new THREE.Color();
+// a skin colour as text on the dark feed: the deep ones are lightened
+const readable = (n) => { let c = [(n >> 16) & 255, (n >> 8) & 255, n & 255]; const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; if (l < 130) c = c.map((x) => Math.round(x + (255 - x) * (0.7 - l / 260))); return `rgb(${c})`; };
 const POWER_ICON = { magnet: 'U', ghost: '~', speed: '»', double: 'x2' };
 
 class Snd {
@@ -157,6 +159,7 @@ export class SerpentoneGame {
       el.innerHTML = `<div class="sp-me"><div class="sp-len"><small>Lunghezza</small><b>10</b></div><div class="sp-rank"></div><div class="sp-pw"></div></div><div class="sp-labels"></div><div class="sp-dead"></div><div class="sp-pops"></div>${duo ? `<div class="sp-tag" style="--c:${esc(skinColors(v.p.skin).c[0])}">G${v.i + 1}</div><div class="sp-joy"><i></i></div>` : '<div class="sp-joy"><i></i></div>'}`;
       vroot.appendChild(el); v.el = el; v.labels = [];
     }
+    if (o.hint) { const el = document.createElement('div'); el.className = 'sp-hint'; el.id = 'sp-hint'; el.innerHTML = o.hint; root.querySelector('.sp-hud').appendChild(el); }
     if (tier === 'high' && !duo) {
       const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
       this.composer = new EffectComposer(r, rt);
@@ -349,7 +352,8 @@ export class SerpentoneGame {
       if (GAME.has(e.code)) { e.preventDefault(); e.stopPropagation(); this.keys.add(e.code); if (!['Space', 'ShiftLeft', 'ShiftRight'].includes(e.code)) this.mouseOn = false; }
     };
     this.onKU = (e) => this.keys.delete(e.code);
-    window.addEventListener('keydown', this.onKD, true); window.addEventListener('keyup', this.onKU, true);
+    this.onBlur = () => { this.keys.clear(); this.mouseDown = false; this.boostBtn = false; }; // focus lost with a key down: its keyup never comes
+    window.addEventListener('keydown', this.onKD, true); window.addEventListener('keyup', this.onKU, true); window.addEventListener('blur', this.onBlur);
     const cv = this.cv;
     const viewAt = (x, y) => {
       if (!duo) return 0;
@@ -474,6 +478,7 @@ export class SerpentoneGame {
       v.rect = !duo ? { x: 0, y: 0, w: 1, h: 1 } : this.splitV ? { x: i * 0.5, y: 0, w: 0.5, h: 1 } : { x: 0, y: i * 0.5, w: 1, h: 0.5 };
       v.cam.aspect = (w * v.rect.w) / (h * v.rect.h); v.cam.updateProjectionMatrix();
       Object.assign(v.el.style, { left: `${v.rect.x * 100}%`, top: `${v.rect.y * 100}%`, width: `${v.rect.w * 100}%`, height: `${v.rect.h * 100}%` });
+      v.w = w * v.rect.w; v.hh = h * v.rect.h;
     });
     this.fx.uScale.value = (h * this.renderer.getPixelRatio()) / (2 * Math.tan((50 * Math.PI) / 360)) * (duo && !this.splitV ? 0.5 : 1);
     const hud = this.root.querySelector('.sp-hud');
@@ -482,8 +487,8 @@ export class SerpentoneGame {
   updateCamera(v, dt, snap) {
     if (this.camOverride) { this.camOverride(v.cam, v); return; }
     const p = v.p;
-    const asp = v.cam.aspect, wide = asp < 1 ? Math.pow(1 / asp, 0.55) : 1;
-    const H = (24 + p.r * 9 + (p.boosting ? 3 : 0)) * wide * (this.views.length > 1 && asp > 1.6 ? 0.9 : 1);
+    const asp = v.cam.aspect, wide = asp < 1 ? Math.pow(1 / asp, 0.62) : 1;
+    const H = (28 + p.r * 9.5 + (p.boosting ? 3 : 0)) * wide * (this.views.length > 1 && asp > 1.6 ? 0.9 : 1);
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     if (p.alive) { v.x += (p.x + Math.cos(p.a) * p.r * 2 - v.x) * k; v.z += (p.z + Math.sin(p.a) * p.r * 2 - v.z) * k; }
     v.h = snap ? H : v.h + (H - v.h) * (1 - Math.exp(-dt * 1.6));
@@ -526,6 +531,8 @@ export class SerpentoneGame {
         if (a !== b || !el.textContent) { el.textContent = a > 0 ? a : 'Via!'; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); this.snd.beep(a <= 0); }
       } else {
         if (this.count > -1) { this.count -= dt; if (this.count <= -0.8) this.$('sp-count').textContent = ''; }
+        for (const v of this.views) this.boostHint(v);
+        if (this.o.hint && !this.hintOff && (this.sim.time > 12 || this.views[0].p.eaten > 14)) { this.hintOff = true; this.$('sp-hint')?.classList.add('off'); }
         for (const v of this.views) { if (v.p.boosting && !v.wasB) this.snd.whoosh(); v.wasB = v.p.boosting; }
         if (!this.NG) this.sim.step(dt);
         if (this.NH) this.NH.update(dt);
@@ -539,6 +546,13 @@ export class SerpentoneGame {
     if (this.hudT <= 0) { this.hudT = 0.2; this.updateHud(); }
     this.updateLabels();
     this.updateArrows();
+  }
+  // a sprint asked for with nothing to burn: say why instead of doing nothing (the touch button is dimmed too)
+  boostHint(v) {
+    const p = v.p, poor = p.alive && !p.boosting && p.m <= MIN_BOOST && !this.sim.freeBoost && p.power?.type !== 'speed';
+    if (v.poor !== poor) { v.poor = poor; this.$('sp-boost')?.classList.toggle('poor', poor); }
+    if (poor && p.input.boost && !v.askB && this.clock - (v.poorT ?? -9) > 2.5) { v.poorT = this.clock; this.pop(v, `Per scattare serve lunghezza ${MIN_BOOST + 1}`, false, '#ffe14d'); }
+    v.askB = !!p.input.boost;
   }
   render() {
     const r = this.renderer;
@@ -578,7 +592,7 @@ export class SerpentoneGame {
           this.deadMsg(v, why);
         }
         if (by && this.viewOf(by) && by !== s) { this.snd.kill(); this.slowmo(0.6); this.viewOf(by).shake = 0.6; this.pop(this.viewOf(by), `${s.name} K.O.!`, true); }
-        this.addFeed(by ? `<b style="color:#${by.color.toString(16).padStart(6, '0')}">${esc(by.name)}</b> ✕ <b style="color:#${s.color.toString(16).padStart(6, '0')}">${esc(s.name)}</b>` : `${esc(s.name)} ${e.why === 'ring' ? 'travolto dalla tempesta' : 'contro il muro'}`, s.player >= 0 || (by && by.player >= 0));
+        this.addFeed(by ? `<b style="color:${readable(by.color)}">${esc(by.name)}</b> ✕ <b style="color:${readable(s.color)}">${esc(s.name)}</b>` : `${esc(s.name)} ${e.why === 'ring' ? 'travolto dalla tempesta' : 'contro il muro'}`, s.player >= 0 || (by && by.player >= 0));
       } else if (e.t === 'power') {
         const s = sim.snakes[e.s];
         if (this.viewOf(s)) { this.snd.power(); const P = POWERS[e.type]; this.pop(this.viewOf(s), `${P.name}! ${P.desc}`, false, P.color); }
@@ -602,7 +616,7 @@ export class SerpentoneGame {
   deadMsg(v, why) {
     const el = v.el.querySelector('.sp-dead');
     const again = this.sim.mode.respawn;
-    el.innerHTML = `<b>${esc(why)}</b>${again ? '<span>Rinasci tra un attimo…</span>' : ''}`;
+    el.innerHTML = `<b>${esc(why)}</b>${again ? `<span>Rinasci tra un attimo con lunghezza ${fmt(v.p.backM)}</span>` : ''}`;
     el.classList.add('on');
   }
   pop(v, text, big, color) {
@@ -631,7 +645,7 @@ export class SerpentoneGame {
     }
     for (const v of this.views) {
       if (!v.arrows) { v.arrows = document.createElement('div'); v.arrows.className = 'sp-arrows'; v.arrows.innerHTML = '<div class="sp-arr crown"><i></i><b>♛</b></div><div class="sp-arr pile"><i></i><b>●</b></div>'; v.el.appendChild(v.arrows); v.arrC = v.arrows.children[0]; v.arrP = v.arrows.children[1]; }
-      const w = v.el.clientWidth, h = v.el.clientHeight, p = v.p;
+      const w = v.w, h = v.hh, p = v.p;
       const put = (el, tgt) => {
         if (!tgt || !p.alive || this.count > 0) { el.style.display = 'none'; return; }
         tv.set(tgt.x, 0.5, tgt.z).project(v.cam);
@@ -694,7 +708,7 @@ export class SerpentoneGame {
   updateLabels() {
     const sim = this.sim;
     for (const v of this.views) {
-      const box = v.el.querySelector('.sp-labels'), w = v.el.clientWidth, h = v.el.clientHeight;
+      const box = v.el.querySelector('.sp-labels'), w = v.w, h = v.hh;
       let n = 0;
       const lead = sim.ranking()[0];
       for (const s of sim.snakes) {
@@ -731,7 +745,7 @@ export class SerpentoneGame {
   destroy() {
     cancelAnimationFrame(this.raf);
     this.NH?.dispose(); this.NG?.dispose();
-    window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true);
+    window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true); window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
     document.removeEventListener('visibilitychange', this.onVis);
     this.ro?.disconnect();

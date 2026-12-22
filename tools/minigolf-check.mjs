@@ -89,6 +89,10 @@ if (MAIN) {
   if (!st.length) console.log('self-tests ok (no tunnelling, deterministic)');
   const { decode, encode } = await import('../src/minigolf/code.js').catch(() => ({}));
   if (encode) for (const h of ALL_HOLES) { const c = encode(h); const d = decode(c); if (!d || d.rows.join('/') !== h.rows.map((r) => r.padEnd(Math.max(...h.rows.map((x) => x.length)), '.')).join('/')) { st.push('code ' + h.id); console.log('CODE FAIL', h.id); } }
+  // no endless rolls: a ball pinned against a wall by a belt must come to rest (it used to wait for the 30 s cap)
+  let long = 0;
+  for (const h of list) { const s = new Sim(h); for (let k = 0; k < 10; k++) { s.reset(s.teePos); s.shoot(k * 0.63, 0.2 + (k % 5) * 0.2); s.run(); if (s.shotT > 25) long++; } }
+  if (long) { st.push('rolls'); console.log(`FAIL ${long} tiri durano più di 25 s`); }
   const N = Math.min(cpus().length, 4, list.length);
   const queue = [...list];
   const res = [];

@@ -218,9 +218,10 @@
   .mg-card h2 { font-size: 30px; }
 }
 @media (max-height: 460px) {
+  .mg-hero { padding: 12px 20px; } .mg-hero h2 { font-size: 28px; margin: 4px 0; } .mg-hero p { margin: 0 0 4px; } .mg-hero-s { margin-bottom: 8px; } .mg-hero .btn.big { padding: 9px 26px; } .mg-hero .mg-mini { max-height: 130px; width: auto; }
   .mg-hole { padding: 5px 10px; } .mg-hole b { font-size: 17px; }
   .mg-msg { top: 16%; }
-  .mg-bottom { gap: 4px; } .mg-hint { display: none; }
+  .mg-bottom { gap: 4px; } .mg-bottom:not(.first) .mg-hint { display: none; }
   .mg-card { padding: 14px 18px; } .mg-card h2 { font-size: 26px; }
   .mg-players { position: static; }
 }

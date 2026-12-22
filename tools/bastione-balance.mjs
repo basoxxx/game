@@ -1,7 +1,7 @@
 // Bastione balance check: plays every level headlessly with the autopilot.
 //   node tools/bastione-balance.mjs            → campaign: levels in order, coins spent on the upgrade tree
 //   node tools/bastione-balance.mjs bare       → every level with no permanent upgrades (good autopilot, with the catch-up aid)
-//   node tools/bastione-balance.mjs casual     → the campaign played by the "casual" autopilot
+//   node tools/bastione-balance.mjs casual     → the campaign played by the "casual" autopilot (casual normale 8 → up to 8 tries a level)
 //   node tools/bastione-balance.mjs check      → asserts: maps valid, every level winnable, stars sensible (exit 1 on failure)
 //   node tools/bastione-balance.mjs endless    → how far the autopilot gets in endless on a few maps
 //   node tools/bastione-balance.mjs level 12   → one level, verbose
@@ -40,17 +40,17 @@ function progress() {
   P.n = () => Object.values(P.tree).reduce((a, b) => a + b, 0);
   return P;
 }
-function campaign(skill = 'good', verbose = true, diff = 'normale') {
+function campaign(skill = 'good', verbose = true, diff = 'normale', maxTries = 3) {
   const P = progress(), out = [];
   for (const l of LEVELS) {
     const { tree, hero, heroLvl } = P;
     let r, tries = 0;
     for (;;) {
       tries++;
-      const cu = catchUp(l, tree, heroLvl);
-      ({ r } = autoplay(Sim, l, { tree, hero, heroLvl, seed: tries, diff, aid: cu.gold, aidBoss: cu.boss }, { skill, seed: tries }));
+      const cu = catchUp(l, tree, heroLvl, tries - 1);
+      ({ r } = autoplay(Sim, l, { tree, hero, heroLvl, seed: tries, diff, aid: cu.gold, aidBoss: cu.boss, aidHp: cu.hp }, { skill, seed: tries }));
       P.coins += coinsFor(l, r, tries === 1 ? 0 : 3, diff);
-      if (r.win || tries >= 3) break;
+      if (r.win || tries >= maxTries) break;
     }
     P.spend();
     if (verbose) console.log(fmt(l, r, `tries=${tries} heroLvl=${P.heroLvl} tree=${P.n()}`));
@@ -79,7 +79,7 @@ if (MODE === 'tune') {
     console.log(String(l.id).padStart(2), l.name.padEnd(24), 'limit', lim.toFixed(2), '→ hp', hp, l.boss ? `boss ${blim.toFixed(2)} → ${bossHp}` : '', r.win ? `win ★${r.stars} lives ${r.lives}` : 'LOSE');
   }
   console.log('const TUNE = [\n  ' + rows.join(', ') + ',\n];');
-} else if (MODE === 'campaign' || MODE === 'casual') campaign(MODE === 'casual' ? 'casual' : 'good', true, process.argv[3] || 'normale');
+} else if (MODE === 'campaign' || MODE === 'casual') campaign(MODE === 'casual' ? 'casual' : 'good', true, process.argv[3] || 'normale', +process.argv[4] || 3);
 const bare = (l, seed = 1) => { const cu = catchUp(l, {}, 0); return autoplay(Sim, l, { seed, aid: cu.gold, aidBoss: cu.boss }, { skill: 'good', seed }).r; };
 if (MODE === 'bare') for (const l of LEVELS) console.log(fmt(l, bare(l), `aid +${catchUp(l, {}, 0).gold}`));
 else if (MODE === 'level') {
@@ -102,6 +102,9 @@ else if (MODE === 'level') {
   if (c3 > n * 0.5) { bad++; console.log('3 stars too easy: the casual autopilot gets them on most levels'); }
   if (cw < n * 0.3) { bad++; console.log('Normale too hard for a casual player'); }
   if (ew < n * 0.85) { bad++; console.log('Facile is not easy enough'); }
+  // the King's help after repeated defeats: nobody stays stuck on a level
+  const stuck = campaign('casual', false, 'normale', 7).filter((x) => !x.r.win).map((x) => x.l.id);
+  if (stuck.length) { bad++; console.log('a casual player stays stuck on level', stuck.join(', ')); }
   // gentle catch-up: a good player who never buys upgrades can still clear the campaign
   const bw = LEVELS.filter((l) => bare(l).win).length;
   console.log(`no upgrades + catch-up aid (good autopilot): ${bw}/${n} won`);

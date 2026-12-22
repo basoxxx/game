@@ -1,7 +1,7 @@
 // Unit tests for the Territorio logic (capture, fill, eliminations, power-ups, determinism).
 //   node tools/territorio-test.mjs
 import assert from 'node:assert/strict';
-import { Sim, OBST, TEAM0 } from '../src/territorio/sim.js';
+import { Sim, OBST, TEAM0, COMBO_MIN } from '../src/territorio/sim.js';
 import { buildObstacles, MAPS, dailySpec, pickMissions } from '../src/territorio/meta.js';
 import { rng } from '../src/territorio/sim.js';
 
@@ -231,7 +231,7 @@ test('meta: every arena builds, the daily arena is stable for a day, missions ar
 
 test('capture combo: closes within the window chain the multiplier (x1, x2, ... capped), a late close or a death resets it', () => {
   const s = make([[10.5, 10.5]]); const p = s.players[0];
-  const loop = () => { drive(s, p, R, 1.4); drive(s, p, D, 1.4); drive(s, p, L, 1.4); drive(s, p, U, 1.6); };
+  const loop = (t = 1.4) => { drive(s, p, R, t); drive(s, p, D, t); drive(s, p, L, t); drive(s, p, U, t + 0.2); };
   const caps = () => { const c = s.events.filter((e) => e.type === 'capture' && e.n > 0); s.events.length = 0; return c; };
   s.events.length = 0; loop(); let c = caps();
   assert.equal(c.length, 1); assert.equal(c[0].combo, 1); assert.equal(c[0].mult, 1); assert.equal(c[0].pts, c[0].n);
@@ -239,9 +239,41 @@ test('capture combo: closes within the window chain the multiplier (x1, x2, ... 
   assert.ok(c.length >= 1 && c[c.length - 1].combo >= 2 && c[c.length - 1].mult >= 2, `second close chains (${JSON.stringify(c.map((e) => e.combo))})`);
   assert.equal(c[0].pts, c[0].n * c[0].mult);
   assert.ok(p.points > 0 && p.bestCombo >= 2);
-  p.combo = 9; p.comboAt = s.t; loop(); c = caps(); assert.ok(c[0].mult === 5 && c[0].combo >= 10, 'multiplier is capped at 5');
+  p.combo = 9; p.comboAt = s.t; loop(2.2); c = caps(); assert.ok(c[0].mult === 5 && c[0].combo >= 10, 'multiplier is capped at 5');
   // a pause longer than the window: back to x1
-  p.comboAt = s.t - 100; p.combo = 3; loop(); c = caps(); assert.equal(c[0].combo, 1, 'late close restarts the combo');
+  p.comboAt = s.t - 100; p.combo = 3; loop(3); c = caps(); assert.equal(c[0].combo, 1, 'late close restarts the combo');
+});
+
+test('small bites: worth their cells, but they neither chain nor break the combo', () => {
+  const s = make([[10.5, 10.5]]), p = s.players[0];
+  const bite = (cells) => { for (const c of cells) s.trail[c] = 1; p.trail = cells; p.out = true; s.events.length = 0; s.capture(p); return s.events.find((e) => e.type === 'capture'); };
+  p.combo = 3; p.comboAt = s.t; p.points = 0;
+  let e = bite([s.idx(14, 10), s.idx(15, 10)]);
+  assert.equal(e.n, 2); assert.equal(e.mult, 1); assert.equal(p.combo, 3); assert.equal(p.points, 2);
+  e = bite(Array.from({ length: COMBO_MIN }, (_, k) => s.idx(16 + k, 10)));
+  assert.equal(e.combo, 4); assert.equal(e.mult, 4);
+});
+
+test('back on the first cell of the trail closes the loop instead of cutting it', () => {
+  const s = make([[10.5, 10.5]]), p = s.players[0]; p.shield = 0;
+  const T = [[14, 10], [15, 10], [16, 10], [16, 11], [16, 12], [15, 12], [14, 12], [14, 11]].map(([i, j]) => s.idx(i, j));
+  for (const c of T) s.trail[c] = 1; p.trail = T; p.out = true; p.cell = T[T.length - 1];
+  s.enter(p, T[0]);
+  assert.ok(p.alive && !p.trail.length && s.own[s.idx(15, 11)] === p.land);
+  const q = make([[10.5, 10.5]]), r = q.players[0]; r.shield = 0;
+  for (const c of T) q.trail[c] = 1; r.trail = T.slice(); r.out = true; r.cell = T[T.length - 1];
+  q.enter(r, T[1]); assert.ok(!r.alive, 'any other cell is still a cut');
+});
+
+test('rivals know their own trail: hardly any self-cut, on any difficulty', () => {
+  for (const ai of ['facile', 'normale', 'difficile']) for (const m of ['prato', 'cantiere']) {
+    let self = 0, kills = 0;
+    for (let seed = 1; seed <= 3; seed++) {
+      const w = 104, s = new Sim({ w, h: w, seed, ai, obstacles: buildObstacles(m, w, w, seed), players: Array.from({ length: 8 }, (_, i) => ({ name: 'R' + i, persona: ['prudente', 'avido', 'cacciatore', 'furbo', 'pazzo'][i % 5] })), respawn: { ai: true }, time: 120 });
+      while (!s.over) { s.step(1 / 30); for (const e of s.events) if (e.type === 'kill') { kills++; if (e.why === 'self') self++; } s.events.length = 0; }
+    }
+    assert.ok(self <= 4, `${m} ${ai}: ${self} self-cuts`); assert.ok(kills >= 3, `${m} ${ai}: still a fight (${kills})`);
+  }
 });
 
 test('new maps: Isole and Labirinto are fully connected and leave enough room', () => {

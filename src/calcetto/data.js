@@ -61,8 +61,9 @@ export function kitsFor(a, b) {
   let k1 = { c1: b.c1, c2: b.c2 };
   if (dist(k0.c1, k1.c1) < 120) k1 = { c1: b.c2, c2: b.c1 };
   if (dist(k0.c1, k1.c1) < 120) k1 = { c1: '#f8fafc', c2: b.c1 };
-  const gk = (own) => GK_KITS.find((c) => dist(c, k0.c1) > 110 && dist(c, k1.c1) > 110 && dist(c, own) > 60) || '#f97316';
-  return [{ ...k0, gk: gk(k0.c1) }, { ...k1, gk: gk(k1.c1) }];
+  const gk = (own, other) => GK_KITS.find((c) => c !== other && dist(c, k0.c1) > 110 && dist(c, k1.c1) > 110 && dist(c, own) > 60) || (other === '#f97316' ? '#e2e8f0' : '#f97316');
+  const g0 = gk(k0.c1); // the two keepers never wear the same shirt
+  return [{ ...k0, gk: g0 }, { ...k1, gk: gk(k1.c1, g0) }];
 }
 
 // ───────── headless matches (cup rounds the player does not play)

@@ -276,7 +276,9 @@ export class Sim {
     const c = this.cfg, b = this.ball, d = this.dir(p.team), hx = c.W / 2;
     const [ax, ay] = this.aimOf(p);
     let ang = Math.atan2(ay, ax), speed;
-    const isPass = cg < 0.3 && p.role === 'f';
+    // a person's quick tap right in front of the goal, facing it, is a shot (nobody means a soft pass there)
+    const tapShot = cg < 0.3 && p.ctrl >= 0 && p.role === 'f' && this.facingGoal(p, ang), isPass = cg < 0.3 && p.role === 'f' && !tapShot;
+    if (tapShot) cg = 0.42;
     if (p.role === 'gk') speed = 22 + 8 * cg;
     else if (isPass) {
       let best = null, bs = 1e9;
@@ -307,6 +309,10 @@ export class Sim {
     b.vx = Math.cos(ang) * speed; b.vy = Math.sin(ang) * speed; b.owner = -1; b.last = p.id; b.lastTeam = p.team;
     p.noCtl = 0.28; p.kickCd = 0.2; p.fx = Math.cos(ang); p.fy = Math.sin(ang);
     this.emit({ k: 'kick', p: p.id, team: p.team, s: speed, pass: isPass, x: b.x, y: b.y });
+  }
+  facingGoal(p, ang) {
+    const b = this.ball, d = this.dir(p.team), dx = d * this.cfg.W / 2 - b.x;
+    return Math.abs(dx) < 15 && Math.cos(ang) * d > 0.3 && Math.abs(b.y + dx * Math.tan(ang)) < this.cfg.gh + 1.5;
   }
   tackle(p) {
     if (p.tackleCd > 0 || p.stun > 0 || p.dash > 0) return;
@@ -376,7 +382,7 @@ export class Sim {
         }
         if (best) {
           const sp = hyp(b.vx, b.vy);
-          b.owner = best.id; b.last = best.id; b.lastTeam = best.team; best.hit = false;
+          b.owner = best.id; b.t = 0; b.last = best.id; b.lastTeam = best.team; best.hit = false;
           if (best.role === 'gk') { this.emit({ k: 'save', p: best.id, s: sp, grab: true }); best.ai.hold = 0; }
           else this.emit({ k: 'trap', p: best.id });
         }
@@ -404,6 +410,7 @@ export class Sim {
   ballStep(dt) {
     const b = this.ball, c = this.cfg;
     const own = c.dribble && b.owner >= 0 && this.phase === 'play' ? this.players[b.owner] : null;
+    if (own) b.t = (b.t || 0) + dt; // how long the carrier has had it
     if (own) { // the dribble spring pulls the ball to the spot just in front of the owner
       const dd = own.r + b.r + 0.18, tx = own.x + own.fx * dd, ty = own.y + own.fy * dd;
       b.vx += ((tx - b.x) * 260 - (b.vx - own.vx) * 28) * dt; b.vy += ((ty - b.y) * 260 - (b.vy - own.vy) * 28) * dt;
@@ -589,14 +596,15 @@ export class Sim {
     }
     const chaser = ctx.chaser[p.team];
     let gx = 0, gy = 0, go = false, sprint = false;
-    if (chaser === p || (theirs && this.isSecondChaser(p))) {
+    if (chaser === p || (theirs && sk > 0.5 && this.isSecondChaser(p))) {
       const dist = hyp(b.x - p.x, b.y - p.y), lead = clamp(dist / 13, 0, 0.7);
       gx = b.x + b.vx * lead; gy = b.y + b.vy * lead; go = true;
       if (theirs) { gx = owner.x + owner.vx * 0.15; gy = owner.y + owner.vy * 0.15; }
       sprint = p.stam > 0.4 && dist > 4;
-      if (theirs && hyp(owner.x - p.x, owner.y - p.y) < 3.2 && p.tackleCd <= 0 && p.rec <= 0 && ai.t <= 0) {
-        ai.t = 0.45;
-        if (this.rand() < 0.2 + sk * 0.5) { const m = hyp(owner.x - p.x, owner.y - p.y) || 1; inp.x = (owner.x - p.x) / m; inp.y = (owner.y - p.y) / m; inp.b = true; p.pb = false; return; }
+      if (theirs && hyp(owner.x - p.x, owner.y - p.y) < 3.2 && p.tackleCd <= 0 && p.rec <= 0 && ai.t <= 0 && (b.t || 0) > 0.25 + (1 - sk) * 0.9) {
+        // a weaker side gives the carrier a moment, then goes in less often
+        ai.t = 0.45 + (1 - sk) * 0.7;
+        if (this.rand() < 0.1 + sk * 0.6) { const m = hyp(owner.x - p.x, owner.y - p.y) || 1; inp.x = (owner.x - p.x) / m; inp.y = (owner.y - p.y) / m; inp.b = true; p.pb = false; return; }
       }
       if (!owner && p.stun <= 0 && hyp(b.x - p.x, b.y - p.y) < this.reach(p) && ai.t <= 0) { // boot a loose ball upfield
         const goalX = d * hx, ang = Math.atan2(clamp(-p.y * 0.2, -4, 4) - p.y + (this.rand() - 0.5) * 2, goalX - p.x);

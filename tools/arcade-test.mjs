@@ -128,6 +128,11 @@ ok(hitCB(5, 5, 0.1, 5, 5, 1, 1), 'circle inside box');
   ok(s3.over, 'block crashes the runner');
   const s4 = new CorriSim({ seed: 1 }); s4.genTo = () => {}; s4.obst = [{ type: 'block', lane: 0, z0: s4.dist + 3, z1: s4.dist + 6 }]; s4.power('scudo'); for (let i = 0; i < 40; i++) s4.step(1 / 60);
   ok(!s4.over && !s4.p.shield, 'shield saves one crash');
+  // forgiving inputs: a jump pressed just before landing happens on touchdown, "down" in the air dives into a slide
+  const air = (b) => { const q = new CorriSim({ seed: 1 }); q.genTo = () => {}; q.obst = []; q.act('up'); q.step(1 / 60); b(q); return q; };
+  const s5 = air((q) => { while (q.p.y > 0.6 || q.p.vy > 0) q.step(1 / 60); q.act('up'); for (let i = 0; i < 12; i++) q.step(1 / 60); }); ok(s5.jumps === 2 && s5.p.air, `corri buffered jump (${s5.jumps})`);
+  const s6 = air((q) => { q.act('up'); for (let i = 0; i < 60; i++) q.step(1 / 60); }); ok(s6.jumps === 1 && !s6.p.air, `corri an early press is not buffered (${s6.jumps})`);
+  const s7 = air((q) => { for (let i = 0; i < 8; i++) q.step(1 / 60); q.act('down'); for (let i = 0; i < 10; i++) q.step(1 / 60); }); ok(s7.slides === 1 && s7.p.slide > 0 && !s7.p.air, `corri dive into a slide (${s7.slides})`);
   // the autopilot runs far, the speed rises, coins are collected
   const a = new CorriSim({ seed: 21 }); a.auto = true; const v0 = a.v;
   for (let i = 0; i < 60 * 240 && !a.over; i++) { a.step(1 / 60); a.events.length = 0; }

@@ -352,7 +352,7 @@
 .bs-narrow .bs-ab, .bs-narrow .bs-sp { width: 46px; height: 46px; padding: 6px; }
 .bs-narrow .bs-help .bs-keys { display: none; }
 .bs-narrow .bs-help { white-space: normal; text-align: center; width: 86%; bottom: 136px; border-radius: 12px; }
-.bs-narrow .bs-call.first { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 70px); }
+.bs-narrow .bs-call.first { top: auto; font-size: 17px; padding: 10px 20px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 70px); }
 .bs-portrait .bs-paused { top: calc(max(8px, env(safe-area-inset-top)) + 90px); }
 @media (max-height: 460px) {
   .bs-narrow .bs-call, .bs-root .bs-call { top: max(6px, env(safe-area-inset-top)); left: auto; right: 150px; transform: none; }
