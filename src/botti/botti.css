@@ -132,7 +132,9 @@
 .bt-hud.portrait .bt-top { flex-wrap: wrap; row-gap: 4px; }
 .bt-hud.portrait .bt-mid { order: 3; width: 100%; }
 .bt-hud.portrait .bt-title span { font-size: 10.5px; }
-.bt-hud.touch .bt-bottom { bottom: auto; top: var(--bt-top, 92px); padding-top: 2px; }
+.bt-hud.touch .bt-bottom { bottom: auto; top: 92px; padding-top: 2px; }
+.bt-hud.touch.compact:not(.portrait) .bt-bottom { top: 46px; justify-content: flex-start; } /* beside the board, not on it */
+.bt-hud.ffwd::after { content: 'Avanti veloce ×3'; position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); padding: 5px 16px; border-radius: 16px; background: rgba(10,12,20,.72); font: 800 14px/1.3 var(--display); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .bt-hud.touch.portrait .bt-toast { top: auto; bottom: 34%; }
 /* touch controls */
 .bt-touch { position: absolute; inset: 0; z-index: 30; pointer-events: none; touch-action: none; }
