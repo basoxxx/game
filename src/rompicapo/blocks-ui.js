@@ -101,20 +101,23 @@ export class BlocksGame {
   touch() {
     const el = this.sh.stage; el.style.touchAction = 'none';
     let s = null;
-    el.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'mouse' && ev.button) return; if (ev.target.closest('button')) return; s = { x: ev.clientX, y: ev.clientY, t: performance.now(), sx: 0, sy: 0, moved: false, id: ev.pointerId, hist: [[ev.clientY, performance.now()]] }; });
+    el.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'mouse' && ev.button) return; if (ev.target.closest('button')) return; s = { piece: this.e.pieces, x: ev.clientX, y: ev.clientY, t: performance.now(), sx: 0, sy: 0, moved: false, id: ev.pointerId, hist: [[ev.clientY, performance.now()]] }; });
     el.addEventListener('pointermove', (ev) => {
       if (!s || ev.pointerId !== s.id || this.done || this.sh.paused || this.count > 0) return;
+      // the piece under the finger has landed: the next one starts from here, and can only be moved sideways
+      // until the finger lifts (or it would follow the first one straight down)
+      if (s.piece !== this.e.pieces) s = { ...s, piece: this.e.pieces, x: ev.clientX, y: ev.clientY, sx: 0, sy: 0, moved: true, flat: true };
       const c = this.cs * 1.05, dx = ev.clientX - s.x, dy = ev.clientY - s.y;
       s.hist.push([ev.clientY, performance.now()]); if (s.hist.length > 6) s.hist.shift();
       const tx = Math.trunc(dx / c);
       while (s.sx < tx) { if (this.e.shift(1)) s.moved = true; s.sx++; }
       while (s.sx > tx) { if (this.e.shift(-1)) s.moved = true; s.sx--; }
       const ty = Math.trunc(dy / c);
-      if (Math.abs(dx) < Math.abs(dy) * 1.2) while (s.sy < ty) { const p = this.e.cur; if (this.e.fits({ ...p, y: p.y + 1 })) { this.e.cur = { ...p, y: p.y + 1 }; this.e.score += 1; } s.sy++; s.moved = true; }
+      if (!s.flat && Math.abs(dx) < Math.abs(dy) * 1.2) while (s.sy < ty) { this.e.softStep(); s.sy++; s.moved = true; }
     });
     const up = (ev) => {
       if (!s || ev.pointerId !== s.id) return; const st = s; s = null;
-      if (this.done || this.sh.paused || this.count > 0) return;
+      if (this.done || this.sh.paused || this.count > 0 || st.flat || st.piece !== this.e.pieces) return;
       const dx = ev.clientX - st.x, dy = ev.clientY - st.y, dt = performance.now() - st.t;
       const h0 = st.hist[0], vy = (ev.clientY - h0[0]) / Math.max(1, performance.now() - h0[1]); // px/ms
       if (dy > this.cs * 1.6 && vy > 0.9 && Math.abs(dy) > Math.abs(dx) * 1.5) { this.e.hardDrop(); return; }

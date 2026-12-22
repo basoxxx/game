@@ -416,5 +416,42 @@ section('Nonogrammi');
   }
 }
 
+// ------------------------------------------------------------------ games left half way, hints, touch
+section('Partite lasciate a metà');
+{
+  const PT = await import('../src/rompicapo/ponti.js');
+  // campo minato: play, save, load (through JSON, as localStorage does), go on and win with the same board
+  for (const size of ['piccolo', 'medio', 'grande']) {
+    const g = new MS.Mines({ size, seed: 77 }); ok(g.save() === null, `campo ${size}: niente da salvare prima del primo tocco`);
+    g.reveal(30); const m0 = g.nextMoves(); (m0.mine || []).slice(0, 2).forEach((i) => g.flag(i));
+    const h = MS.Mines.load(JSON.parse(JSON.stringify({ ...g.save(), size, seed: 77 })));
+    ok(h.revealed.join() === g.revealed.join() && h.flags.join() === g.flags.join() && h.mines.join() === g.mines.join() && h.left === g.left && h.nRevealed === g.nRevealed, `campo ${size}: ripreso identico`);
+    const known = new Set(); let guard = 0; while (h.state === 'playing' && guard++ < 2000) { const d = h.nextMoves(known); d.mine.forEach((i) => known.add(i)); d.safe.forEach((i) => { if (h.flags[i]) h.flag(i); h.reveal(i); }); if (!d.safe.length && !d.mine.length) break; }
+    ok(h.state === 'won', `campo ${size}: la partita ripresa si vince`);
+  }
+  { let threw = false; try { MS.Mines.load({ size: 'piccolo', seed: 1, mines: '01', rev: '', flags: '' }); } catch { threw = true; } ok(threw, 'campo: un salvataggio rovinato non viene accettato'); }
+  // ponti: the same, plus the undo of «Svuota» and the neighbour in a direction
+  {
+    const g = new PT.Ponti({ size: 'medio', seed: 9 }); g.P.sol.forEach((x, ei) => { if (ei % 2) for (let k = 0; k < x; k++) g.cycle(ei); });
+    const h = new PT.Ponti({ size: 'medio', seed: 9 }); ok(h.load(JSON.parse(JSON.stringify(g.save()))) && h.v.join() === g.v.join(), 'ponti: ripreso identico');
+    ok(!new PT.Ponti({ size: 'facile', seed: 9 }).load(g.save()), 'ponti: un salvataggio di un’altra mappa non viene accettato');
+    const before = g.v.join(); g.reset(); ok(!g.v.some((x) => x), 'ponti: svuota'); g.undo(); ok(g.v.join() === before, 'ponti: «Annulla» dopo «Svuota» rimette i ponti');
+    ok(g.isl.every((_, i) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => { const j = g.toward(i, dx, dy); if (j < 0) return true; const a = g.isl[i], b = g.isl[j]; return g.edgeOf(i, j) >= 0 && (dx ? a.r === b.r && Math.sign(b.c - a.c) === dx : a.c === b.c && Math.sign(b.r - a.r) === dy); })), 'ponti: vicino in una direzione');
+  }
+  // nonogrammi: following the hints alone solves every drawing, and each one is proved by the line it names
+  {
+    let solved = 0, proved = 0, all = 0;
+    for (const Z of NG.SIZES) for (let k = 0; k < 6; k++) {
+      const P = NG.puzzleOf(Z.id, k), cur = new Uint8Array(Z.n * Z.n); let guard = 0;
+      while (!NG.satisfies(cur, Z.n, P.rows, P.cols) && guard++ < 400) { const h = NG.nextHint(cur, P); if (!h || h.wrong) break; all++; if (h.line) proved++; if (!P.grid[h.i]) break; cur[h.i] = 1; }
+      if (NG.satisfies(cur, Z.n, P.rows, P.cols)) solved++;
+    }
+    ok(solved === 18, `nonogrammi: seguendo l’aiuto si finisce (${solved}/18)`); ok(proved === all, `nonogrammi: ogni aiuto è dimostrato da una riga o colonna (${proved}/${all})`);
+    const P = NG.puzzleOf('s5', 0), cur = new Uint8Array(25), bad = P.grid.findIndex((v) => !v); cur[bad] = 1; const h = NG.nextHint(cur, P); ok(h.wrong && h.i === bad, 'nonogrammi: prima l’errore da correggere');
+  }
+  // mattoncini: dragging down follows the soft drop's rules
+  { const b = new Blocks({ seed: 3 }); const y = b.cur.y; b.rotate(1); ok(b.softStep() && b.cur.y === y + 1 && b.score === 1 && !b.lastRot, 'mattoncini: un passo giù col dito'); while (b.softStep()); ok(b.onGround() && b.pieces === 0, 'mattoncini: il dito non blocca il pezzo'); }
+}
+
 console.log(`\n${checks - fails}/${checks} controlli ok · ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 process.exit(fails ? 1 : 0);
