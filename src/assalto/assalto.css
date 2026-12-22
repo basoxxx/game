@@ -259,14 +259,6 @@
   .as-live:has(.as-touch) .as-tb.fire2 { top: 36%; left: 25%; }
 }
 
-/* floating start button on phones / short screens */
-.as-fab { display: none; }
-@media all {
-  .as-menu .as-fab.away { visibility: hidden; }
-  .as-menu .as-fab { display: inline-flex; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 60; box-shadow: 0 6px 22px rgba(0,0,0,.55); padding: 12px 22px; font-size: 1.05rem; }
-  .as-menu .as-setup { padding-bottom: 76px; }
-}
-
 /* elimination confirmed, and the weapon change on the exit screen */
 .as-kp { position: absolute; left: 50%; top: 67%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; opacity: 0; white-space: nowrap; font-size: 15px; }
 .as-kp em { font-family: var(--display); font-style: italic; font-weight: 700; text-transform: uppercase; font-size: 24px; color: #ffd25a; line-height: 1; }

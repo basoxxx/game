@@ -228,3 +228,9 @@
 .hb-hero-art { width: 100%; height: 100%; max-width: none; }
 .hb-hero-art:has(img) svg { display: none; }
 @media (max-width: 520px) { .hb-hero.again { display: none; } }   /* Continua, right below, does the same job */
+
+/* floating copy of a menu's main button while the real one is out of sight (src/platform/startfab.js) */
+.start-fab { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); z-index: 45; padding: 12px 24px; font-size: 1.05rem; box-shadow: 0 8px 26px rgba(0,0,0,.6); animation: fabIn .18s ease-out; }
+@keyframes fabIn { from { opacity: 0; transform: translateY(12px); } }
+.reduce-motion .start-fab { animation: none; }
+body:has(.start-fab) .full-screen { padding-bottom: 84px; }
