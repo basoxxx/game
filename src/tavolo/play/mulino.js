@@ -4,7 +4,7 @@
 import { startMulino, play as muPlay, undo as muUndo, legalMoves, status, replay, moveKey, parseMove, phaseOf, onBoard, millsAt, moveText, ptName, sameMove, MULINO_LEVELS } from '../mulino/core.js';
 import { think, cancelThinking } from '../ai-client.js';
 import { Shell, snd } from './shell.js';
-import { makeView, award, resultCard, pauseCard } from './common.js';
+import { makeView, award, resultCard, pauseCard, keep, resumed } from './common.js';
 import { CellOverlay } from '../view/overlay.js';
 import { NetPlay } from './netplay.js';
 
@@ -12,6 +12,7 @@ const WHY = { uomini: ['ha meno di tre uomini', 'hai meno di tre uomini'], blocc
 export class MulinoGame {
   constructor(root, cfg, { onExit, room }) {
     this.cfg = cfg; this.onExit = onExit;
+    const res = resumed(cfg);
     if (cfg.mode === 'online' && !room) throw new Error('Stanza online non disponibile');
     this.s = startMulino(); this.over = null; this.busy = false; this.hint = []; this.cur = -1; this.sel = -1; this.pend = null; this.last = [];
     this.level = cfg.level ?? 1;
@@ -19,6 +20,7 @@ export class MulinoGame {
     this.me = cfg.mode === '2p' ? 1 : first === 1 ? 1 : 2;
     this.humans = cfg.mode === '2p' ? { 1: true, 2: true } : { [this.me]: true, [3 - this.me]: false };
     if (cfg.mode === 'online') { this.net = new NetPlay(this, room, cfg); this.me = this.net.myC + 1; this.humans = { [this.me]: true, [3 - this.me]: false }; }
+    if (res && !this.net) { const r = replay(res.moves); if (r && !status(r).over) { this.s = r; const lm = parseMove(res.moves[res.moves.length - 1] || ''); this.last = lm ? [lm.to] : []; if (res.me && cfg.mode === 'cpu') { this.me = res.me; this.humans = { [res.me]: true, [3 - res.me]: false }; } } }
     const tools = this.net ? [{ id: 'pause', ic: 'pause', label: 'Menu' }]
       : [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'undo', ic: 'left', label: 'Annulla', key: 'u' }, { id: 'hint', ic: 'bulb', label: 'Suggerimento', key: 'h' }];
     this.shell = new Shell(root, { game: 'mulino', accent: '#c9803a', flat: !!cfg.flat && cfg.mode === '2p', tools, side: '<div class="tv-side-h">Partita</div><ol class="tv-moves"></ol><div class="tv-side-f"></div>', onTool: (id) => this.tool(id), onPause: () => this.pause() });
@@ -98,7 +100,7 @@ export class MulinoGame {
   async play(m, cpu = false, fromNet = false) {
     void fromNet;
     const p = this.s.turn; if (!legalMoves(this.s).some((x) => sameMove(x, m))) return;
-    muPlay(this.s, m);
+    muPlay(this.s, m); this.save();
     this.hint = []; this.busy = true; this.last = m.from >= 0 ? [m.from, m.to] : [m.to]; this.marks(); this.refresh();
     snd('whoosh');
     const mill = m.take >= 0 ? millsAt(this.s.pts, m.to).flat() : null;
@@ -139,11 +141,12 @@ export class MulinoGame {
     }
   }
   undo() {
+    if (this.pend) { this.pend = null; this.view.setWin(null); this.view.setMen(this.s.pts, { instant: true }); this.refresh(); this.marks(); snd('back'); return; } // the mill is not played yet: only put the man back
     if (!this.s.hist.length) return;
     cancelThinking(); this.gen = (this.gen || 0) + 1; this.busy = false; this.pend = null; this.sel = -1; this.shell.thinking(false); this.shell.closeDialog(); this.view.setWin(null);
     if (this.cfg.mode === '2p') muUndo(this.s);
     else while (this.s.hist.length) { const h = this.s.hist[this.s.hist.length - 1]; muUndo(this.s); if (this.humans[h.p]) break; }
-    this.over = null; this.hint = [];
+    this.over = null; this.save(); this.hint = [];
     const lm = this.s.moves.length ? parseMove(this.s.moves[this.s.moves.length - 1]) : null; this.last = lm ? (lm.from >= 0 ? [lm.from, lm.to] : [lm.to]) : [];
     this.view.setMen(this.s.pts, { instant: true }); this.refresh(); this.marks(); snd('back');
     this.maybeCPU();
@@ -167,8 +170,9 @@ export class MulinoGame {
     this.sideF.innerHTML = `<p class="tv-note">${this.net ? this.net.note() : this.cfg.mode === '2p' ? 'Due giocatori' : `Contro il computer · ${MULINO_LEVELS[this.level].name}`}<br>Da posare ${s.hand[1]}+${s.hand[2]} · in gioco ${onBoard(s, 1)}+${onBoard(s, 2)}</p>`;
     S.enableTool('undo', s.hist.length > 0);
   }
+  save() { keep('mulino', this.cfg, this.over, this.s.moves, { me: this.me }); }
   finish(st) {
-    this.over = st; this.gen = (this.gen || 0) + 1; cancelThinking(); this.busy = false; this.pend = null; this.sel = -1; this.shell.thinking(false);
+    this.over = st; this.save(); this.gen = (this.gen || 0) + 1; cancelThinking(); this.busy = false; this.pend = null; this.sel = -1; this.shell.thinking(false);
     this.hint = []; this.marks(); this.refresh();
     let title, outcome;
     if (this.net) { outcome = this.net.outcome(st.winner ? st.winner - 1 : -1); title = st.why === 'abbandono' ? (outcome === 'win' ? `${this.net.oppName} abbandona: hai vinto!` : 'Hai abbandonato') : this.net.title(outcome); }

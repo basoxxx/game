@@ -13,10 +13,16 @@ export class Sea2D {
   geo(gi) {
     const port = this.h > this.w * 1.05, two = this.mode === 'battle';
     const cols = two && !port ? 2 : 1, rows = two && port ? 2 : 1;
-    const s = Math.floor(Math.min(this.w / (cols * 11.4), this.h / (rows * 11.4)));
+    let s = Math.min(this.w / (cols * 11.4), this.h / (rows * 11.4)), other = s;
+    if (two && s < 36) { // a phone: the sea to fire at gets most of the room, one's own is only looked at
+      const long = port ? this.h : this.w, short = port ? this.w : this.h, big = Math.min(short, long * 0.66) / 11.4, small = Math.min(big, (long - big * 11.4) / 11.4);
+      s = gi === 1 ? big : small; other = gi === 1 ? small : big;
+    }
+    s = Math.floor(s); other = Math.floor(other);
     const slot = two ? (port ? (gi === 1 ? 0 : 1) : gi) : 0;
-    const bw = s * 11.2, gapX = (this.w - cols * bw) / (cols + 1), gapY = (this.h - rows * bw) / (rows + 1);
-    const ox = gapX + (port ? 0 : slot) * (bw + gapX) + s * 0.6, oy = gapY + (port ? slot : 0) * (bw + gapY) + s * 0.6;
+    const bw = s * 11.2, sum = two ? (s + other) * 11.2 : bw, before = slot ? other * 11.2 : 0;
+    const gapX = (this.w - (cols === 2 ? sum : bw)) / (cols + 1), gapY = (this.h - (rows === 2 ? sum : bw)) / (rows + 1);
+    const ox = gapX + (port || !slot ? 0 : before + gapX) + s * 0.6, oy = gapY + (port && slot ? before + gapY : 0) + s * 0.6;
     return { s, ox, oy };
   }
   resize() { const c = this.canvas, w = c.clientWidth || 1, h = c.clientHeight || 1, dpr = Math.min(2, devicePixelRatio || 1); if (w === this.w && h === this.h) return false; this.w = w; this.h = h; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); this.g.setTransform(dpr, 0, 0, dpr, 0, 0); this.dirty = true; return true; }

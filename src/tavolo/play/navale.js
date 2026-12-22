@@ -232,11 +232,13 @@ export class NavaleGame {
   }
   hud() {
     const S = this.shell;
+    // which ships are still afloat, in the player bars (phones have no room for the fleets panel)
+    const afloat = (sea) => (sea?.ships ? `<span class="tv-afloat" aria-label="navi a galla">${FLEET.map((f) => `<i class="${sea.ships.find((q) => q.id === f.id)?.sunk ? 'sunk' : ''}" style="--n:${f.len}"></i>`).join('')}</span>` : '');
     const fleet = (sea, mine) => FLEET.map((f) => { const s = sea?.ships.find((q) => q.id === f.id); return `<li class="${s?.sunk ? 'sunk' : ''}"><i style="--n:${f.len}"></i>${esc(f.name)}${mine && s && !s.sunk && s.hits ? ` <em>${s.hits}/${f.len}</em>` : ''}</li>`; }).join('');
     if (this.solo) {
       const sea = this.players[1].sea, n = this.players[0].shots;
       S.seat(0, { name: 'Tu', sub: `${n} colpi · ${sea.ships.filter((s) => s.sunk).length}/5 affondate`, color: '#2aa6a1', active: !this.over });
-      S.seat(1, { name: 'La flotta del giorno', sub: 'stessa per tutti', color: '#6b7680' });
+      S.seat(1, { name: 'La flotta del giorno', sub: 'stessa per tutti', color: '#6b7680', extra: afloat(sea) });
       this.fleetsEl.innerHTML = `<h4>Flotta nemica</h4><ul class="tv-fleet">${fleet(sea, false)}</ul>`;
     } else if (this.phase === 'place') {
       const who = this.two ? `Giocatore ${this.placing + 1}` : 'Tu';
@@ -246,8 +248,8 @@ export class NavaleGame {
     } else {
       const v = this.viewer, me = this.players[v], op = this.players[1 - v];
       const nm = (i) => (this.net ? (i === 0 ? 'Tu' : this.net.oppName) : this.two ? `Giocatore ${i + 1}` : i === 0 ? 'Tu' : `Computer · ${NAV_LEVELS[this.level].name}`);
-      S.seat(0, { name: nm(v), sub: `${me.shots} colpi · ${me.hits} a segno`, color: '#2aa6a1', active: !this.over && this.turn === v });
-      S.seat(1, { name: nm(1 - v), sub: !this.over && this.turn !== v ? (this.net ? this.net.sub(1 - this.myC, true) : this.two ? 'tocca a lui' : 'sta mirando…') : `${op.shots} colpi`, color: '#c0583a', active: !this.over && this.turn !== v });
+      S.seat(0, { name: nm(v), sub: `${me.shots} colpi · ${me.hits} a segno`, color: '#2aa6a1', active: !this.over && this.turn === v, extra: afloat(me.sea) });
+      S.seat(1, { name: nm(1 - v), sub: !this.over && this.turn !== v ? (this.net ? this.net.sub(1 - this.myC, true) : this.two ? 'tocca a lui' : 'sta mirando…') : `${op.shots} colpi`, color: '#c0583a', active: !this.over && this.turn !== v, extra: afloat(op.sea) });
       this.fleetsEl.innerHTML = `<h4>La tua flotta</h4><ul class="tv-fleet">${fleet(me.sea, true)}</ul><h4>Flotta nemica</h4><ul class="tv-fleet">${fleet(op.sea, false)}</ul>`;
     }
     this.logEl.innerHTML = this.log.slice(-40).map((l) => `<li class="tv-l">${esc(l)}</li>`).join('');

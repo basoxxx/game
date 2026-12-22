@@ -43,4 +43,13 @@ export function resultCard({ title, sub = '', coins = 0, record = false, extra =
 export function pauseCard({ title = 'Pausa', lines = [], buttons = [] }) {
   return `<h2>${esc(title)}</h2>${lines.map((l) => `<p class="tv-note">${l}</p>`).join('')}<div class="tv-dbtns col">${buttons.map((b) => `<button class="btn ${b.primary ? 'primary' : b.ghost ? 'ghost' : ''}" data-tv="${b.id}">${b.ic ? icon(b.ic) : ''} ${esc(b.label)}</button>`).join('')}</div>`;
 }
+// games in progress are kept as their move list, so they can be resumed from the setup page. `resumed` puts the saved
+// mode and level back into cfg (before the controller reads them); `keep` stores the list, or drops it at the end
+export function resumed(cfg) { const r = cfg.resume; if (r) Object.assign(cfg, { mode: r.mode || cfg.mode, level: r.level ?? cfg.level }); return r || null; }
+export function keep(game, cfg, over, moves, extra = {}) {
+  if (cfg.noSave || (cfg.mode !== 'cpu' && cfg.mode !== '2p')) return;
+  const d = tvLoad();
+  if (over || !moves.length) { if (!d.saved[game]) return; delete d.saved[game]; } else d.saved[game] = { moves, mode: cfg.mode, level: cfg.level, ...extra };
+  tvSave(d);
+}
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -9,6 +9,7 @@ import { chooseMove, mateIn, mateKeys, Engine, evaluate } from '../src/tavolo/ch
 import { MATE2 } from '../src/tavolo/chess/puzzles.js';
 import * as D from '../src/tavolo/dama/core.js';
 import * as F from '../src/tavolo/four/core.js';
+import { solveFour } from '../src/tavolo/four/solver.js';
 import * as B from '../src/tavolo/navale/core.js';
 import * as R from '../src/tavolo/reversi/core.js';
 import * as M from '../src/tavolo/mulino/core.js';
@@ -17,6 +18,13 @@ import { RULES } from '../src/tavolo/online.js';
 import { solve } from '../src/tavolo/worker.js';
 
 const QUICK = !!process.env.QUICK;
+// The engines stop on a time budget and the easy levels play at random: with the real clock and dice a loaded machine
+// (or bad luck) could lose one ladder match. Here time is counted in clock readings (the searches read the clock
+// every fixed number of nodes) and Math.random is seeded, so every run does the same work and gives the same answer.
+let ticks = 0, readMs = 2, seedX = 20260;
+const realNow = Date.now.bind(Date);
+Date.now = () => (ticks += readMs);
+Math.random = () => { seedX ^= seedX << 13; seedX ^= seedX >>> 17; seedX ^= seedX << 5; return (seedX >>> 0) / 4294967296; };
 let fails = 0, passes = 0;
 const ok = (c, msg) => { if (c) passes++; else { fails++; console.log('  FAIL', msg); } };
 const eq = (a, b, msg) => ok(a === b, `${msg}: atteso ${b}, ottenuto ${a}`);
@@ -34,10 +42,10 @@ const PERFT = [
   ['posizione 6', 'r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10', [46, 2079, 89890, QUICK ? null : 3894594]],
 ];
 for (const [name, fen, exp] of PERFT) {
-  const p = new Position(fen), t0 = Date.now(), got = [];
+  const p = new Position(fen), t0 = realNow(), got = [];
   exp.forEach((n, i) => { if (n == null) return; const r = perft(p, i + 1); got.push(r); eq(r, n, `${name} profondità ${i + 1}`); });
   eq(p.fen(), fen, `${name}: FEN invariata dopo perft`);
-  console.log(`  ${name}: ${got.join(' / ')} (${Date.now() - t0} ms)`);
+  console.log(`  ${name}: ${got.join(' / ')} (${realNow() - t0} ms)`);
 }
 
 section('Scacchi · regole');
@@ -87,6 +95,7 @@ section('Scacchi · regole');
 }
 
 section('Scacchi · motore');
+readMs = 4;
 {
   const E = new Engine();
   let p = new Position('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1');
@@ -134,6 +143,7 @@ section('Scacchi · puzzle matto in 2');
 
 // ───────────────────────── draughts
 section('Dama italiana · regole');
+readMs = 4;
 {
   const S = (s) => { const x = s.charCodeAt(0) - 97, y = +s.slice(1) - 1; if (!D.isDark(x, y)) throw new Error('casa chiara ' + s); return y * 8 + x; };
   const mk = (pieces, side = 1) => { const b = new Int8Array(64); for (const [s, v] of Object.entries(pieces)) b[S(s)] = v; return { b, side, quiet: 0, hist: [] }; };
@@ -169,8 +179,23 @@ section('Dama italiana · regole');
   }
 }
 
+section('Dama italiana · finali');
+{
+  // two kings ahead: the computer must win, not go round in circles until the third repetition
+  const S = (n) => (+n[1] - 1) * 8 + n.charCodeAt(0) - 97, st = D.initial(); st.b.fill(0); st.hist = [];
+  for (const [n, v] of [['b1', 2], ['d1', 2], ['f1', 2], ['g8', -2]]) st.b[S(n)] = v;
+  let r, n = 0; while (!(r = D.status(st)).over && n < 120) { D.play(st, D.chooseDama(st, st.side > 0 ? 3 : 2)); n++; }
+  ok(r.winner === 1, `tre dame contro una: vinta (${r.why || 'in corso'} dopo ${n} mosse)`);
+  // a position already seen counts as a draw: the side ahead leaves it
+  const q = D.initial(); q.b.fill(0); q.b[S('d1')] = 2; q.b[S('f1')] = 2; q.b[S('b7')] = -1; q.b[S('h7')] = -2; q.hist = [];
+  const m1 = D.searchDama(q, { depth: 6 }), after = D.clone(q); D.play(after, m1); q.hist = [D.keyOf(after), D.keyOf(after)];
+  const m2 = D.searchDama(q, { depth: 6 }); ok(D.moveName(m1) !== D.moveName(m2), `evita la terza ripetizione (${D.moveName(m1)} → ${D.moveName(m2)})`);
+  eq(solve({ kind: 'dama', b: Array.from(q.b), side: 1, hist: q.hist, level: 2 })?.from != null, true, 'worker: dama con la storia della partita');
+}
+
 // ───────────────────────── four in a row
 section('Quattro in fila');
+readMs = 3;
 {
   const s = (moves) => { const x = F.newFour(); for (const c of moves) F.drop(x, c); return x; };
   ok(F.status(s([0, 0, 1, 1, 2, 2, 3])).winner === 1, 'quattro in orizzontale');
@@ -193,6 +218,20 @@ section('Quattro in fila');
   if (!QUICK) {
     let w = 0; for (let g = 0; g < 6; g++) { const x = F.newFour(); const strong = (g % 2) + 1; let st; while (!(st = F.status(x)).over) F.drop(x, F.chooseFour(x, x.turn === strong ? 2 : 0)); if (st.winner === strong) w++; }
     ok(w >= 5, `Difficile contro Facile: ${w}/6`);
+  }
+  // the solver of the Esperto level against a plain exhaustive search on late positions: same result, same distance
+  {
+    const exact = (x, memo) => { const st = F.status(x); if (st.over) return st.winner ? -(100001 - x.moves.length) : 0; const k = Array.from(x.cells).join(''); if (memo.has(k)) return memo.get(k); let b = -1e9; for (let c = 0; c < 7; c++) if (F.canPlay(x, c)) { F.drop(x, c); b = Math.max(b, -exact(x, memo)); F.undoDrop(x); } memo.set(k, b); return b; };
+    let n = 0, bad = 0;
+    while (n < (QUICK ? 15 : 60)) {
+      const x = F.newFour(), plies = 27 + Math.floor(Math.random() * 12); let live = true;
+      for (let i = 0; i < plies && live; i++) { const l = [0, 1, 2, 3, 4, 5, 6].filter((c) => F.canPlay(x, c)); F.drop(x, l[Math.floor(Math.random() * l.length)]); live = !F.status(x).over; }
+      if (!live) continue; n++;
+      const memo = new Map(), want = exact(x, memo), r = solveFour(x, { ms: 1e9 }); F.drop(x, r.col); const got = -exact(x, memo); F.undoDrop(x);
+      if (got !== want || Math.sign(r.score) !== Math.sign(want) || !r.exact) bad++;
+    }
+    eq(bad, 0, `risolutore esatto su ${n} finali`);
+    if (!QUICK) { let w = 0; for (let g = 0; g < 4; g++) { const x = F.newFour(); const strong = (g % 2) + 1; let st; while (!(st = F.status(x)).over) F.drop(x, F.chooseFour(x, x.turn === strong ? 3 : 2)); w += st.winner === strong ? 1 : st.winner ? 0 : 0.5; } ok(w >= 3, `Esperto contro Difficile: ${w}/4`); }
   }
   for (const seed of [1, 2, 3]) {
     const pz = F.fourPuzzle(seed * 7919 + 17, 3);
@@ -240,6 +279,7 @@ section('Battaglia navale');
 
 // ───────────────────────── reversi
 section('Reversi');
+readMs = 30;
 {
   // perft from the initial position (published Othello node counts)
   const s0 = R.newReversi(), exp = [4, 12, 56, 244, 1396, 8200, 55092, QUICK ? null : 390216];
@@ -290,6 +330,7 @@ section('Reversi');
 
 // ───────────────────────── mulino
 section('Mulino');
+readMs = 10;
 {
   eq(M.MILLS.length, 16, '16 mulini'); eq(M.ADJ.reduce((a, l) => a + l.length, 0) / 2, 32, '32 collegamenti');
   ok(M.ADJ.every((l, i) => l.every((j) => M.ADJ[j].includes(i))), 'adiacenze simmetriche');
@@ -404,6 +445,12 @@ section('Backgammon');
   const nc = BG.replay([BG.newToken(3, false)]); while (nc.phase === 'move') { for (const t of BG.chooseTurn(nc, 1)) BG.play(nc, t); if (!nc.left.length) break; } ok(!BG.canDouble(nc), 'senza cubo non si raddoppia');
   // replay + undo
   const r = BG.replay(['s9.0']); const t = BG.legalTokens(r)[0]; BG.play(r, t); ok(BG.undoStep(r) && r.moves.length === 1, 'annulla una mossa del turno');
+  // taking back a finished turn: the list goes back to right after the roll, same dice, whatever came next
+  { const g = BG.replay(['s9.0']), me = g.turn, dice = g.dice.join(); const run = () => { const p = g.turn; if (g.phase === 'pre') BG.play(g, 'r'); while (!g.result && g.turn === p && g.phase === 'move') BG.play(g, BG.legalTokens(g)[0]); };
+    ok(BG.beforeTurn(g.moves, me) === null, 'niente da annullare prima della prima mossa');
+    run(); const b1 = BG.replay(BG.beforeTurn(g.moves, me)); ok(b1.turn === me && b1.phase === 'move' && b1.left.join() === dice && b1.moves.length === 1, 'annulla il turno d’apertura');
+    run(); const b2 = BG.beforeTurn(g.moves, me); eq(b2.join(), 's9.0', 'annulla anche dopo la risposta dell’avversario');
+    run(); const b3 = BG.replay(BG.beforeTurn(g.moves, me)); ok(b3.moves.at(-1) === 'r' && b3.turn === me && b3.phase === 'move', 'dopo due giri si torna al proprio ultimo tiro'); }
   // full games: the AI never plays an illegal token, 15 checkers always, every level finishes
   const play = (lv, seed, cube) => { const q = BG.replay([BG.newToken(seed, cube)]); let n = 0; while (!q.result && n++ < 4000) { const a = BG.cpuAction(q.moves, lv[q.turn - 1]); if (!a.length) return null; for (const x of a) { BG.play(q, x); if (!cnt15(q)) return null; } } return q; };
   let fin = 0, tot = 0, kinds = {}; for (let i = 0; i < (QUICK ? 6 : 24); i++) { const q = play([i % 3, (i + 1) % 3], 100 + i, i % 2 === 0); tot++; if (q?.result) { fin++; kinds[q.result.kind] = (kinds[q.result.kind] || 0) + 1; } }

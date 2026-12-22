@@ -79,6 +79,18 @@
 @media (max-width: 1000px) { .tv-games { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tv-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tv-levels { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tv-dailies { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .tv-row { grid-template-columns: 1fr; } .tv-games { gap: 10px; } .tv-game b { font-size: 21px; } .tv-art { height: 96px; } .tv-art .tv-pi { width: 50px; height: 50px; } .tv-levels, .tv-levels:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tv-stats { grid-template-columns: 1fr; } }
 
+.tv-open { font-style: normal; display: inline-flex; align-items: center; gap: 5px; color: var(--gold); } .tv-open .ico { width: 14px; height: 14px; }
+.tv-seg i { font-style: normal; }
+/* phones: coins on one line, the choices shorter, and "Gioca" always in reach without scrolling the whole page */
+@media (max-width: 760px), (max-height: 520px) {
+  .tv-menu .ph-left > div { min-width: 0; } .tv-menu .page-head .ph-right { flex: 1 1 100%; }
+  .tv-wallet { display: flex; align-items: center; justify-content: flex-end; gap: 10px; } .tv-wallet .w-k { display: none; } .tv-wallet b { font-size: 20px; } .tv-wallet b .ico { width: 17px; height: 17px; }
+  .tv-xs { display: none; }
+  .tv-setup { gap: 16px 28px; }
+  .tv-go { position: sticky; bottom: 0; z-index: 3; margin: 18px -14px 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--bg) 26%); box-shadow: 0 40px 0 var(--bg); } .tv-go .btn { flex: 1 1 auto; max-width: 420px; justify-content: center; }
+}
+@media (max-height: 520px) { .tv-menu .page-head { flex-wrap: nowrap; } .tv-menu .page-head .ph-right { flex: 0 0 auto; } .tv-menu .page-head .ph-sub { display: none; } }
+
 /* ───────── play shell */
 .tv-root { position: fixed; inset: 0; background: #120d09; z-index: 5; }
 .tv-play { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "top side" "stage side" "bot side" "tools side"; background: #120d09; color: var(--text); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -181,3 +193,7 @@
 .tv-art.bgm { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); padding: 0; background: #203a2c; box-shadow: inset 0 -40px 50px rgba(0,0,0,.3); }
 .tv-art.bgm i { clip-path: polygon(0 100%, 100% 100%, 50% 15%); }
 .tv-art.bgm u { position: absolute; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 3px 5px rgba(255,255,255,.35), 0 3px 4px rgba(0,0,0,.5); }
+/* battleships on a phone: the fleets panel is hidden, the bars carry which ships are still afloat */
+.tv-afloat { display: none; gap: 4px; align-items: flex-end; } .tv-afloat i { width: calc(var(--n) * 7px); height: 8px; border-radius: 5px 2px 2px 5px; background: #9aa4ae; } .tv-afloat i.sunk { background: #c0392b; opacity: .55; }
+.tv-play.port .tv-afloat { display: inline-flex; }
+.tv-play.short:not(.port) .tv-fleets > :nth-child(n + 3) { order: -1; } .tv-play.short:not(.port) .tv-fleets { overflow: auto; }

@@ -183,7 +183,7 @@ export function searchReversi(s0, { depth = 5, ms = 1e9, noise = 0, endgame = 0,
     scored = sc; best = { ...sc.reduce((x, y) => (y.score > x.score ? y : x)), depth: d };
     if (Math.abs(best.score) >= WIN) break;
   }
-  if (noise && scored) {
+  if (noise && scored && !CORNERS.includes(best.sq)) { // a corner that is the best move is never missed by chance
     let bv = -Infinity;
     for (const x of scored) { const v = x.score + (Math.abs(x.score) >= WIN ? 0 : (rnd() * 2 - 1) * noise); if (v > bv) { bv = v; best = { ...x, depth: best.depth }; } }
   }

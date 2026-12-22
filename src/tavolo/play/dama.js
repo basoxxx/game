@@ -2,10 +2,10 @@
 // Tap a man then its landing square (or drag it); capture sequences hop square by square; when a capture is
 // possible only the men that must capture can be picked.
 import { esc } from '../../ui/dom.js';
-import { initial, legalMoves, play as playMove, status, moveName, sqName, DAMA_LEVELS } from '../dama/core.js';
+import { initial, legalMoves, play as playMove, status, moveName, sqName, evalDama, DAMA_LEVELS } from '../dama/core.js';
 import { think, cancelThinking } from '../ai-client.js';
 import { Shell, snd } from './shell.js';
-import { makeView, award, resultCard, pauseCard } from './common.js';
+import { makeView, award, resultCard, pauseCard, keep, resumed } from './common.js';
 import { CellOverlay } from '../view/overlay.js';
 import { damaIcon } from './icons.js';
 import { NetPlay } from './netplay.js';
@@ -20,8 +20,9 @@ const sideOf = (c) => (c ? -1 : 1);
 export class DamaGame {
   constructor(root, cfg, { onExit, room }) {
     this.cfg = cfg; this.onExit = onExit;
+    const res = resumed(cfg);
     this.st = initial(); this.hist = [];
-    this.me = cfg.color === 'b' ? 1 : 0;
+    this.me = res?.me ?? (cfg.color === 'b' ? 1 : 0); this.keys0 = cfg.mode === 'online' ? null : res?.moves;
     if (cfg.mode === 'online') { if (!room) throw new Error('Stanza online non disponibile'); this.net = new NetPlay(this, room, cfg); this.me = this.net.myC; }
     this.humans = cfg.mode === '2p' ? [true, true] : [this.me === 0, this.me === 1];
     this.level = cfg.level ?? 1; this.sel = -1; this.over = null; this.busy = false; this.hint = null;
@@ -50,7 +51,10 @@ export class DamaGame {
     });
     this.view.onLayout = () => this.overlay.update(this.view.quads().filter((q) => ((q.f + q.r) & 1) === 1).map((q) => ({ id: `${q.f},${q.r}`, pts: q.pts })));
     this.view.onLayout();
-    this.initIds(); this.sync(true); this.refresh();
+    this.initIds();
+    for (const k of this.keys0 || []) { const m = legalMoves(this.st).find((q) => damaKey(q) === k); if (!m) break; this.hist.push({ m, name: moveName(m), mover: this.color }); this.moveIds(m); playMove(this.st, m); }
+    if (this.hist.length && this.cfg.mode === '2p' && this.cfg.rotate !== false && !S.flat) this.view.setSide(this.color, 0);
+    this.sync(true); this.marks(); this.refresh();
     requestAnimationFrame(() => this.overlay?.focus(this.me ? '2,5' : '1,2'));
     this.net?.ready();
     this.maybeCPU();
@@ -104,7 +108,7 @@ export class DamaGame {
     const mover = this.color;
     this.view.drop?.();
     this.hist.push({ m, name: moveName(m), mover });
-    this.moveIds(m); playMove(this.st, m);
+    this.moveIds(m); playMove(this.st, m); this.save();
     this.sel = -1; this.hint = null; this.busy = true;
     this.marks(); this.refresh();
     const paths = { [this.ids[m.to]]: m.path.map(fr) };
@@ -138,7 +142,7 @@ export class DamaGame {
     if (this.net || this.over || this.humans[this.color] || this.busy) return;
     this.busy = true; this.shell.thinking(true); this.refresh();
     const gen = this.gen = (this.gen || 0) + 1;
-    let r; try { r = await think({ kind: 'dama', b: Array.from(this.st.b), side: this.st.side, level: this.level }, 500); } catch (e) { console.error(e); }
+    let r; try { r = await think({ kind: 'dama', b: Array.from(this.st.b), side: this.st.side, hist: this.st.hist, level: this.level }, 500); } catch (e) { console.error(e); }
     if (gen !== this.gen || !this.shell) return;
     this.shell.thinking(false); this.busy = false;
     const ms = this.moves(), key = (m) => m.path.join('-') + ':' + m.caps.join('.');
@@ -153,7 +157,7 @@ export class DamaGame {
       if (!this.turnHuman()) return;
       this.busy = true; this.shell.thinking(true);
       const gen = this.gen = (this.gen || 0) + 1;
-      let r; try { r = await think({ kind: 'dama', b: Array.from(this.st.b), side: this.st.side, hint: true }, 200); } catch {}
+      let r; try { r = await think({ kind: 'dama', b: Array.from(this.st.b), side: this.st.side, hist: this.st.hist, hint: true }, 200); } catch {}
       if (gen !== this.gen || !this.shell) return;
       this.busy = false; this.shell.thinking(false);
       if (r) { this.hint = [fr(r.from), fr(r.to)]; this.marks(); this.shell.msg(`Suggerimento: ${moveName(r)}`); }
@@ -168,7 +172,7 @@ export class DamaGame {
     const keep = this.hist.slice(0, this.hist.length - n);
     this.st = initial(); this.initIds();
     for (const h of keep) { this.moveIds(h.m); playMove(this.st, h.m); }
-    this.hist = keep; this.over = null; this.sel = -1; this.hint = null;
+    this.hist = keep; this.over = null; this.save(); this.sel = -1; this.hint = null;
     this.shell.closeDialog(); this.view.reset(); this.sync(true); this.marks(); this.refresh(); snd('back');
     if (this.cfg.mode === '2p' && this.cfg.rotate !== false && !this.shell.flat) this.view.setSide(this.color, 0.6);
     this.maybeCPU();
@@ -191,8 +195,9 @@ export class DamaGame {
     this.sideF.innerHTML = `<p class="tv-note">${this.net ? this.net.note() : this.cfg.mode === '2p' ? 'Due giocatori' : `Contro il computer · ${DAMA_LEVELS[this.level].name}`} · regole italiane</p>`;
     S.enableTool('undo', !!this.hist.length);
   }
+  save() { keep('dama', this.cfg, this.over, this.hist.map((h) => damaKey(h.m)), { me: this.me }); }
   finish(st) {
-    this.over = st; this.gen = (this.gen || 0) + 1; cancelThinking(); this.busy = false; this.shell.thinking(false);
+    this.over = st; this.save(); this.gen = (this.gen || 0) + 1; cancelThinking(); this.busy = false; this.shell.thinking(false);
     this.marks(); this.refresh();
     const w = st.winner === 0 ? -1 : st.winner > 0 ? 0 : 1;
     let title, outcome;
@@ -212,10 +217,10 @@ export class DamaGame {
     if (this.net) return this.net.pause();
     const can = !this.over;
     this.shell.dialog(pauseCard({ lines: [`${this.cfg.mode === '2p' ? 'Partita a due' : `Contro il computer · ${DAMA_LEVELS[this.level].name}`} · ${this.hist.length} mosse`, 'Regole: presa obbligatoria; si deve mangiare il maggior numero di pezzi, poi con la dama, poi più dame, poi la dama incontrata per prima. Le pedine non mangiano le dame.'],
-      buttons: [{ id: 'resume', label: 'Riprendi', ic: 'play', primary: true }, ...(can ? [{ id: 'resign', label: 'Abbandona', ic: 'flag' }, { id: 'drawo', label: 'Patta d’accordo', ic: 'scales' }] : []), { id: 'restart', label: 'Ricomincia', ic: 'replay' }, { id: 'menu', label: 'Esci al menu', ic: 'left', ghost: true }] }), {
+      buttons: [{ id: 'resume', label: 'Riprendi', ic: 'play', primary: true }, ...(can ? [{ id: 'resign', label: 'Abbandona', ic: 'flag' }, { id: 'drawo', label: this.cfg.mode === '2p' ? 'Patta d’accordo' : 'Proponi patta', ic: 'scales' }] : []), { id: 'restart', label: 'Ricomincia', ic: 'replay' }, { id: 'menu', label: 'Esci al menu', ic: 'left', ghost: true }] }), {
       resume: () => this.shell.closeDialog(),
       resign: () => { this.shell.closeDialog(); const loser = this.cfg.mode === '2p' ? this.color : this.me; this.finish({ over: true, winner: loser ? 1 : -1, why: 'abbandono' }); },
-      drawo: () => { this.shell.closeDialog(); this.finish({ over: true, winner: 0, why: 'accordo' }); },
+      drawo: () => { this.shell.closeDialog(); if (this.cfg.mode !== '2p' && (this.hist.length < 30 || evalDama(this.st.b, this.me ? 1 : -1) > 20)) { this.shell.msg(this.hist.length < 30 ? 'Il computer rifiuta: è troppo presto per la patta' : 'Il computer rifiuta la patta: pensa di stare meglio', 'bad', 2800); return; } this.finish({ over: true, winner: 0, why: 'accordo' }); },
       restart: () => this.onExit('again'), menu: () => this.onExit('menu'),
     }, { cancel: () => this.shell.closeDialog() });
   }
