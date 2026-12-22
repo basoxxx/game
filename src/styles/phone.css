@@ -277,3 +277,12 @@
   html .an-head .tabs { margin-left: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   html .an-head .tab { flex: none; white-space: nowrap; }
 }
+
+/* Apex top bar in portrait: the team name ran under the notification bell */
+@media (max-width: 520px) and (orientation: portrait) {
+  .shell .tb-actions [data-a="shortcuts"], .shell .tb-actions [data-a="mixer"], .shell .tb-actions [data-to="howto"] { display: none; }
+  .shell .topbar > .grow { display: none; }
+  .shell .tb-team { flex: 1 1 0; min-width: 0; }
+  .shell .tb-team > div { min-width: 0; }
+  .shell .tb-team b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
