@@ -27,6 +27,8 @@ export function runStart(s, i) {
   while (j > s.d[i] && su(col[j - 1]) === su(col[j]) && rk(col[j - 1]) === rk(col[j]) + 1) j--;
   return j;
 }
+// no dealing over an empty column, unless fewer than ten cards are left: nobody could fill them all, and the stock would be lost
+const canDeal = (s) => s.st.length > 0 && (s.t.every((c) => c.length) || s.t.reduce((a, c) => a + c.length, 0) < 10);
 export function moves(s) {
   const out = [];
   s.t.forEach((col, i) => {
@@ -40,7 +42,7 @@ export function moves(s) {
       });
     }
   });
-  if (s.st.length && s.t.every((c) => c.length)) out.push({ card: top(s.st), act: 'row' });
+  if (canDeal(s)) out.push({ card: top(s.st), act: 'row' });
   return out;
 }
 function settle(s, i) {
@@ -129,10 +131,18 @@ export function plan(s0, budget = 5000) {
   if (best === root) { // no progress in sight: deal, or fill an empty column so that dealing becomes legal
     const all = moves(s0), d = all.find((m) => m.act === 'row');
     if (d) return { path: [d], won: false };
-    if (s0.st.length && s0.t.some((c) => !c.length)) {
-      let bm = null, bv = Infinity;
-      for (const m of all) { if (s0.t[+m.to.slice(1)].length) continue; const v = evalS(apply(cpS(s0), m)); if (v < bv) { bv = v; bm = m; } }
-      if (bm) return { path: [bm], won: false };
+    // the whole way to the deal, not just the first filling move: planned alone, the next search would empty the column again, forever
+    if (s0.st.length) {
+      const path = []; let c = cpS(s0);
+      while (!canDeal(c)) {
+        let bm = null, bv = Infinity;
+        for (const m of moves(c)) { if (m.act || c.t[+m.to.slice(1)].length || c.t.some((x) => x.length === 1 && x[0] === m.card)) continue; const v = evalS(apply(cpS(c), m)); if (v < bv) { bv = v; bm = m; } }
+        if (!bm || path.length > 9) break;
+        path.push(bm); c = apply(c, bm);
+      }
+      const deal = moves(c).find((m) => m.act === 'row');
+      if (deal) path.push(deal);
+      if (path.length) return { path, won: false };
     }
     return { path: [], won: false };
   }

@@ -26,7 +26,10 @@ Una notte di lavoro su tutti i giochi del Baso Hub, con più attenzione ad Assal
 - **Serpentone**: al rientro conservi parte della lunghezza. **Territorio**: rivali più furbi, frecce per casa e pericoli, combo solo per conquiste vere.
 - **Bastione**: dopo più sconfitte di fila arriva l'Aiuto del Re. **Arcade Baso**: in Torre e Vola un tocco vale un tocco.
 - **Calcetto Baso**: un tocco rapido davanti alla porta è un tiro. **Minigolf Baso**: niente più attese con la pallina bloccata sui nastri. **Biliardo Baso**: tavolo molto più grande sui telefoni in orizzontale e mira fine più facile.
-<!-- TAVOLO -->
+- **Tavolo Baso**: CPU più forte a Dama, Quattro in fila e Reversi, partite che riprendono da dove le hai lasciate, tavoli più leggibili sul telefono.
+- **Carte Baso**: carte con numeri grandi sul telefono, tavoli in ordine anche in 5 o 6, CPU più svelte; in Spider i suggerimenti non girano più in tondo.
+- **Rompicapo**: Campo minato e Ponti si riprendono a metà, le sfide del giorno non cancellano più i livelli, aiuti ragionati nei Nonogrammi. **Quiz e Parole**: migliaia di parole in più in Anagrammi e Paroliere, Quiz del giorno che si può riprendere, tante domande corrette.
+- **Festa Baso**: minigiochi ben visibili sul telefono in verticale, tocchi più pronti e turni della CPU più veloci.
 
 ## Novità della versione 7.1
 Una notte di lavoro su tutto il Baso Hub: due giochi nuovi, decine di livelli in più, più gioco online e un avvio molto più leggero.
