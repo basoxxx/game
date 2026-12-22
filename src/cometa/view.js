@@ -434,7 +434,7 @@ export class CometaView {
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
       const b = this.bubbles[i]; b.t -= dt; if (b.t <= 0) { this.bubbles.splice(i, 1); continue; }
       const s = S.S[b.i]; if (!s.alive) { this.bubbles.splice(i, 1); continue; }
-      const mine = s.player >= 0 && s.player < this.nv, k = this.bubbleI.at(s.x, s.y, s.z, s.st.r * (mine ? 1.45 : 1.7)); this.bubbleI.color(k, C.set(b.c), (b.t / b.max) * (mine ? 0.55 : 1));
+      const mine = s.player >= 0 && s.player < this.nv, k = this.bubbleI.at(s.x, s.y, s.z, s.st.r * (mine ? 1.45 : 1.7)); this.bubbleI.color(k, C.set(b.c), (b.t / b.max) * (mine ? 0.32 : 1));
     }
     this.bubbleI.end();
     this.flashI.begin();
@@ -563,8 +563,11 @@ export class CometaView {
       case 'flak': P.emit(e.x, e.y + 3, e.z, 0, 0, 0, C.set('#ffcf4d'), 2.5, 0.08, 0); break;
       case 'hurt': {
         const s = S.S[e.i];
-        if (e.sh) { this.bubbles.push({ i: e.i, t: 0.3, max: 0.3, c: s?.team === 1 && !s.player ? '#ff9a7a' : '#7fe8ff' }); if (this.bubbles.length > 22) this.bubbles.shift(); P.burst(e.x, e.y, e.z, 5, C.set('#9ff0ff'), 18, 0.6, 0.25, 3); }
-        else P.burst(e.x, e.y, e.z, 7, C.set('#ffcf7a'), 22, 0.55, 0.35, 3);
+        if (e.sh) {
+          // one bubble a ship: a burst of hits keeps it lit instead of piling up glowing spheres over the reticle
+          const b = this.bubbles.find((q) => q.i === e.i); if (b) b.t = b.max; else this.bubbles.push({ i: e.i, t: 0.3, max: 0.3, c: s?.team === 1 && !s.player ? '#ff9a7a' : '#7fe8ff' });
+          if (this.bubbles.length > 22) this.bubbles.shift(); P.burst(e.x, e.y, e.z, 5, C.set('#9ff0ff'), 18, 0.6, 0.25, 3);
+        } else P.burst(e.x, e.y, e.z, 7, C.set('#ffcf7a'), 22, 0.55, 0.35, 3);
         if (e.p >= 0) this.kick(e.p, e.sh ? 0.25 : 0.45);
         break;
       }

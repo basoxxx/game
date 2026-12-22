@@ -32,7 +32,7 @@ function shipSvg(hull = 'rondine', paint = 'cometa', w = 200) {
     <ellipse cx="100" cy="146" rx="20" ry="18" fill="url(#cmfl)"/>${body}<path d="M100 30 L106 70 L94 70 Z" fill="#7fe8ff" opacity=".9"/><path d="M100 70 L100 128" stroke="${s}" stroke-width="3" opacity=".7"/></svg>`;
 }
 function head(p) {
-  return `<div class="cm-wallet"><div class="w-k">Squadriglia Cometa</div><b>${icon('star')} ${totalStars(p)}/36</b><div class="w-s">${p.games} sortite · ${fmt(p.kills)} Corsari abbattuti</div></div>`;
+  return `<div class="cm-wallet"><div class="w-k">Squadriglia Cometa</div><b>${icon('star')} ${totalStars(p)}/${MISSIONS.length * 3}</b><div class="w-s">${p.games} sortite · ${fmt(p.kills)} Corsari abbattuti</div></div>`;
 }
 const TABS = [['gioca', 'play', 'Gioca'], ['hangar', 'wrench', 'Hangar'], ['comandi', 'gamepad', 'Comandi']];
 function menu(p) {

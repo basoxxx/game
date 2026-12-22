@@ -46,7 +46,7 @@ const GAME_KEYS = new Set(Object.values(K).flatMap((m) => Object.values(m).flat(
 const dz = (v, d = 0.15) => { const a = Math.abs(v); return a < d ? 0 : Math.sign(v) * Math.min(1, (a - d) / (1 - d)); };
 
 export class CometaInput {
-  // seats: device per pilot; view: for the mouse joystick centre; o: { onPause, touchUI, invertY }
+  // seats: device per pilot; view: for the mouse joystick centre; o: { onPause, touchUI, invertY, live() (false while the menus own the keyboard) }
   constructor(root, seats, view, o = {}) {
     this.root = root; this.seats = seats.slice(); this.view = view; this.o = o; this.inv = o.invertY ? -1 : 1;
     this.keys = new Set(); this.mouse = { x: 0, y: 0, on: false, l: false, r: false };
@@ -56,7 +56,8 @@ export class CometaInput {
       if (!e.isTrusted && !e.__cometa) return; // the menu pad bridge sends synthetic keys
       if (e.target?.closest?.('input, textarea, select')) return;
       if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.o.onPause?.(); e.preventDefault(); e.stopPropagation(); return; }
-      if (GAME_KEYS.has(e.code)) { e.preventDefault(); e.stopPropagation(); this.keys.add(e.code); if (e.code.startsWith('Arrow')) this.mouse.on = false; }
+      if (this.o.live && !this.o.live()) return; // pause and results: the buttons need Space, Tab and the arrows
+      if (GAME_KEYS.has(e.code)) { e.preventDefault(); e.stopPropagation(); if (e.repeat && e.code === 'Space') return; this.keys.add(e.code); if (e.code.startsWith('Arrow')) this.mouse.on = false; }
     };
     this.ku = (e) => this.keys.delete(e.code);
     this.blur = () => { this.keys.clear(); this.mouse.l = this.mouse.r = false; };
@@ -147,15 +148,16 @@ export class CometaInput {
 }
 
 // ───────── touch: a floating steering stick on the left, flight buttons on the right
+const RING = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" pathLength="100"/></svg>';
 export class TouchFlight {
   constructor(root, seat) {
     this.seat = seat;
     this.s = { sx: 0, sy: 0, on: false, boost: false, fire: false, miss: false, dodge: false, next: false };
     const el = this.el = document.createElement('div'); el.className = 'cm-touch';
     el.innerHTML = `<div class="cm-tz" data-z="l"><div class="cm-stick"><i></i></div></div>
-      <button class="cm-tb cm-tb-fire" data-b="fire" aria-label="Fuoco">Fuoco</button>
-      <button class="cm-tb cm-tb-miss" data-b="miss" aria-label="Missile"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" pathLength="100"/></svg><span>Missile</span></button>
-      <button class="cm-tb cm-tb-boost" data-b="boost" aria-label="Turbo">Turbo</button>
+      <button class="cm-tb cm-tb-fire" data-b="fire" aria-label="Fuoco">${RING}<span>Fuoco</span></button>
+      <button class="cm-tb cm-tb-miss" data-b="miss" aria-label="Missile">${RING}<span>Missile<em></em></span></button>
+      <button class="cm-tb cm-tb-boost" data-b="boost" aria-label="Turbo">${RING}<span>Turbo</span></button>
       <button class="cm-tb cm-tb-roll" data-b="dodge" aria-label="Rollio">Rollio</button>
       <button class="cm-tb cm-tb-next" data-b="next" aria-label="Cambia bersaglio">◎</button>`;
     root.appendChild(el);
@@ -186,10 +188,17 @@ export class TouchFlight {
       b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
     }
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.missBtn = el.querySelector('.cm-tb-miss');
+    this.missBtn = el.querySelector('.cm-tb-miss'); this.missN = this.missBtn.querySelector('em'); this.fireBtn = el.querySelector('.cm-tb-fire'); this.boostBtn = el.querySelector('.cm-tb-boost');
   }
   // lock progress on the missile button (0..1), missiles left
-  setLock(k, n) { const v = Math.round(k * 100); if (v !== this._lk) { this._lk = v; this.missBtn.style.setProperty('--lk', v); this.missBtn.classList.toggle('locked', k >= 1); } if (n !== this._mn) { this._mn = n; this.missBtn.classList.toggle('empty', !n); } }
+  setLock(k, n) { const v = Math.round(k * 100); if (v !== this._lk) { this._lk = v; this.missBtn.style.setProperty('--lk', v); this.missBtn.classList.toggle('locked', k >= 1); } if (n !== this._mn) { this._mn = n; this.missBtn.classList.toggle('empty', !n); this.missN.textContent = n === Infinity ? '∞' : `×${n}`; } }
+  // the bars have no room on a phone: turbo left and cannon heat are the rings of their own buttons
+  setEnergy(boost, heat, over) {
+    const b = Math.round(boost * 50) * 2, h = Math.round(heat * 50) * 2;
+    if (b !== this._bo) { this._bo = b; this.boostBtn.style.setProperty('--lk', b); this.boostBtn.classList.toggle('low', b < 20); }
+    if (h !== this._he) { this._he = h; this.fireBtn.style.setProperty('--lk', h); }
+    if (over !== this._ov) { this._ov = over; this.fireBtn.classList.toggle('over', over); }
+  }
   reset() { this.ptr = null; this.apply(); for (const k of ['boost', 'fire', 'miss', 'dodge', 'next']) this.s[k] = false; this.el.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); }
   show(on) { this.el.style.display = on ? '' : 'none'; }
   destroy() { this.el.remove(); }

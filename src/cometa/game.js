@@ -39,7 +39,7 @@ export class CometaGame {
       { fps: 26, run: () => setPR(0.75) },
     ]);
     this.hud = new CometaHud(root, sim, { nv: this.nv, touchUI: o.touchUI, onPause: () => this.togglePause() });
-    this.input = new CometaInput(root, o.seats.map((s) => s.device), this.view, { onPause: () => this.togglePause(), touchUI: o.touchUI, invertY: o.invertY });
+    this.input = new CometaInput(root, o.seats.map((s) => s.device), this.view, { onPause: () => this.togglePause(), touchUI: o.touchUI, invertY: o.invertY, live: () => !this.paused && !(this.over && performance.now() > this.overAt + 900) });
     this.snd = new CometaSound((o.volume ?? 1) > 0);
     this.resize();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(root);
@@ -137,7 +137,7 @@ export class CometaGame {
   }
   end() {
     if (this.over) return;
-    this.over = true;
+    this.over = true; this.overAt = performance.now();
     this.root.classList.remove('dz-root');
     this.input.touch?.show(false);
     const S = this.sim, R = S.result, o = this.o;
