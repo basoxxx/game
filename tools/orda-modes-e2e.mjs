@@ -104,7 +104,7 @@ for (let w = 1; w <= 3; w++) {
   if (perks !== 3) errors.push(`perk pick shows ${perks} cards`);
   await page.keyboard.press(`Digit${((w - 1) % 3) + 1}`);
   await page.waitForFunction((w) => window.__ordaModes?.play?.run?.wave === w + 1 && window.__ordaModes?.game?.sim, w, { timeout: 90000 });
-  if (w === 3) { await stepSome(30 * 16); await shot('08-endless-wave4-ingame-1440'); }
+  if (w === 3) { await stepSome(30 * 8); /* well before a wave can be won (~18 s): the quit below must happen mid-wave */ await shot('08-endless-wave4-ingame-1440'); }
 }
 const run = await page.evaluate(() => JSON.parse(localStorage.getItem('sala_orda_modes_v1')).run);
 log('  saved run:', JSON.stringify({ wave: run?.wave, cleared: run?.cleared, perks: run?.perks, line: run?.line }));
