@@ -1,7 +1,7 @@
 /* ===================== Scontro Totale: menu (career, free events, garage) ===================== */
 /* the game container must be full-screen (duplicated from screens.css on purpose) */
 .dz-root { position: fixed; inset: 0; background: #000; overflow: hidden; }
-.dz-menu { padding-bottom: 140px; }
+.full-screen.dz-menu { padding-bottom: 20px; } /* 140px here lifted the sticky "go" bar into the middle of the page */
 .dz-tabs { display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid rgba(255,255,255,.1); margin: -4px 0 22px; }
 .dz-tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px 11px; cursor: pointer; font-family: var(--display); font-weight: 700; font-size: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-bottom: 3px solid transparent; transition: color var(--t-med), border-color var(--t-med), background var(--t-med); }
 .dz-tab .ico { width: 16px; height: 16px; }

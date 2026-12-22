@@ -3,7 +3,7 @@ import './derby.css';
 import './v5.css';
 import { CHAMPIONSHIP, champGet } from './champ.js';
 import { VENUES } from './tracks.js';
-import { MODES, MEDALS, MEDAL_COLORS, CUPS, careerGoals, twistsOf } from './career.js';
+import { MODES, MEDALS, MEDAL_COLORS, CUPS, careerGoals, nextEventAfter, twistsOf } from './career.js';
 import { panel as panel5, TEAM, schoolSteps } from './modes.js';
 export const medalSVG = (m, size = 64) => `<svg viewBox="0 0 64 64" width="${size}" height="${size}" class="dzx-medal m${m}"><path d="M20 2h10l6 20h-10zM44 2H34l-6 20h10z" fill="${m ? '#c8102e' : '#444'}"/><circle cx="32" cy="40" r="20" fill="${MEDAL_COLORS[m]}" stroke="rgba(0,0,0,.35)" stroke-width="3"/><circle cx="32" cy="40" r="13" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/><text x="32" y="47" text-anchor="middle" font-size="20" font-weight="900" font-family="Exo 2, sans-serif" fill="rgba(0,0,0,.55)">${m ? '★' : '–'}</text></svg>`;
 
@@ -33,10 +33,11 @@ export function buildHud(game) {
       <div class="dzx-bar nitro"><span>NITRO</span><div><i id="dzx-nitro"></i><s></s></div></div>
       <div class="dzx-bar dmg"><span>TELAIO</span><div><i id="dzx-hp"></i></div></div></div>
     <canvas class="dzx-map" id="dzx-map" width="220" height="220"></canvas>
-    <div class="dzx-help">W/S gas e freno · A/D sterzo · Spazio freno a mano · Shift nitro · Q guarda dietro · C camera · R riposiziona (ogni 4 s; in arena solo se bloccato, altrimenti -8% telaio) · T ricomincia · F filtro · O foto · Esc pausa · Gamepad: grilletti, stick, A nitro, B freno a mano, X camera, Y riposiziona, LB guarda dietro</div>
+    <div class="dzx-help">W/S gas e freno · A/D sterzo · Spazio freno a mano · Shift nitro · Q guarda dietro · C camera · R riposiziona · Esc pausa e tutti i comandi</div>
     <div class="dzx-slow" id="dzx-slow"></div>
     <div class="dzx-photo" id="dzx-photo"><b>${'MODALITÀ FOTO'}</b><span>Trascina: ruota · Tasto destro/Shift: sposta · Rotella o W/S: zoom · Q/E: altezza · Z/X: obiettivo · R/T: inclina · F: filtro <i id="dzx-photo-f"></i> · H: nascondi · <u>Invio: scatta</u> · O/Esc: esci</span><em id="dzx-photo-m"></em></div>
-    <div class="dzx-over dzx-pause" id="dzx-pause"><h2>Pausa</h2><div class="dzx-btns"><button class="btn primary lg" data-a="dz-resume">Riprendi</button><button class="btn lg" data-a="dz-restart">Ricomincia</button>${game.mode === 'parco' ? '<button class="btn lg" id="dzx-end-btn">Termina la sessione</button>' : ''}<button class="btn lg" id="dzx-photo-btn">Modalità foto</button><button class="btn ghost lg" data-a="dz-quit">Esci</button></div></div>
+    <div class="dzx-over dzx-pause" id="dzx-pause"><h2>Pausa</h2><div class="dzx-btns"><button class="btn primary lg" data-a="dz-resume">Riprendi</button><button class="btn lg" data-a="dz-restart">Ricomincia</button>${game.mode === 'parco' ? '<button class="btn lg" id="dzx-end-btn">Termina la sessione</button>' : ''}<button class="btn lg" id="dzx-photo-btn">Modalità foto</button><button class="btn ghost lg" data-a="dz-quit">Esci</button></div>
+      <div class="dzx-keys"><p><b>Tastiera</b> W/S gas e freno · A/D sterzo · Spazio freno a mano · Shift nitro · Q guarda dietro · C camera · T ricomincia · F filtro · O foto</p><p><b>Riposiziona (R)</b> ogni 4 secondi; in arena è gratis solo se sei bloccato, altrimenti costa l’8% del telaio</p><p><b>Controller</b> grilletti gas e freno · stick sterzo · A nitro · B freno a mano · X camera · Y riposiziona · LB guarda dietro</p></div></div>
     <div class="dzx-over dzx-results" id="dzx-results"></div>
     <div class="dzx-replay" id="dzx-replay"><b>REPLAY</b><span>Il botto più bello della gara</span><button class="btn sm" id="dzx-replay-x">Salta · Invio / A</button></div>`;
   const $ = (id) => h.querySelector('#' + id);
@@ -70,9 +71,9 @@ export function buildHud(game) {
 
 export function message(game, text, kind = 'info', sub = '') {
   const box = game.hud?.msgs; if (!box) return;
-  const el = document.createElement('div'); el.className = 'dzx-msg ' + kind; el.innerHTML = `${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}`; box.prepend(el);
+  const el = document.createElement('div'); el.className = 'dzx-msg ' + kind; el.dataset.t = text; el.innerHTML = `<span>${esc(text)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}`; box.prepend(el);
   setTimeout(() => el.classList.add('out'), kind === 'big' ? 2200 : 1700); setTimeout(() => el.remove(), kind === 'big' ? 2700 : 2200);
-  while (box.children.length > 4) box.lastChild.remove();
+  while (box.children.length > (game.touch ? 2 : 3)) box.lastChild.remove();
 }
 
 export function updateHud(game, dt) {
@@ -178,6 +179,7 @@ export function showResults(game, R = null) {
   const momentsHtml = moments.length ? `<div class="dzx-moments">${moments.map((x, i) => `<div class="dzx-moment ${x.k}" style="animation-delay:${0.5 + i * 0.35}s"><span class="dzx-moment-i">${x.k === 'car' ? '🚗' : '🏆'}</span><div><small>${esc(x.t)}</small><b>${esc(x.n)}</b></div></div>`).join('')}</div>` : '';
   const cupBonusHtml = R.cupBonus ? `<div class="dzx-unlock ach">Coppa conclusa: premio speciale <b>€ ${R.cupBonus.toLocaleString('it-IT')}</b></div>` : '';
   const goals = ev && !ev.daily ? careerGoals() : [];
+  const next = ev && !ev.daily && m > 0 ? nextEventAfter(ev.id) : null;
   const goalsHtml = goals.length ? `<div class="dzx-goals"><div class="dzx-sub">Prossimi obiettivi</div>${goals.map((g) => `<div class="dzx-goal"><span>${esc(g.text)}</span><i><b style="width:${Math.round(Math.min(1, g.have / g.need) * 100)}%"></b></i><em>${g.money ? `€ ${Math.max(0, g.need - g.have).toLocaleString('it-IT')}` : `${Math.max(0, g.need - g.have)} ★`}</em></div>`).join('')}</div>` : '';
   const careerHtml = ev?.daily ? `<div class="dzx-career daily"><div class="dzx-sub">Evento del giorno · ${esc(ev.name)}</div>${C?.bonus ? `<div class="dzx-new">BONUS DEL GIORNO · +€ ${C.bonus.toLocaleString('it-IT')}</div>` : `<div class="small">${C?.medal ? 'Medaglia del giorno già incassata: migliorala per il resto del bonus.' : 'Serve almeno il bronzo per il bonus del giorno.'}</div>`}${C?.streak > 1 ? `<div class="small">Serie: <b>${C.streak} giorni</b> di fila a medaglia</div>` : ''}</div>`
     : ev ? `<div class="dzx-career"><div class="dzx-sub">${esc(CUPS.find((c) => c.id === ev.cup)?.name || 'Carriera')} · ${esc(ev.name)}${twistsOf(ev).length ? ` · ${twistsOf(ev).join(' · ')}` : ''}</div>${C?.improved ? `<div class="dzx-new">NUOVO RECORD · ${MEDALS[m].toUpperCase()}</div>` : ''}<div class="small">Stelle carriera: <b>${C?.stars ?? 0}</b>${C?.improved && m > (C.prev || 0) ? ` <span class="dzx-plus">+${m - (C.prev || 0)} ★</span>` : ''}</div>${unlocks.map((u) => `<div class="dzx-unlock">${u}</div>`).join('')}${cupBonusHtml}${goalsHtml}</div>` : '';
@@ -192,7 +194,7 @@ export function showResults(game, R = null) {
     ${R.objectives?.length ? `<div class="dzx-objres">${R.objectives.map((o) => `<span class="${o.done ? 'ok' : ''}${o.unpaid ? ' unpaid' : ''}"><i>${o.done ? '✓' : '✗'}</i>${esc(o.text)}<b>${o.unpaid ? 'serve il bronzo' : o.done ? '+€ ' + o.prize.toLocaleString('it-IT') : ''}</b></span>`).join('')}</div>` : ''}${R.rivalHtml || ''}
     <div class="dzx-res-grid"><div>${table}</div>${champHtml}${careerHtml}${!ev && chHtml ? `<div class="dzx-career">${chHtml}</div>` : ''}</div>${ev && chHtml ? `<div class="dzx-career mt8">${chHtml}</div>` : ''}
     <div class="dzx-foot"><span class="muted">Premio: <b class="dzx-purse" data-v="${R.prize}">€ ${R.prize.toLocaleString('it-IT')}</b>${R.bonus ? ` + bonus spettacolo € ${R.bonus.toLocaleString('it-IT')}` : ''} · Crediti: <b>€ ${(R.money || 0).toLocaleString('it-IT')}</b>${P.bestCrash ? `<br>Momento migliore: ${esc(P.bestCrash)}` : ''}</span>
-    <div class="dzx-btns">${game.replay?.frames?.length ? `<button class="btn lg" id="dzx-replay-btn">▶ ${game.highlights?.length > 1 ? `Highlights (${game.highlights.length})` : 'Rivedi il botto'}</button>` : ''}<button class="btn lg" data-a="dz-restart">Rigioca</button><button class="btn primary lg" data-a="dz-quit">Continua</button></div></div></div>`;
+    <div class="dzx-btns">${game.replay?.frames?.length ? `<button class="btn lg" id="dzx-replay-btn">▶ ${game.highlights?.length > 1 ? `Highlights (${game.highlights.length})` : 'Rivedi il botto'}</button>` : ''}<button class="btn lg" data-a="dz-restart">Rigioca</button>${next ? `<button class="btn lg" data-a="dz-quit">Menu</button><button class="btn primary lg" data-a="dz-next-race" data-id="${next.id}">Prossimo: ${esc(next.name)}</button>` : '<button class="btn primary lg" data-a="dz-quit">Continua</button>'}</div></div></div>`;
   el.classList.add('on');
   // the purse counts up (a beat after the card lands)
   for (const c of el.querySelectorAll(".dzx-purse")) { const v = +c.dataset.v || 0; if (v < 200) continue; const t0 = performance.now() + 450; const tick = () => { if (!c.isConnected) return; const k = Math.max(0, Math.min(1, (performance.now() - t0) / 900)), e = 1 - (1 - k) ** 3; c.textContent = '€ ' + Math.min(v, Math.round(v * e / 50) * 50).toLocaleString('it-IT'); if (k < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }

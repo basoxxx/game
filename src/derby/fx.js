@@ -26,7 +26,9 @@ function chipTex() {
 const TEX = { soft: softTex(), puff: puffTex(), chip: chipTex() };
 // shared lighting of the non-additive particles: view-space sun direction, light colour and
 // ambient level (DerbyGame updates them every frame), so dust and smoke have a lit and a shaded side
-export const FXENV = { sunV: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, light: { value: new THREE.Color(0.62, 0.6, 0.56) }, amb: { value: 0.6 } };
+export const FXENV = { sunV: { value: new THREE.Vector3(0.3, 0.8, 0.5) }, light: { value: new THREE.Color(0.62, 0.6, 0.56) }, amb: { value: 0.6 }, near: { value: 0 } };
+// near: distance camera → own car in the chase views. Puffs between the two thin out, so the player's
+// car and the road ahead stay readable inside the plume (the clouds of the others keep their weight)
 
 // One pooled particle system. tex: 'soft' | 'puff' | 'chip'
 export class Particles {
@@ -38,9 +40,9 @@ export class Particles {
     for (let i = 0; i < max; i++) this.pos[i * 3 + 1] = -9999;
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.size, 1)); g.setAttribute('rot', new THREE.BufferAttribute(this.rot, 1));
     const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: TEX[tex] }, scale: { value: 600 * sizeScale }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, light: { value: 1 }, sunV: FXENV.sunV, lcol: FXENV.light, amb: FXENV.amb },
-      vertexShader: 'attribute float size; attribute float rot; attribute vec4 color; varying vec4 vC; varying float vR; varying float vFog; uniform float scale; uniform float fogDensity; void main(){ vC=color; vR=rot; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(512.0, size*scale/max(0.5,-mv.z)); gl_Position=projectionMatrix*mv; float fd = fogDensity * length(mv.xyz); vFog = 1.0 - exp(-fd*fd); }',
-      fragmentShader: `uniform sampler2D map; uniform vec3 fogColor; uniform float light; uniform vec3 sunV; uniform vec3 lcol; uniform float amb; varying vec4 vC; varying float vR; varying float vFog; void main(){ vec2 p = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR); p = vec2(c*p.x - s*p.y, s*p.x + c*p.y) + 0.5; vec4 t=texture2D(map,p); vec3 col = vC.rgb * ${additive ? '1.0' : 'mix(0.55, 1.15, t.r) * light * (amb + lcol * clamp(dot(normalize(vec3((gl_PointCoord.x - 0.5) * 2.0, (0.5 - gl_PointCoord.y) * 2.0, 0.6)), sunV) * 0.65 + 0.45, 0.0, 1.4))'}; ${fog && !additive ? 'col = mix(col, fogColor, vFog);' : ''} gl_FragColor=vec4(col, vC.a*t.a${additive ? ' * (1.0 - vFog)' : ''}); if(gl_FragColor.a<0.01) discard; }`,
+      uniforms: { map: { value: TEX[tex] }, scale: { value: 600 * sizeScale }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, light: { value: 1 }, sunV: FXENV.sunV, lcol: FXENV.light, amb: FXENV.amb, near: FXENV.near },
+      vertexShader: 'attribute float size; attribute float rot; attribute vec4 color; varying vec4 vC; varying float vR; varying float vFog; varying float vNear; uniform float near; uniform float scale; uniform float fogDensity; void main(){ vC=color; vR=rot; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(512.0, size*scale/max(0.5,-mv.z)); gl_Position=projectionMatrix*mv; float fd = fogDensity * length(mv.xyz); vFog = 1.0 - exp(-fd*fd); vNear = near > 0.0 ? mix(0.12, 1.0, smoothstep(near * 0.75, near * 1.7, -mv.z)) : 1.0; }',
+      fragmentShader: `uniform sampler2D map; uniform vec3 fogColor; uniform float light; uniform vec3 sunV; uniform vec3 lcol; uniform float amb; varying vec4 vC; varying float vR; varying float vFog; varying float vNear; void main(){ vec2 p = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR); p = vec2(c*p.x - s*p.y, s*p.x + c*p.y) + 0.5; vec4 t=texture2D(map,p); vec3 col = vC.rgb * ${additive ? '1.0' : 'mix(0.55, 1.15, t.r) * light * (amb + lcol * clamp(dot(normalize(vec3((gl_PointCoord.x - 0.5) * 2.0, (0.5 - gl_PointCoord.y) * 2.0, 0.6)), sunV) * 0.65 + 0.45, 0.0, 1.4))'}; ${fog && !additive ? 'col = mix(col, fogColor, vFog);' : ''} gl_FragColor=vec4(col, vC.a*t.a${additive ? ' * (1.0 - vFog)' : ' * vNear'}); if(gl_FragColor.a<0.01) discard; }`,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.points = new THREE.Points(g, mat); this.points.frustumCulled = false; this.points.renderOrder = additive ? 3 : 2; scene.add(this.points);
