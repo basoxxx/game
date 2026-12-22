@@ -257,7 +257,7 @@ export function view(s, D) {
   s.f.forEach((f, i) => { const [x, y] = fpos(i); piles.push(pileAt(D, `f${i}`, f, x, y, cw, { layout: 'stack', outline: true, cls: 'sol-found' })); });
   const maxH = (H - pad - ch / 2 - tabY) / H;
   s.t.forEach((col, i) => {
-    piles.push(pileAt(D, `t${i}`, col.map((c, j) => (j < s.d[i] ? { id: c, up: false } : c)), colX(i), tabY, cw, { layout: 'cascade', outline: true, upGap: D.portrait ? 0.34 : 0.27, downGap: D.portrait ? 0.14 : 0.11, maxH }));
+    piles.push(pileAt(D, `t${i}`, col.map((c, j) => (j < s.d[i] ? { id: c, up: false } : c)), colX(i), tabY, cw, { layout: 'cascade', outline: true, upGap: D.portrait ? 0.46 : 0.27, downGap: D.portrait ? 0.17 : 0.11, maxH }));
   });
   return { piles };
 }

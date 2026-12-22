@@ -9,6 +9,7 @@ export async function loadParole() {
 export async function loadAnagram() {
   if (A) return A;
   const m = await import('./data/words/anagram.json');
-  const { words, seeds } = m.default;
-  return (A = { words, set: new Set(words), seeds });
+  const { words, seeds, more } = m.default;
+  // `words` are what a round asks for; `more` are other Italian words, worth the same when somebody finds them
+  return (A = { words, set: new Set(words), seeds, more: new Set(more.split(' ')) });
 }

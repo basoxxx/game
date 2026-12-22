@@ -399,7 +399,7 @@ function view(s, viewer, ctx = {}) {
   const hl = s.last && s.last.p !== viewer ? s.last.cards.slice() : [];
   // your turn: the cards of your hand that fit a meld on the table glow
   if (myTurn && s.phase === 'play' && s.opened[viewer]) for (const c of s.hands[viewer]) if (s.melds.some((m) => attach(m, c, R, { keepPlace: true }) || jokerTargets(m).some((t) => swapJoker(m, t.i, c, R)))) hl.push(c);
-  return { piles, hl, seats, mine: `hand${viewer}`, size: P ? 0.66 : 0.82 };
+  return { sideY: P ? 0.63 : undefined, piles, hl, seats, mine: `hand${viewer}`, size: P ? 0.76 : 0.82 };
 }
 function status(s, viewer) {
   if (s.over) return s.void ? 'Smazzata nulla' : 'Smazzata finita';

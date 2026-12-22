@@ -155,11 +155,11 @@ export class Backgammon2D {
       const c = m.b[i]; if (!c) continue;
       const p = c > 0 ? 1 : 2; let n = Math.abs(c);
       if (this.hold && this.hold.i === i) n = Math.min(n, this.hold.n);
-      for (let k = 0; k < n; k++) { const [x, y] = this.slotPos(i, k, Math.abs(c) > 5 ? Math.abs(c) : Math.max(n, 1)); const sel = mk.sel === String(i) && k === n - 1; this.checker(x, y, p, 1, sel ? '#3fc8ff' : null); }
+      for (let k = 0; k < n; k++) { const [x, y] = this.slotPos(i, k, Math.abs(c) > 5 ? Math.abs(c) : Math.max(n, 1)); const sel = mk.sel === String(i) && k === n - 1; this.checker(x, y, p, 1, sel ? '#3fc8ff' : k === n - 1 && mk.from?.includes(String(i)) ? 'rgba(65,224,138,.95)' : null); }
       if (Math.abs(c) > 5) { const [x, y] = this.slotPos(i, n - 1, Math.abs(c)); this.text(String(Math.abs(c)), x, y, 40, '#fff'); }
     }
     for (const p of [1, 2]) {
-      for (let k = 0; k < m.bar[p]; k++) { const [x, y] = this.barPos(p, k); this.checker(x, y, p, 1, mk.sel === `bar${p}` && k === m.bar[p] - 1 ? '#3fc8ff' : null); }
+      for (let k = 0; k < m.bar[p]; k++) { const [x, y] = this.barPos(p, k); this.checker(x, y, p, 1, mk.sel === `bar${p}` && k === m.bar[p] - 1 ? '#3fc8ff' : k === m.bar[p] - 1 && mk.from?.includes(`bar${p}`) ? 'rgba(65,224,138,.95)' : null); }
       if (mk.cursor === `bar${p}`) { g.strokeStyle = '#ffe066'; g.lineWidth = 5; const own = p === this.viewer; g.strokeRect(BAR + 4, own ? 500 : FR, X1 - BAR - 8, own ? 480 : 480); }
     }
     if (this.fly) { const f = this.fly, k = f.k; this.checker(f.a[0] + (f.b[0] - f.a[0]) * k, f.a[1] + (f.b[1] - f.a[1]) * k - Math.sin(k * Math.PI) * 60, f.p, 1); }
@@ -176,7 +176,7 @@ export class Backgammon2D {
         const jx = this.shake ? Math.sin(this.t * 40 + k * 2) * 10 : 0, jy = this.shake ? Math.cos(this.t * 33 + k) * 10 : 0;
         this.die(dc[0] + (k - (list.length - 1) / 2) * gap + jx, dc[1] + jy, size, v, used || (!m.dice && !this.faces), false);
       });
-    } else if (mk.rollHint) { this.die(dc[0] - 60, dc[1], 80, 5, true, true); this.die(dc[0] + 60, dc[1], 80, 3, true, true); this.text('Tira i dadi', dc[0], dc[1] + 80, 30, '#ffe066'); }
+    } else if (mk.rollHint) { this.die(dc[0] - 60, dc[1] - 12, 80, 5, true, true); this.die(dc[0] + 60, dc[1] - 12, 80, 3, true, true); this.text('Tira i dadi', dc[0], dc[1] + 66, 30, '#ffe066'); }
     // doubling cube
     if (m.cubeOn) {
       const cp = this.cubePos(), val = m.owner === 0 && m.cube === 1 ? 64 : m.cube;

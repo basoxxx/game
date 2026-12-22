@@ -142,6 +142,14 @@ export class Mines {
     this.hit = -1; this.moves = 0; this.start = -1; this.attempts = 0;
     if (daily) { this.start = dailyStart(size, seed); this.build(this.start); this.state = 'playing'; this.openFrom(this.start); }
   }
+  // a game in progress as plain strings, and back (the mines themselves are kept: no generation on resume)
+  save() { const s = (a) => Array.from(a).join(''); return this.state === 'playing' ? { mines: s(this.mines), rev: s(this.revealed), flags: s(this.flags), start: this.start, moves: this.moves } : null; }
+  static load(d) {
+    const e = new Mines({ size: d.size, seed: d.seed }), a = (t) => { if (typeof t !== 'string' || t.length !== e.n) throw new Error('Campo minato: salvataggio non valido'); return Uint8Array.from(t, (c) => +c); };
+    e.daily = d.kind === 'daily'; e.mines = a(d.mines); e.revealed = a(d.rev); e.flags = a(d.flags); e.num = countsOf(e.mines, e.cols, e.rows);
+    const sum = (v) => v.reduce((x, y) => x + y, 0); e.nRevealed = sum(e.revealed); e.nFlags = sum(e.flags); e.start = d.start; e.moves = d.moves || 0; e.state = 'playing';
+    return e;
+  }
   build(start) { const g = generate(this.size, this.seed, start); this.mines = g.mines; this.attempts = g.attempts; this.num = countsOf(g.mines, this.cols, this.rows); }
   get left() { return this.total - this.nFlags; }
   // the player's visible number of a revealed cell (-1 for anything hidden)

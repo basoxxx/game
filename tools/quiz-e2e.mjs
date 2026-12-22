@@ -102,6 +102,14 @@ for (const C of CASES) {
       if (i === 4) { await page.evaluate(() => window.__quiz.inst.test.timeout()); await page.waitForSelector('.qz-next', { timeout: 4000 }); }
       else await tap(page, `.qz-ans[data-i="${s.c}"]`);
       await tap(page, '.qz-next');
+      // leaving half way (here: the page closes) keeps the answers: it goes on from the next question, once a day
+      if (i === 5) {
+        const before = await qs(page); await page.goto(BASE + '?game=quiz'); await page.waitForSelector('.qz-daily', { timeout: 20000 }); await wait(page, 600);
+        if (!/Riprendi/.test(await page.textContent('.qz-daily-go'))) issues.push(`${C.name}: la home non propone di riprendere il quiz del giorno`);
+        await page.evaluate(() => window.__quiz.ctx.go('quizplay', { mode: 'daily' }));
+        await page.waitForFunction(() => window.__quiz?.inst?.state?.ph === 'ask', null, { timeout: 20000 });
+        const after = await qs(page); if (after.n !== 6 || after.id !== before.id || after.score !== before.score || after.right !== before.right) issues.push(`${C.name}: quiz del giorno non ripreso ${JSON.stringify([before, after])}`);
+      }
     }
     await page.waitForSelector('.qz-emoji', { timeout: 8000 });
     await shot(page, C, 'daily-fine');

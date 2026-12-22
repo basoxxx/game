@@ -30,7 +30,7 @@ export class Sea3D {
   constructor(stage, { theme }) {
     this.stage = stage; this.theme = theme; this.root = new THREE.Group(); stage.scene.add(this.root);
     this.grids = [0, 1].map((i) => this.buildGrid(i));
-    this.ships = [new Map(), new Map()]; this.pegs = [new Map(), new Map()]; this.fxs = []; this.t = 0; this.mode = 'battle';
+    this.ships = [new Map(), new Map()]; this.pegs = [new Map(), new Map()]; this.fxs = []; this.t = 0; this.mode = 'battle'; this.k = [1, 1];
     this.hullGeo = {}; this.hullMat = new THREE.MeshStandardMaterial({ color: '#8e98a3', roughness: 0.55, metalness: 0.35 });
     this.deckMat = new THREE.MeshStandardMaterial({ color: '#6b5847', roughness: 0.8 });
     this.sunkMat = new THREE.MeshStandardMaterial({ color: '#3b3f44', roughness: 0.9 });
@@ -49,21 +49,26 @@ export class Sea3D {
     box.position.set(0, -0.15, 0); box.receiveShadow = true; box.castShadow = true; g.add(box);
     this.root.add(g); return g;
   }
-  cellPos(gi, x, y) { const g = this.grids[gi]; return [g.position.x + x - 4.5, g.position.z + y - 4.5]; }
+  cellPos(gi, x, y) { const g = this.grids[gi], k = this.k[gi]; return [g.position.x + (x - 4.5) * k, g.position.z + (y - 4.5) * k]; }
   gridPlace(mode) {
     const S = this.stage, port = S.h > S.w * 1.05;
+    this.k = [1, 1];
+    // a phone: the sea to fire at gets most of the room, one's own is only looked at
+    if (mode === 'battle' && Math.min(S.w / (port ? 1 : 2), S.h / (port ? 2 : 1)) < 36 * 11.4) this.k = [0.56, 1];
+    this.grids.forEach((g, i) => g.scale.setScalar(this.k[i]));
     if (mode === 'place' || mode === 'solo') { const i = mode === 'solo' ? 1 : 0; this.grids[i].position.set(0, 0, 0); this.grids[i].visible = true; this.grids[1 - i].visible = false; this.grids[1 - i].position.set(40, 0, 0); return; }
     this.grids.forEach((g) => { g.visible = true; });
-    if (port) { this.grids[1].position.set(0, 0, -6.1); this.grids[0].position.set(0, 0, 6.1); }
-    else { this.grids[0].position.set(-6.1, 0, 0); this.grids[1].position.set(6.1, 0, 0); }
+    const own = this.k[0] * 5.6 + 0.5;
+    if (port) { this.grids[1].position.set(0, 0, -6.1); this.grids[0].position.set(0, 0, own); }
+    else { this.grids[0].position.set(-own, 0, 0); this.grids[1].position.set(6.1, 0, 0); }
   }
   setLayout(mode, dur = 0) { this.mode = mode; this.gridPlace(mode); this.refreshAll(); this.view(dur); }
-  refreshAll() { for (const gi of [0, 1]) { for (const [, m] of this.ships[gi]) this.placeShipMesh(gi, m); for (const [k, m] of this.pegs[gi]) { const [x, y] = k.split(',').map(Number); const [px, pz] = this.cellPos(gi, x, y); m.position.x = px; m.position.z = pz; } } this.stage.dirty = true; }
+  refreshAll() { for (const gi of [0, 1]) { for (const [, m] of this.ships[gi]) this.placeShipMesh(gi, m); for (const [k, m] of this.pegs[gi]) { const [x, y] = k.split(',').map(Number); const [px, pz] = this.cellPos(gi, x, y); m.position.x = px; m.position.z = pz; m.scale.setScalar(this.k[gi]); } } this.stage.dirty = true; }
   view(dur = 0) {
     const S = this.stage, pts = [];
-    for (const g of this.grids) { if (!g.visible) continue; for (const x of [-5.7, 5.7]) for (const z of [-5.7, 5.7]) pts.push(new THREE.Vector3(g.position.x + x, 0, g.position.z + z)); }
+    for (const g of this.grids) { if (!g.visible) continue; const r = 5.7 * g.scale.x; for (const x of [-r, r]) for (const z of [-r, r]) pts.push(new THREE.Vector3(g.position.x + x, 0, g.position.z + z)); }
     if (!pts.length) return;
-    const c = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+    const c = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
     S.frame({ target: [c.x, 0, c.z + 0.4], yaw: 0, pitch: this.mode === 'battle' ? 1.12 : 1.0, pts, margin: 0.95 }, dur);
   }
   onResize() { this.gridPlace(this.mode); this.refreshAll(); this.view(0); }
@@ -86,6 +91,7 @@ export class Sea3D {
     const [ax, az] = this.cellPos(gi, cells[0][0], cells[0][1]), [bx, bz] = this.cellPos(gi, cells[cells.length - 1][0], cells[cells.length - 1][1]);
     g.position.set((ax + bx) / 2, s.sunk ? -0.12 : 0.02, (az + bz) / 2);
     g.rotation.set(0, s.dir ? -Math.PI / 2 : 0, s.sunk ? 0.18 : 0);
+    g.scale.setScalar(this.k[gi]);
     g.visible = this.grids[gi].visible;
     const ghost = !!s.ghost, bad = !!s.bad;
     g.traverse((o) => { if (o.isMesh) { o.material = s.sunk ? this.sunkMat : o.userData.base || o.material; if (!o.userData.base) o.userData.base = o.material; if (ghost) { o.material = bad ? this.badMat() : this.ghostMat(); } else if (!s.sunk) o.material = o.userData.base; } });
@@ -116,7 +122,7 @@ export class Sea3D {
       if (!m) {
         m = new THREE.Group(); m.add(new THREE.Mesh(this.pegGeo)); m.add(new THREE.Mesh(this.headGeo));
         m.children.forEach((c) => { c.castShadow = true; });
-        const [x, y] = k.split(',').map(Number), [px, pz] = this.cellPos(gi, x, y); m.position.set(px, 0, pz);
+        const [x, y] = k.split(',').map(Number), [px, pz] = this.cellPos(gi, x, y); m.position.set(px, 0, pz); m.scale.setScalar(this.k[gi]);
         m.visible = this.grids[gi].visible;
         this.root.add(m); map.set(k, m);
         if (animate === i) { m.position.y = 3; this.stage.animate(0.35, (t) => { m.position.y = 3 * (1 - t); }, ease.out); }
@@ -143,7 +149,7 @@ export class Sea3D {
     for (const m of this.marks) { this.root.remove(m); m.material.dispose(); } this.marks = [];
     if (cursor) {
       const [gi, xy] = cursor.split(':'), [x, y] = xy.split(',').map(Number), [px, pz] = this.cellPos(+gi, x, y);
-      const m = new THREE.Mesh(this.markGeo, new THREE.MeshBasicMaterial({ color: '#ffe066', transparent: true, opacity: 0.45, depthWrite: false })); m.position.set(px, 0.012, pz); m.scale.setScalar(0.94); this.root.add(m); this.marks.push(m);
+      const m = new THREE.Mesh(this.markGeo, new THREE.MeshBasicMaterial({ color: '#ffe066', transparent: true, opacity: 0.45, depthWrite: false })); m.position.set(px, 0.012, pz); m.scale.setScalar(0.94 * this.k[+gi]); this.root.add(m); this.marks.push(m);
     }
     this.stage.dirty = true;
   }
@@ -160,7 +166,7 @@ export class Sea3D {
     const S = this.stage, out = [];
     for (const gi of [0, 1]) {
       if (!this.grids[gi].visible) continue;
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const [px, pz] = this.cellPos(gi, x, y); out.push({ id: `${gi}:${x},${y}`, pts: [[px - 0.5, pz - 0.5], [px + 0.5, pz - 0.5], [px + 0.5, pz + 0.5], [px - 0.5, pz + 0.5]].map(([a, b]) => S.project(a, 0, b)) }); }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const [px, pz] = this.cellPos(gi, x, y), h = this.k[gi] / 2; out.push({ id: `${gi}:${x},${y}`, pts: [[px - h, pz - h], [px + h, pz - h], [px + h, pz + h], [px - h, pz + h]].map(([a, b]) => S.project(a, 0, b)) }); }
     }
     return out;
   }

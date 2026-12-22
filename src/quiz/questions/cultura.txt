@@ -2,7 +2,7 @@
 1|Quanti giorni ha un anno bisestile?|366|365|364|367|Ogni quattro anni circa si aggiunge il 29 febbraio.
 1|Quanti minuti ci sono in un'ora?|60|100|30|90|Un'ora è divisa in 60 minuti da 60 secondi ciascuno.
 1|Quanti lati ha un esagono?|6|5|7|8|Esagono viene dal greco «hex», sei.
-1|Di che colore si ottiene mescolando blu e giallo?|Verde|Viola|Arancione|Marrone|Blu e giallo, colori primari in pittura, danno il verde.
+1|Che colore si ottiene mescolando blu e giallo?|Verde|Viola|Arancione|Marrone|Blu e giallo, colori primari in pittura, danno il verde.
 1|Quale animale è simbolo della città di Roma nella leggenda della fondazione?|La lupa|L'aquila|Il leone|L'orso|La lupa allattò Romolo e Remo secondo la leggenda.
 1|Chi dipinse la Gioconda?|Leonardo da Vinci|Michelangelo|Raffaello|Caravaggio|La Gioconda è conservata al Museo del Louvre di Parigi.
 1|Chi affrescò la volta della Cappella Sistina?|Michelangelo|Raffaello|Giotto|Botticelli|Michelangelo la dipinse tra il 1508 e il 1512.
@@ -86,7 +86,7 @@
 2|Quale architetto progettò la cupola di Santa Maria del Fiore a Firenze?|Filippo Brunelleschi|Leon Battista Alberti|Donato Bramante|Michelangelo|La cupola fu completata nel 1436.
 2|Chi progettò il colonnato di Piazza San Pietro?|Gian Lorenzo Bernini|Francesco Borromini|Michelangelo|Carlo Maderno|Il colonnato fu realizzato tra il 1656 e il 1667.
 2|Quale animale è il simbolo del WWF?|Panda gigante|Tigre|Elefante|Orso polare|Il panda è il simbolo del WWF dal 1961.
-2|Quale gas respirano le piante durante la fotosintesi?|Anidride carbonica|Ossigeno|Azoto|Elio|Le piante assorbono CO2 e rilasciano ossigeno.
+2|Quale gas assorbono le piante durante la fotosintesi?|Anidride carbonica|Ossigeno|Azoto|Elio|Le piante assorbono CO2 e rilasciano ossigeno.
 2|Qual è il segno zodiacale di chi nasce il 1° gennaio?|Capricorno|Acquario|Sagittario|Pesci|Il Capricorno va dal 22 dicembre al 20 gennaio circa.
 2|Quante sono le Meraviglie del mondo antico?|7|5|9|12|Tra esse le piramidi di Giza, l'unica ancora in piedi.
 2|Quale delle sette meraviglie del mondo antico esiste ancora?|La Piramide di Cheope|Il Colosso di Rodi|Il Faro di Alessandria|I Giardini pensili di Babilonia|La Grande Piramide di Giza è l'unica sopravvissuta.

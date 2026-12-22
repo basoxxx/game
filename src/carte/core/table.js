@@ -47,7 +47,7 @@ export class CardTable {
     const T = tableOf(this.o.table);
     this.felt.style.background = T.bg; this.box.style.setProperty('--ct-rim', T.rim);
     this.backUrl = backURL(this.o.back, this.aspect);
-    for (const [id, el] of this.els) { el.querySelector('.ct-b').src = this.backUrl; if (el._up) el.querySelector('.ct-f').src = faceURL(id, this.o.style); }
+    for (const [id, el] of this.els) { el.querySelector('.ct-b').src = this.backUrl; if (el._up) el.querySelector('.ct-f').src = faceURL(id, this.o.style, el._small); }
   }
 
   // ---------------------------------------------------------------- geometry
@@ -61,10 +61,11 @@ export class CardTable {
     const cw = ch * this.aspect, pad = Math.max(8, Math.min(W, H) * 0.02);
     const os = portrait ? 0.5 : 0.56; // opponents' card scale
     const och = ch * os, ocw = cw * os;
-    const top = och * 0.62 + pad + 22, bottom = ch + pad * 1.6 + 6;
+    const top = och * 0.62 + pad + (portrait && this.n >= 5 ? 48 : 22), bottom = ch + pad * 1.6 + (portrait ? 28 : 6); // portrait: the player's name goes above the hand
     const side = sides ? (portrait ? och * 0.75 : och * 0.95) + pad : pad;
     const C = { x: side, y: top, w: W - side * 2, h: H - top - bottom };
-    return { W, H, portrait, ch, cw, och, ocw, pad, C, cx: C.x + C.w / 2, cy: C.y + C.h / 2 };
+    const mine = (this.view?.piles || []).find((q) => q.seat === this.viewer && (q.slot || 'hand') === 'hand');
+    return { W, H, portrait, sideY: this.view?.sideY ?? 0.44, hand: mine?.cards?.length || 0, ch, cw, och, ocw, pad, C, cx: C.x + C.w / 2, cy: C.y + C.h / 2 };
   }
   portrait() { return (this.box.clientHeight || 600) > (this.box.clientWidth || 800) * 1.05; }
   rel(p) { const list = SEATS[this.n] || SEATS[4]; return list[(((p - this.viewer) % this.n) + this.n) % this.n]; }
@@ -73,15 +74,17 @@ export class CardTable {
     const r = this.rel(p), { W, H, pad, ch, cw, och, ocw, cx, cy } = M;
     const sc = r === 'b' ? 1 : och / ch;
     if (slot === 'hand') {
-      if (r === 'b') return { x: W / 2, y: H - ch / 2 - pad * 0.8, rot: 0, scale: 1, ax: 1, ay: 0, maxW: W - cw * 2.6 - pad * 2 };
+      if (r === 'b') return { x: W / 2, y: H - ch / 2 - pad * 0.8, rot: 0, scale: 1, ax: 1, ay: 0, maxW: M.portrait && M.hand > 4 ? W - pad * 2 - ch * 0.16 : W - cw * 2.6 - pad * 2 }; // a long hand on a phone takes the whole width
       if (r === 't') return { x: W / 2, y: och * 0.3 + pad * 0.3, rot: 180, scale: sc, ax: 1, ay: 0, maxW: W * 0.5 };
       if (r === 'tl' || r === 'tr') return { x: r === 'tl' ? W * 0.27 : W * 0.73, y: och * 0.3 + pad * 0.3, rot: 180, scale: sc, ax: 1, ay: 0, maxW: W * 0.3 };
-      if (r === 'l') return { x: ocw * 0.3 + pad * 0.3, y: H * 0.44, rot: 90, scale: sc, ax: 0, ay: 1, maxW: H * 0.42 };
-      return { x: W - ocw * 0.3 - pad * 0.3, y: H * 0.44, rot: -90, scale: sc, ax: 0, ay: 1, maxW: H * 0.42 };
+      if (r === 'l') return { x: ocw * 0.3 + pad * 0.3, y: H * M.sideY, rot: 90, scale: sc, ax: 0, ay: 1, maxW: H * 0.42 };
+      return { x: W - ocw * 0.3 - pad * 0.3, y: H * M.sideY, rot: -90, scale: sc, ax: 0, ay: 1, maxW: H * 0.42 };
     }
     if (slot === 'side') { // captured cards / personal pile, in the seat's corner
       const s = 0.62;
+      if (r === 'b' && M.portrait && M.hand > 4) return { x: W - cw * 0.25 - pad - 4, y: H - ch * 1.27 - pad * 2, rot: 0, scale: 0.5 };
       if (r === 'b') return { x: W - cw * s * 0.5 - pad - 4, y: H - ch * s * 0.5 - pad, rot: 0, scale: s };
+      if (r === 't' && M.portrait && this.n === 2) return { x: W - cw * 0.25 - pad - 4, y: pad + 48 + ch * 0.25, rot: 180, scale: 0.5 }; // clear of the stock, on the left
       if (r === 'r') return { x: W - cw * s * 0.6 - pad, y: M.C.y + ch * s * 0.5, rot: -90, scale: s };
       if (r === 't' || r === 'tl' || r === 'tr') return { x: (r === 'tr' ? W * 0.73 + ocw * 2.2 : r === 'tl' ? W * 0.27 - ocw * 2.2 : cw * s * 0.5 + pad + 4), y: ch * s * 0.5 + pad, rot: 180, scale: s };
       return { x: cw * s * 0.6 + pad, y: Math.min(H - ch * s * 0.6 - pad - 50, H * 0.44 + H * 0.21 + ch * s * 0.6), rot: 90, scale: s };
@@ -172,6 +175,7 @@ export class CardTable {
     for (const pile of view.piles || []) {
       const pl = this.place(pile, M); piles.push([pile, pl]);
       if (pile.source) src = pl;
+      if (M.hand && pile.seat === this.viewer && (pile.slot || 'hand') === 'hand') this.handTop = Math.min(...pl.cards.map((c) => c.y)) - pl.ch / 2;
       for (const c of pl.cards) { placed.push(c); seen.add(c.id); }
     }
     // pile outlines / targets / labels
@@ -203,7 +207,9 @@ export class CardTable {
         if (src && animate) { const s0 = src.anchor; this.setT(el, s0.x, s0.y, s0.rot || 0, src.cw / M.cw, false, false); el.style.zIndex = 400 + born; }
         else if (animate) { el.style.opacity = '0'; this.setT(el, c.x, c.y - 30, c.rot, c.scale, false, false); }
       }
-      if (c.up && !el._up) { el.querySelector('.ct-f').src = faceURL(c.id, this.o.style); }
+      // small on the screen (phones): the face with the big index, readable in a fan or a column
+      const small = M.cw * c.scale < 78;
+      if (c.up && (!el._up || el._small !== small)) { el.querySelector('.ct-f').src = faceURL(c.id, this.o.style, small); el._small = small; }
       el._up = c.up;
       el.setAttribute('aria-label', c.up ? cardName(c.id) : 'Carta coperta');
       const moves = legalBy.get(c.id);
@@ -230,8 +236,8 @@ export class CardTable {
       this.els.delete(id); this.pos.delete(id);
       if (animate) { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 320); } else el.remove();
     }
-    this.seats(view.seats || [], M);
     this.actions();
+    this.seats(view.seats || [], M);
   }
   // online guests (core/online.js): rename card elements { newKey: oldKey } before a render, so a card whose
   // id changes when it is revealed or covered keeps its element (and flies from where it was)
@@ -255,21 +261,25 @@ export class CardTable {
     if (!animate) { void el.offsetWidth; el.style.transition = ''; }
   }
   seats(list, M) {
-    const keep = new Set();
+    const keep = new Set(), slim = M.portrait && list.length >= 5; // three names in a row at the top of a phone
     list.forEach((s, p) => {
       if (!s) return; keep.add(p);
       let el = this.seatEls.get(p);
       if (!el) { el = document.createElement('div'); el.className = 'ct-seat'; this.layer.appendChild(el); this.seatEls.set(p, el); }
       const r = this.rel(p), a = this.seatAnchor(p, 'hand', M);
-      el.className = `ct-seat r-${r}${s.active ? ' on' : ''}${s.think ? ' think' : ''}`;
+      el.className = `ct-seat r-${r}${s.active ? ' on' : ''}${s.think ? ' think' : ''}${slim && r !== 'b' ? ' slim' : ''}`;
       if (s.color) el.style.setProperty('--sc', s.color);
       el.innerHTML = `<b>${s.name || ''}</b>${s.sub ? `<span>${s.sub}</span>` : ''}${s.think ? '<i class="ct-dots"><i></i><i></i><i></i></i>' : ''}`;
       let x, y;
-      if (r === 'b') { x = M.pad; y = M.H - M.pad - 42; }
+      if (r === 'b' && M.portrait) { // above the hand and the buttons: down in the corner it would hide the first cards
+        const h = 27, cards = M.hand ? (this.handTop ?? M.H) : M.H - M.pad * 0.5, acts = this.acts.classList.contains('on') ? this.acts.offsetTop : M.H;
+        x = M.pad; y = Math.min(cards, acts) - h - 5;
+      } else if (r === 'b') { x = M.pad; y = M.H - M.pad - 42; }
+      else if (slim && r[0] === 't') { x = r === 'tl' ? M.pad * 0.5 : r === 'tr' ? M.W - M.pad * 0.5 : M.W / 2; y = M.och * 0.66 + M.pad * 0.3; }
       else if (r === 't' || r === 'tl' || r === 'tr') { x = Math.min(M.W - 170, a.x + M.ocw * 1.5); y = M.pad * 0.5; }
       else if (r === 'l') { x = M.pad * 0.5; y = a.y - 22; }
       else { x = M.W - M.pad * 0.5; y = a.y - 22; }
-      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)${r === 'r' ? ' translateX(-100%)' : ''}`;
+      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)${r === 'r' || (slim && r === 'tr') ? ' translateX(-100%)' : slim && r === 't' ? ' translateX(-50%)' : ''}`;
     });
     for (const [p, el] of this.seatEls) if (!keep.has(p)) { el.remove(); this.seatEls.delete(p); }
   }

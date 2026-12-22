@@ -88,6 +88,13 @@ export class Blocks {
     return false;
   }
   ghostY() { const p = { ...this.cur }; while (this.fits({ ...p, y: p.y + 1 })) p.y++; return p.y; }
+  // one row down under the finger (touch drag): same points and same rules as the soft drop
+  softStep() {
+    if (this.over || this.onGround()) return false;
+    this.cur = { ...this.cur, y: this.cur.y + 1 }; this.lastRot = false; this.fall = 0; this.score += 1;
+    if (this.cur.y > this.lowest) { this.lowest = this.cur.y; this.resets = 0; }
+    return true;
+  }
   hardDrop() {
     if (this.over) return 0;
     const y0 = this.cur.y, g = this.ghostY(), d = g - y0;

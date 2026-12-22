@@ -194,7 +194,7 @@
 2|Quale parola è composta da due parole, come «portafoglio»?|Capotreno|Tavolino|Bellezza|Sorriso|Capotreno unisce «capo» e «treno».
 1|Quale segno di punteggiatura si mette alla fine di una domanda?|Punto interrogativo|Punto esclamativo|Virgola|Due punti|Il punto esclamativo si usa per sorpresa o ordini.
 2|Quale lingua minoritaria, riconosciuta dalla legge italiana, si parla in Sardegna?|Sardo|Ladino|Friulano|Occitano|Il sardo è considerato una lingua distinta dall'italiano.
-3|In quale regione si parla il ladino?|Dolomiti (Trentino-Alto Adige e Veneto)|Calabria|Sicilia|Puglia|È una lingua romanza parlata in alcune valli alpine.
+3|In quale zona si parla il ladino?|Dolomiti (Trentino-Alto Adige e Veneto)|Calabria|Sicilia|Puglia|È una lingua romanza parlata in alcune valli alpine.
 2|Da che cosa deriva la parola «quarantena»?|Dai quaranta giorni di isolamento|Da un santo|Da un'isola|Da una moneta|Nasce a Venezia, nel Trecento, per le navi sospette di peste.
 3|Da quale divinità greca deriva la parola «panico»?|Pan|Zeus|Apollo|Dioniso|Pan, dio dei boschi, spaventava con le sue grida i viandanti.
 3|Da quale lingua deriva la parola «zero»?|Arabo|Greco|Francese|Tedesco|Viene da «sifr», parola araba che significa «vuoto».
@@ -220,6 +220,6 @@
 3|Che cosa significa «salire sul carro del vincitore»?|Schierarsi con chi sta vincendo|Fare un viaggio|Partecipare a una gara|Aiutare chi perde|Si usa per chi si unisce a un successo solo quando è sicuro.
 3|Che cosa significa «fare il bello e il cattivo tempo»?|Comandare senza limiti|Parlare del meteo|Cambiare idea spesso|Fare previsioni|Si dice di chi decide tutto come vuole.
 2|Qual è il plurale di «fungo»?|Funghi|Fungoli|Funghe|Fungoni|I nomi in -go formano il plurale in -ghi.
-1|Quale è il contrario dell'aggettivo «sazio»?|Affamato|Stanco|Allegro|Pulito|Chi ha mangiato abbastanza è sazio.
+1|Qual è il contrario dell'aggettivo «sazio»?|Affamato|Stanco|Allegro|Pulito|Chi ha mangiato abbastanza è sazio.
 2|In quale frase «e» è congiunzione, e non verbo?|Mario e Luca giocano|Lui è stanco|Marta è a casa|Il cielo è blu|La congiunzione «e» non ha l'accento, il verbo «è» sì.
 2|Quale di queste parole ha un dittongo?|Pieno|Paese|Poeta|Maestro|Il dittongo è l'unione di una vocale debole e una forte nella stessa sillaba, come «ie».

@@ -5,7 +5,7 @@ import { icon } from '../ui/icons.js';
 import { esc, pageHead } from '../ui/dom.js';
 import { sfx, music } from '../ui/audio.js';
 import { getSettings } from '../engine/state.js';
-import { rpLoad, rpSave } from '../rompicapo/store.js';
+import { rpLoad, rpSave, SAVED } from '../rompicapo/store.js';
 import { GAMES, GAME, THEMES, THEME, themeVars, dailyInfo, dailyDesc, DAILY_REWARD, DAILY_ALL_BONUS } from '../rompicapo/meta.js';
 import { DIFFS, DIFF } from '../rompicapo/sudoku.js';
 import { VARIANTS } from '../rompicapo/merge.js';
@@ -26,6 +26,8 @@ const volume = () => { const s = getSettings(); return s.sound === false ? 0 : 0
 const starsHtml = (n, max = 3) => `<span class="rp-stars">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
 const sdSeed = (diff, n) => (hashStr(`sd:${diff}`) % 100000) * 1000 + n;
 const mjSeed = (layout, n) => (hashStr(`mj:${layout}`) % 100000) * 1000 + n;
+// a daily left half way today (yesterday's is over)
+const dailySave = (p, g) => { const s = p[g]?.saveDay; return s && s.key === dayKey() ? s : null; };
 const nextOf = (solved, prefix) => { let n = 1; while (solved[`${prefix}-${n}`]) n++; return n; };
 const todayDaily = (p) => { const info = dailyInfo(); if (p.daily?.key !== info.key) p.daily = { key: info.key, done: {}, bonus: false }; return info; };
 
@@ -90,15 +92,15 @@ function head(g, p, extra = '') {
 const seg = (act, list, cur, label = (x) => x.name, key = (x) => x.id, sub = () => '') => `<div class="rp-seg" role="radiogroup">${list.map((x) => `<button class="${key(x) === cur ? 'on' : ''}" role="radio" aria-checked="${key(x) === cur}" data-a="${act}" data-id="${key(x)}">${label(x)}${sub(x) ? `<small>${sub(x)}</small>` : ''}</button>`).join('')}</div>`;
 function statsBox(rows) { return `<div class="rp-stats">${rows.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>`; }
 function dailyBtn(g, p) {
-  const info = todayDaily(p), d = p.daily.done[g];
-  return `<div class="rp-dcard" style="--gc:${GAME[g].color}">${icon('calendar')}<div><b>Sfida del giorno</b><span>${esc(dailyDesc(g, info))}${d ? ' · <em>fatta!</em>' : ` · +${DAILY_REWARD * (info.featured === g ? 2 : 1)} monete`}</span></div><button class="btn" data-a="rp-daily" data-g="${g}">${icon(d ? 'replay' : 'play')} ${d ? 'Rigioca' : 'Gioca'}</button></div>`;
+  const info = todayDaily(p), d = p.daily.done[g], sv = dailySave(p, g);
+  return `<div class="rp-dcard" style="--gc:${GAME[g].color}">${icon('calendar')}<div><b>Sfida del giorno</b><span>${esc(dailyDesc(g, info))}${d ? ' · <em>fatta!</em>' : ` · +${DAILY_REWARD * (info.featured === g ? 2 : 1)} monete`}</span></div><button class="btn" data-a="rp-daily" data-g="${g}">${icon(d && !sv ? 'replay' : 'play')} ${sv ? 'Continua' : d ? 'Rigioca' : 'Gioca'}</button></div>`;
 }
 
 function sudokuView(p) {
   const s = p.sudoku, diff = G.sdDiff || s.lastDiff || 'facile', D = DIFF[diff], n = nextOf(s.solved, diff);
-  const save = s.save && !(s.save.kind === 'daily' && s.save.key !== dayKey()) ? s.save : null;
+  const save = s.save;
   const tiles = []; for (let k = 1; k <= LV; k++) { const st = s.solved[`${diff}-${k}`] || 0, open = k <= n; tiles.push(`<button class="rp-lv ${st ? 'done' : ''} ${open ? '' : 'locked'} ${k === n ? 'next' : ''}" data-a="rp-sd-lv" data-n="${k}" ${open ? '' : 'aria-disabled="true"'} aria-label="Sudoku ${D.name} ${k}">${k}${st ? `<i>${'★'.repeat(st)}</i>` : ''}</button>`); }
-  return `${head('sudoku', p, `<div class="rp-btns">${save ? `<button class="btn primary big" data-a="rp-sd-resume">${icon('play')} Continua</button>` : ''}<button class="btn ${save ? '' : 'primary big'}" data-a="rp-sd-lv" data-n="${n}">${icon(save ? 'plus' : 'play')} ${D.name} n. ${n}</button></div>${save ? `<p class="rp-note">In corso: ${esc(DIFF[save.diff]?.name || '')}${save.kind === 'daily' ? ' del giorno' : save.n ? ` n. ${save.n}` : ''} · ${fmtT(save.time)} · ${save.v.split('').filter((c) => c !== '0').length}/81 cifre</p>` : ''}`)}
+  return `${head('sudoku', p, `<div class="rp-btns">${save ? `<button class="btn primary big" data-a="rp-sd-resume">${icon('play')} Continua</button>` : ''}<button class="btn ${save ? '' : 'primary big'}" data-a="rp-sd-lv" data-n="${n}">${icon(save ? 'plus' : 'play')} ${D.name} n. ${n}</button></div>${save ? `<p class="rp-note">In corso: ${esc(DIFF[save.diff]?.name || '')}${save.n ? ` n. ${save.n}` : ''} · ${fmtT(save.time)} · ${save.v.split('').filter((c) => c !== '0').length}/81 cifre</p>` : ''}`)}
     <h3 class="rp-h">Difficoltà</h3>
     ${seg('rp-sd-diff', DIFFS, diff, (x) => `<span class="dot" style="--c:${x.color}"></span>${x.name}`, (x) => x.id, (x) => `${Object.keys(s.solved).filter((k) => k.startsWith(x.id + '-')).length} risolti${s.best[x.id] ? ` · ${fmtT(s.best[x.id])}` : ''}`)}
     <p class="rp-note">${esc({ facile: 'Bastano i singoli: in ogni casella o riquadro un solo posto possibile.', medio: 'Meno numeri dati, sempre risolvibile coi singoli: serve più occhio.', difficile: 'Servono candidati bloccati e coppie: le note diventano preziose.', esperto: 'Triple, X-Wing, Y-Wing e Swordfish: per chi ama i rompicapo veri.' }[diff])} Ogni sudoku ha una sola soluzione, verificata.</p>
@@ -130,7 +132,7 @@ function blocksView(p) {
 }
 function mahjongView(p) {
   const s = p.mahjong, lay = G.mjLayout || s.layout || 'quadrato', L = LAYOUT[lay], n = nextOf(s.solved, lay);
-  const save = s.save && !(s.save.kind === 'daily' && s.save.key !== dayKey()) ? s.save : null;
+  const save = s.save;
   const tiles = []; for (let k = 1; k <= 60; k++) { const st = s.solved[`${lay}-${k}`] || 0, open = k <= n; tiles.push(`<button class="rp-lv ${st ? 'done' : ''} ${open ? '' : 'locked'} ${k === n ? 'next' : ''}" data-a="rp-mj-lv" data-n="${k}" ${open ? '' : 'aria-disabled="true"'} aria-label="${esc(L.name)} ${k}">${k}${st ? `<i>${'★'.repeat(st)}</i>` : ''}</button>`); }
   return `${head('mahjong', p, `<div class="rp-btns">${save ? `<button class="btn primary big" data-a="rp-mj-resume">${icon('play')} Continua</button>` : ''}<button class="btn ${save ? '' : 'primary big'}" data-a="rp-mj-lv" data-n="${n}">${icon(save ? 'plus' : 'play')} ${esc(L.name)} n. ${n}</button></div>${save ? `<p class="rp-note">In corso: ${esc(LAYOUT[save.layout]?.name || '')} · ${save.present.filter(Boolean).length} tessere rimaste · ${fmtT(save.time)}</p>` : ''}`)}
     <h3 class="rp-h">Disposizione</h3>${seg('rp-mj-layout', LAYOUTS, lay, (x) => x.name, (x) => x.id, (x) => `${x.n} tessere${s.best[x.id] ? ` · ${fmtT(s.best[x.id])}` : ''}`)}
@@ -143,16 +145,21 @@ function mahjongView(p) {
 function how(list) { return `<section class="rp-how"><h3 class="rp-h">Come si gioca</h3><div class="rp-how-g">${list.map(([ic, b, t]) => `<div>${icon(ic)}<b>${b}</b><span>${t}</span></div>`).join('')}</div></section>`; }
 function campoView(p) {
   const s = p.campo, size = G.msSize || s.size || 'piccolo', Z = MS_SIZE[size];
-  return `${head('campo', p, `<div class="rp-btns"><button class="btn primary big" data-a="rp-ms">${icon('play')} Gioca · ${esc(Z.name)}</button></div>`)}
+  return `${head('campo', p, freeBtns('campo', 'rp-ms', s.save, Z))}
     <h3 class="rp-h">Campo</h3>${seg('rp-ms-size', MS_SIZES, size, (x) => x.name, (x) => x.id, (x) => `${x.cols}×${x.rows} · ${x.mines} mine${s.best[x.id] ? ` · ${fmtT(s.best[x.id])}` : ''}`)}
     <p class="rp-note">Il primo tocco è sempre sicuro e ogni campo si risolve con la sola logica: nessun tiro a indovinare. Su un telefono, tieni premuto per la bandierina o usa lo strumento «Bandiera».</p>
     ${dailyBtn('campo', p)}
     <h3 class="rp-h">Statistiche</h3>${statsBox([['partite', s.played], ['vinte', s.won], ['serie di vittorie', s.streak], ['serie migliore', s.bestStreak], ...MS_SIZES.map((x) => [`record ${x.name.toLowerCase()}`, s.best[x.id] ? fmtT(s.best[x.id]) : '—']), ...MS_SIZES.map((x) => [`vinte ${x.name.toLowerCase()}`, s.wins[x.id] || 0])])}
     ${how([['target', 'Scopri', 'Tocca una casella: il numero dice quante mine ci sono nelle otto caselle intorno.'], ['flag', 'Bandierine', 'Tasto destro, pressione lunga o lo strumento Bandiera segnano una mina. Il contatore dice quante ne restano.'], ['swap', 'Accordo', 'Su un numero con tante bandierine quanto il suo valore, un tocco (o il tasto centrale) scopre tutti i vicini.'], ['keyboard', 'Comandi', '<span class="kbd">←↑↓→</span> muovi · <span class="kbd">Spazio</span> scopri · <span class="kbd">F</span> bandierina · <span class="kbd">H</span> aiuto · controller: A scopri, X bandierina']])}`;
 }
+function freeBtns(g, act, save, Z) {
+  if (!save) return `<div class="rp-btns"><button class="btn primary big" data-a="${act}">${icon('play')} Gioca · ${esc(Z.name)}</button></div>`;
+  const S = (g === 'campo' ? MS_SIZE : PT_SIZE)[save.size];
+  return `<div class="rp-btns"><button class="btn primary big" data-a="${act}" data-resume="1">${icon('play')} Continua</button><button class="btn" data-a="${act}">${icon('plus')} Nuovo · ${esc(Z.name)}</button></div><p class="rp-note">In corso: ${esc(S?.name || '')} · ${fmtT(save.time)}</p>`;
+}
 function pontiView(p) {
   const s = p.ponti, size = G.ptSize || s.size || 'facile', Z = PT_SIZE[size];
-  return `${head('ponti', p, `<div class="rp-btns"><button class="btn primary big" data-a="rp-pt">${icon('play')} Gioca · ${esc(Z.name)}</button></div>`)}
+  return `${head('ponti', p, freeBtns('ponti', 'rp-pt', s.save, Z))}
     <h3 class="rp-h">Difficoltà</h3>${seg('rp-pt-size', PT_SIZES, size, (x) => `<span class="dot" style="--c:${x.color}"></span>${x.name}`, (x) => x.id, (x) => `${x.cols}×${x.rows} · ~${x.islands} isole${s.best[x.id] ? ` · ${fmtT(s.best[x.id])}` : ''}`)}
     <p class="rp-note">Ogni mappa è nuova e ha una sola soluzione: si risolve sempre con la logica, senza tentativi. Nel facile bastano le deduzioni dirette; nel difficile serve ragionare sui ponti obbligati e sulle isole da collegare per ultime.</p>
     ${dailyBtn('ponti', p)}
@@ -167,9 +174,9 @@ function nonoLevelTiles(s, size) {
 const nextOfN = (s, size) => { const n = levelCount(size); for (let k = 1; k <= n; k++) if (!s.solved[`${size}-${k}`]) return k; return 1; };
 function nonogrammiView(p) {
   const s = p.nonogrammi, size = G.ngSize || s.size || 's5', Z = NG_SIZE[size], n = nextOfN(s, size);
-  const save = s.save && !(s.save.kind === 'daily' && s.save.key !== dayKey()) ? s.save : null;
+  const save = s.save;
   const doneN = (id) => Object.keys(s.solved).filter((k) => k.startsWith(id + '-')).length;
-  return `${head('nonogrammi', p, `<div class="rp-btns">${save ? `<button class="btn primary big" data-a="rp-ng-resume">${icon('play')} Continua</button>` : ''}<button class="btn ${save ? '' : 'primary big'}" data-a="rp-ng-lv" data-n="${n}">${icon(save ? 'plus' : 'play')} ${esc(Z.name)} n. ${n}</button><button class="btn" data-a="rp-ng-random">${icon('swap')} Disegno a sorpresa</button></div>${save ? `<p class="rp-note">In corso: ${esc(NG_SIZE[save.size]?.name || '')}${save.kind === 'daily' ? ' del giorno' : save.kind === 'random' ? ' a sorpresa' : save.idx != null ? ` n. ${save.idx + 1}` : ''} · ${fmtT(save.time)}</p>` : ''}`)}
+  return `${head('nonogrammi', p, `<div class="rp-btns">${save ? `<button class="btn primary big" data-a="rp-ng-resume">${icon('play')} Continua</button>` : ''}<button class="btn ${save ? '' : 'primary big'}" data-a="rp-ng-lv" data-n="${n}">${icon(save ? 'plus' : 'play')} ${esc(Z.name)} n. ${n}</button><button class="btn" data-a="rp-ng-random">${icon('swap')} Disegno a sorpresa</button></div>${save ? `<p class="rp-note">In corso: ${esc(NG_SIZE[save.size]?.name || '')}${save.kind === 'random' ? ' a sorpresa' : save.idx != null ? ` n. ${save.idx + 1}` : ''} · ${fmtT(save.time)}</p>` : ''}`)}
     <h3 class="rp-h">Misura</h3>${seg('rp-ng-size', NG_SIZES, size, (x) => x.name, (x) => x.id, (x) => `${doneN(x.id)}/${levelCount(x.id)} disegni${s.best[x.id] ? ` · ${fmtT(s.best[x.id])}` : ''}`)}
     <p class="rp-note">Ogni disegno a pixel ha una sola soluzione, verificata da un risolutore a logica: non serve mai tirare a indovinare. Il «disegno a sorpresa» è generato al momento, con la stessa garanzia.</p>
     ${dailyBtn('nonogrammi', p)}
@@ -197,8 +204,8 @@ function dailyView(p) {
   return `<section class="rp-daily"><div class="rp-k">${icon('calendar')} ${esc(dt)}</div><h2>Rompicapo del giorno #${info.num}</h2>
     <p>${N} sfide, le stesse per tutti: una per gioco. Ognuna vale <b>${DAILY_REWARD}</b> monete la prima volta, il doppio per il gioco in vetrina; tutte e ${N} danno un bonus di <b>${DAILY_ALL_BONUS}</b>.</p>
     <div class="rp-streak">${icon('flame')} Serie: <b>${p.streak || 0}</b> giorni · migliore ${p.bestStreak || 0} · ${p.dailies || 0} sfide completate</div></section>
-    <div class="rp-dlist">${GAMES.map((g) => `<article class="rp-ditem ${d[g.id] ? 'done' : ''} ${info.featured === g.id ? 'feat' : ''}" style="--gc:${g.color}">${art(g.id, 'mini')}<div><div class="rp-k">${esc(g.name)}${info.featured === g.id ? ' · <em>in vetrina: monete ×2</em>' : ''}</div><b>${esc(dailyDesc(g.id, info))}</b><span>${d[g.id] ? `Fatta: ${esc(dailyResult(g.id, d[g.id]))}` : 'Da giocare'}</span></div>
-      <button class="btn ${d[g.id] ? '' : 'primary'}" data-a="rp-daily" data-g="${g.id}">${icon(d[g.id] ? 'replay' : 'play')} ${d[g.id] ? 'Rigioca' : 'Gioca'}</button></article>`).join('')}</div>
+    <div class="rp-dlist">${GAMES.map((g) => `<article class="rp-ditem ${d[g.id] ? 'done' : ''} ${info.featured === g.id ? 'feat' : ''}" style="--gc:${g.color}">${art(g.id, 'mini')}<div><div class="rp-k">${esc(g.name)}${info.featured === g.id ? ' · <em>in vetrina: monete ×2</em>' : ''}</div><b>${esc(dailyDesc(g.id, info))}</b><span>${d[g.id] ? `Fatta: ${esc(dailyResult(g.id, d[g.id]))}` : dailySave(p, g.id) ? `In corso · ${fmtT(dailySave(p, g.id).time)}` : 'Da giocare'}</span></div>
+      <button class="btn ${d[g.id] ? '' : 'primary'}" data-a="rp-daily" data-g="${g.id}">${icon(d[g.id] && !dailySave(p, g.id) ? 'replay' : 'play')} ${dailySave(p, g.id) ? 'Continua' : d[g.id] ? 'Rigioca' : 'Gioca'}</button></article>`).join('')}</div>
     ${Object.keys(d).length ? `<pre class="rp-share" id="rp-share">${esc(shareText(p, info))}</pre><div class="rp-btns"><button class="btn" data-a="rp-share">${icon('upload')} Copia i risultati</button>${all ? `<span class="rp-note">Tutte e ${N}: complimenti!</span>` : ''}</div>` : ''}`;
 }
 function themesView(p) {
@@ -236,12 +243,12 @@ function playParams(P, p) {
     return { mode: P.mode, level: P.level, kind: 'free', best: p.mattoncini.best[P.mode] || 0 };
   }
   if (P.game === 'campo') {
-    if (P.kind === 'daily') return { size: info.campo.size, seed: info.campo.seed, daily: true, kind: 'daily', title: `Campo minato del giorno #${info.num}`, sub: `${MS_SIZE[info.campo.size].name} · apertura già scoperta` };
-    return { size: P.size, seed: (Math.random() * 2 ** 31) | 0, kind: 'free', best: p.campo.best[P.size] || 0 };
+    if (P.kind === 'daily') return { size: info.campo.size, seed: info.campo.seed, daily: true, kind: 'daily', key: info.key, resume: P.resume, title: `Campo minato del giorno #${info.num}`, sub: `${MS_SIZE[info.campo.size].name} · apertura già scoperta` };
+    return { size: P.size, seed: P.resume?.seed ?? ((Math.random() * 2 ** 31) | 0), kind: 'free', best: p.campo.best[P.size] || 0, resume: P.resume };
   }
   if (P.game === 'ponti') {
-    if (P.kind === 'daily') return { size: info.ponti.size, seed: info.ponti.seed, daily: true, kind: 'daily', title: `Ponti del giorno #${info.num}`, sub: `${PT_SIZE[info.ponti.size].name} · ${PT_SIZE[info.ponti.size].cols}×${PT_SIZE[info.ponti.size].rows}` };
-    return { size: P.size, seed: (Math.random() * 2 ** 31) | 0, kind: 'free', best: p.ponti.best[P.size] || 0 };
+    if (P.kind === 'daily') return { size: info.ponti.size, seed: info.ponti.seed, daily: true, kind: 'daily', key: info.key, resume: P.resume, title: `Ponti del giorno #${info.num}`, sub: `${PT_SIZE[info.ponti.size].name} · ${PT_SIZE[info.ponti.size].cols}×${PT_SIZE[info.ponti.size].rows}` };
+    return { size: P.size, seed: P.resume?.seed ?? ((Math.random() * 2 ** 31) | 0), kind: 'free', best: p.ponti.best[P.size] || 0, resume: P.resume };
   }
   if (P.game === 'nonogrammi') {
     if (P.kind === 'daily') return { size: info.nonogrammi.size, seed: info.nonogrammi.seed, kind: 'daily', key: info.key, title: `Nonogramma del giorno #${info.num}`, sub: NG_SIZE[info.nonogrammi.size].name, resume: P.resume };
@@ -270,15 +277,13 @@ function onPause(on, why) {
     return;
   }
   overlay(`<div class="rp-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p class="rp-note">${esc(TIPS[P.game])}</p>
-    <button class="btn primary" data-a="rp-resume">${icon('play')} Riprendi</button><button class="btn" data-a="rp-again">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="rp-quit">${icon('left')} ${P.game === 'sudoku' || P.game === 'unisci' || P.game === 'mahjong' || P.game === 'nonogrammi' ? 'Salva ed esci' : 'Esci'}</button></div>`);
+    <button class="btn primary" data-a="rp-resume">${icon('play')} Riprendi</button><button class="btn" data-a="rp-again">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="rp-quit">${icon('left')} ${SAVED.includes(P.game) || (P.game === 'unisci' && P.kind !== 'daily') ? 'Salva ed esci' : 'Esci'}</button></div>`);
 }
 function onSave(state) {
   const P = G.play; if (!P) return;
   const p = rpLoad();
-  if (P.game === 'sudoku') p.sudoku.save = state;
-  else if (P.game === 'unisci') { if (state) p.unisci.save[state.size] = state; else delete p.unisci.save[P.size]; }
-  else if (P.game === 'mahjong') p.mahjong.save = state;
-  else if (P.game === 'nonogrammi') p.nonogrammi.save = state;
+  if (P.game === 'unisci') { if (state) p.unisci.save[state.size] = state; else delete p.unisci.save[P.size]; }
+  else if (SAVED.includes(P.game)) p[P.game][P.kind === 'daily' ? 'saveDay' : 'save'] = state;
   rpSave(p);
 }
 // daily completion bookkeeping, returns coins earned
@@ -303,7 +308,7 @@ function onEnd(r) {
   const daily = P.kind === 'daily';
   if (P.game === 'sudoku') {
     const s = p.sudoku, D = DIFF[G.game.diff.id]; s.played++; s.hints += r.hints; s.mistakes += r.mistakes;
-    s.won++; s.save = null;
+    s.won++;
     x.coins = Math.round(D.reward * [0, 0.4, 0.7, 1][r.stars]);
     if (!r.limitHit && (!s.best[D.id] || r.time < s.best[D.id])) { x.record = !!s.best[D.id]; s.best[D.id] = Math.round(r.time); }
     if (P.kind === 'level') { const k = `${D.id}-${P.n}`; s.solved[k] = Math.max(s.solved[k] || 0, r.stars); s.lastDiff = D.id; }
@@ -358,12 +363,11 @@ function onEnd(r) {
     if (!s.best[Z.id] || r.time < s.best[Z.id]) { x.record = !!s.best[Z.id] && r.hints === 0; if (r.hints === 0) s.best[Z.id] = Math.max(1, Math.round(r.time)); }
     if (P.kind === 'level') { const k = `${Z.id}-${P.n}`; s.solved[k] = Math.max(s.solved[k] || 0, r.stars); }
     if (P.kind === 'random') s.random++;
-    s.save = null;
     x.title = `${r.name}!`; x.stars = r.stars; x.sub = `Nonogramma ${Z.name}${P.kind === 'level' ? ` · n. ${P.n}` : daily ? ' · del giorno' : ' · a sorpresa'}`;
     x.rows = [[fmtT(r.time), 'tempo'], [r.hints, 'aiuti'], [r.cells, 'caselle piene']];
     if (daily) Object.assign(x, { daily: dailyDone(p, 'nonogrammi', { size: Z.id, name: r.name, time: Math.round(r.time), hints: r.hints }) });
   } else {
-    const s = p.mahjong; s.played++; s.won++; s.pairs += r.tiles / 2; s.save = null;
+    const s = p.mahjong; s.played++; s.won++; s.pairs += r.tiles / 2;
     x.coins = Math.round((r.tiles / 3) * [0, 0.5, 0.75, 1][r.stars]);
     if (!s.best[r.layout] || r.time < s.best[r.layout]) { x.record = !!s.best[r.layout]; s.best[r.layout] = Math.round(r.time); }
     if (P.kind === 'level') { const k = `${r.layout}-${P.n}`; s.solved[k] = Math.max(s.solved[k] || 0, r.stars); s.layout = r.layout; }
@@ -422,7 +426,7 @@ registerScreen({
   actions: {
     'rp-tab'(el) { G.view = el.dataset.v; sfx.click?.(); App.refresh(); requestAnimationFrame(() => document.querySelector('.full-screen')?.scrollTo?.({ top: 0 })); },
     'rp-quick'(el, ev) { ev?.stopPropagation?.(); startPlay(quickPlay(el.dataset.g)); },
-    'rp-daily'(el) { const g = el.dataset.g, p = rpLoad(); const sv = g === 'sudoku' ? p.sudoku.save : g === 'mahjong' ? p.mahjong.save : g === 'nonogrammi' ? p.nonogrammi.save : null; startPlay({ game: g, kind: 'daily', resume: sv?.kind === 'daily' && sv.key === dayKey() ? sv : null }); },
+    'rp-daily'(el) { const g = el.dataset.g; startPlay({ game: g, kind: 'daily', resume: dailySave(rpLoad(), g) }); },
     'rp-sd-diff'(el) { G.sdDiff = el.dataset.id; const p = rpLoad(); p.sudoku.lastDiff = el.dataset.id; rpSave(p); App.refresh(); },
     'rp-sd-opt'(el) { const p = rpLoad(); p.sudoku.opts[el.dataset.k] = !p.sudoku.opts[el.dataset.k]; rpSave(p); App.refresh(); },
     'rp-sd-lv'(el) { const p = rpLoad(), diff = G.sdDiff || p.sudoku.lastDiff || 'facile', n = +el.dataset.n; if (n > nextOf(p.sudoku.solved, diff)) { sfx.bad?.(); App.toast('Livello bloccato', 'Risolvi prima quello precedente.', 'bad'); return; } const go = () => startPlay({ game: 'sudoku', kind: 'level', diff, n }); if (p.sudoku.save) App.confirm('Iniziare un nuovo sudoku?', 'Quello in corso verrà perso.', () => { onSaveClear('sudoku'); go(); }); else go(); },
@@ -436,9 +440,9 @@ registerScreen({
     'rp-mj-lv'(el) { const p = rpLoad(), lay = G.mjLayout || p.mahjong.layout || 'quadrato', n = +el.dataset.n; if (n > nextOf(p.mahjong.solved, lay)) { sfx.bad?.(); App.toast('Livello bloccato', 'Sgombra prima il tavolo precedente.', 'bad'); return; } const go = () => startPlay({ game: 'mahjong', kind: 'level', layout: lay, n }); if (p.mahjong.save) App.confirm('Iniziare un nuovo tavolo?', 'Quello in corso verrà perso.', () => { onSaveClear('mahjong'); go(); }); else go(); },
     'rp-mj-resume'() { const s = rpLoad().mahjong.save; if (!s) return; startPlay({ game: 'mahjong', kind: s.kind || 'level', layout: s.layout, n: s.n, resume: s }); },
     'rp-ms-size'(el) { G.msSize = el.dataset.id; const p = rpLoad(); p.campo.size = el.dataset.id; rpSave(p); App.refresh(); },
-    'rp-ms'() { const p = rpLoad(); startPlay({ game: 'campo', kind: 'free', size: G.msSize || p.campo.size || 'piccolo' }); },
+    'rp-ms'(el) { freeStart('campo', el, G.msSize || rpLoad().campo.size || 'piccolo', 'Iniziare un nuovo campo?'); },
     'rp-pt-size'(el) { G.ptSize = el.dataset.id; const p = rpLoad(); p.ponti.size = el.dataset.id; rpSave(p); App.refresh(); },
-    'rp-pt'() { const p = rpLoad(); startPlay({ game: 'ponti', kind: 'free', size: G.ptSize || p.ponti.size || 'facile' }); },
+    'rp-pt'(el) { freeStart('ponti', el, G.ptSize || rpLoad().ponti.size || 'facile', 'Iniziare una nuova mappa?'); },
     'rp-ng-size'(el) { G.ngSize = el.dataset.id; const p = rpLoad(); p.nonogrammi.size = el.dataset.id; rpSave(p); App.refresh(); },
     'rp-ng-lv'(el) { const p = rpLoad(), size = G.ngSize || p.nonogrammi.size || 's5', n = +el.dataset.n, go = () => startPlay({ game: 'nonogrammi', kind: 'level', size, n }); if (p.nonogrammi.save) App.confirm('Iniziare un nuovo nonogramma?', 'Quello in corso verrà perso.', () => { onSaveClear('nonogrammi'); go(); }); else go(); },
     'rp-ng-random'() { const p = rpLoad(), size = G.ngSize || p.nonogrammi.size || 's5', go = () => startPlay({ game: 'nonogrammi', kind: 'random', size }); if (p.nonogrammi.save) App.confirm('Iniziare un nuovo nonogramma?', 'Quello in corso verrà perso.', () => { onSaveClear('nonogrammi'); go(); }); else go(); },
@@ -463,15 +467,20 @@ registerScreen({
     'rp-hall'() { stopGame(); G.play = null; App.go('launcher'); },
   },
 });
-function onSaveClear(g) { const p = rpLoad(); if (g === 'sudoku') p.sudoku.save = null; if (g === 'mahjong') p.mahjong.save = null; if (g === 'nonogrammi') p.nonogrammi.save = null; rpSave(p); }
+function onSaveClear(g) { const p = rpLoad(); p[g].save = null; rpSave(p); }
+// campo minato and ponti: go on with the game left half way, or start a new one (asking first)
+function freeStart(game, el, size, ask) {
+  const sv = rpLoad()[game].save, go = () => { onSaveClear(game); startPlay({ game, kind: 'free', size }); };
+  if (sv && el?.dataset.resume) startPlay({ game, kind: 'free', size: sv.size, resume: sv });
+  else if (sv) App.confirm(ask, 'Quello che hai lasciato a metà verrà perso.', go); else go();
+}
 function quickPlay(g) {
   const p = rpLoad();
-  if (g === 'sudoku') { const s = p.sudoku.save; if (s && !(s.kind === 'daily' && s.key !== dayKey())) return { game: 'sudoku', kind: s.kind || 'level', diff: s.diff, n: s.n, resume: s }; const diff = p.sudoku.lastDiff || 'facile'; return { game: 'sudoku', kind: 'level', diff, n: nextOf(p.sudoku.solved, diff) }; }
+  if (g === 'sudoku') { const s = p.sudoku.save; if (s) return { game: 'sudoku', kind: s.kind || 'level', diff: s.diff, n: s.n, resume: s }; const diff = p.sudoku.lastDiff || 'facile'; return { game: 'sudoku', kind: 'level', diff, n: nextOf(p.sudoku.solved, diff) }; }
   if (g === 'unisci') { const size = p.unisci.size || 4; return { game: 'unisci', kind: 'free', size, resume: p.unisci.save?.[size] || null }; }
   if (g === 'mattoncini') { const m = p.mattoncini.mode || 'maratona'; return { game: 'mattoncini', kind: 'free', mode: m, level: m === 'maratona' || m === 'zen' ? p.mattoncini.level || 1 : 1 }; }
-  if (g === 'campo') return { game: 'campo', kind: 'free', size: p.campo.size || 'piccolo' };
-  if (g === 'ponti') return { game: 'ponti', kind: 'free', size: p.ponti.size || 'facile' };
-  if (g === 'nonogrammi') { const s = p.nonogrammi.save; if (s && !(s.kind === 'daily' && s.key !== dayKey())) return { game: 'nonogrammi', kind: s.kind || 'level', size: s.size, n: (s.idx ?? 0) + 1, resume: s }; const size = p.nonogrammi.size || 's5'; return { game: 'nonogrammi', kind: 'level', size, n: nextOfN(p.nonogrammi, size) }; }
-  const s = p.mahjong.save; if (s && !(s.kind === 'daily' && s.key !== dayKey())) return { game: 'mahjong', kind: s.kind || 'level', layout: s.layout, n: s.n, resume: s };
+  if (g === 'campo' || g === 'ponti') { const s = p[g].save; return { game: g, kind: 'free', size: s?.size || p[g].size || (g === 'campo' ? 'piccolo' : 'facile'), resume: s || null }; }
+  if (g === 'nonogrammi') { const s = p.nonogrammi.save; if (s) return { game: 'nonogrammi', kind: s.kind || 'level', size: s.size, n: (s.idx ?? 0) + 1, resume: s }; const size = p.nonogrammi.size || 's5'; return { game: 'nonogrammi', kind: 'level', size, n: nextOfN(p.nonogrammi, size) }; }
+  const s = p.mahjong.save; if (s) return { game: 'mahjong', kind: s.kind || 'level', layout: s.layout, n: s.n, resume: s };
   const lay = p.mahjong.layout || 'quadrato'; return { game: 'mahjong', kind: 'level', layout: lay, n: nextOf(p.mahjong.solved, lay) };
 }

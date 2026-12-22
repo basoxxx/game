@@ -19,7 +19,8 @@ export class PontiGame {
     this.S = SIZE[P.size] || SIZE.facile;
     this.sh = new Shell(root, { game: 'ponti', title: P.title || `Ponti · ${this.S.name}`, sub: P.sub || `${this.S.cols}×${this.S.rows}`, theme: o.theme, onPause: (on) => this.onPause(on) });
     this.eng = new Ponti({ size: this.S.id, seed: P.seed });
-    this.clock = new Clock(0); this.hints = 0; this.done = false; this.sel = -1; this.cur = 0; this.hint = null; this.drag = null;
+    if (P.resume) this.eng.load(P.resume);
+    this.clock = new Clock(P.resume?.time || 0); this.hints = P.resume?.hints || 0; this.done = false; this.sel = -1; this.cur = 0; this.hint = null; this.drag = null;
     // start the cursor on the island nearest the centre
     let bd = 1e9; this.eng.isl.forEach((s, i) => { const d = Math.hypot(s.r - this.S.rows / 2, s.c - this.S.cols / 2); if (d < bd) { bd = d; this.cur = i; } });
     this.build();
@@ -28,7 +29,7 @@ export class PontiGame {
     const sh = this.sh, e = this.eng, W = e.cols * U, H = e.rows * U;
     const grid = []; for (let r = 0; r < e.rows; r++) for (let c = 0; c < e.cols; c++) grid.push(`<circle cx="${(c + 0.5) * U}" cy="${(r + 0.5) * U}" r="2.6" class="pt-dot"/>`);
     sh.wrap.innerHTML = `<div class="pt-wrap"><svg class="pt-board" viewBox="0 0 ${W} ${H}" role="application" aria-label="Ponti ${e.cols} per ${e.rows}" style="aspect-ratio:${e.cols}/${e.rows}">
-      <g>${grid.join('')}</g><g class="pt-bridges"></g>
+      <g>${grid.join('')}</g><g class="pt-bridges"></g><line class="pt-aim"/>
       <g class="pt-isles">${e.isl.map((s, i) => `<g class="pt-isl" data-i="${i}" role="button" aria-label="Isola ${s.n}, riga ${s.r + 1}, colonna ${s.c + 1}"><circle cx="${(s.c + 0.5) * U}" cy="${(s.r + 0.5) * U}" r="${R}" class="pt-ic"/><text x="${(s.c + 0.5) * U}" y="${(s.r + 0.5) * U + 1}" class="pt-n">${s.n}</text></g>`).join('')}</g></svg></div>`;
     sh.side.innerHTML = `<div class="sd-tools">
         <button type="button" class="rp-tool" data-t="undo" aria-label="Annulla (Z)">${UNDO}<span>Annulla</span></button>
@@ -36,9 +37,11 @@ export class PontiGame {
         <button type="button" class="rp-tool" data-t="clear" aria-label="Svuota">${CLEAR}<span>Svuota</span></button>
       </div>
       <p class="ms-help">Tocca un’isola e poi un’altra che le sta di fronte (o trascina): un ponte. Ancora: ponte doppio, ancora: via. Ogni isola deve avere tanti ponti quanto il suo numero, senza incroci, e tutte devono essere unite.</p>`;
-    this.svg = sh.wrap.querySelector('.pt-board'); this.gB = this.svg.querySelector('.pt-bridges'); this.isles = [...this.svg.querySelectorAll('.pt-isl')]; this.wrapEl = sh.wrap.querySelector('.pt-wrap');
+    this.svg = sh.wrap.querySelector('.pt-board'); this.gB = this.svg.querySelector('.pt-bridges'); this.aimEl = this.svg.querySelector('.pt-aim'); this.isles = [...this.svg.querySelectorAll('.pt-isl')]; this.wrapEl = sh.wrap.querySelector('.pt-wrap');
     this.svg.addEventListener('pointerdown', (ev) => this.down(ev));
     window.addEventListener('pointerup', this.onUp = (ev) => this.up(ev));
+    window.addEventListener('pointermove', this.onMove = (ev) => this.move(ev));
+    window.addEventListener('pointercancel', this.onCancel = () => this.endDrag());
     sh.side.addEventListener('click', (ev) => { const t = ev.target.closest('.rp-tool'); if (!t) return; ({ undo: () => this.undo(), hint: () => this.giveHint(), clear: () => this.clearAll() })[t.dataset.t]?.(); });
     sh.onResize = () => this.fit();
     this.fit(); this.render(); this.hud();
@@ -53,7 +56,7 @@ export class PontiGame {
     this.tick = setInterval(() => this.hud(), 500);
     window.__rompicapo = this;
     this.clock.start();
-    this.sh.msg(this.o.params.daily ? 'Il puzzle del giorno: stessa soluzione unica per tutti.' : 'Ogni puzzle ha una sola soluzione.', 'tip', 2600);
+    this.sh.msg(this.o.params.resume ? 'Si riparte da dove eri rimasto.' : this.o.params.daily ? 'Il puzzle del giorno: stessa soluzione unica per tutti.' : 'Ogni puzzle ha una sola soluzione.', 'tip', 2600);
   }
   hud() { const sh = this.sh; sh.chip('t', 'Tempo', fmtT(this.clock.sec)); sh.chip('i', 'Isole', `${this.eng.nDone}/${this.eng.isl.length}`); if (this.hints) sh.chip('h', 'Aiuti', this.hints); }
   // ---------------------------------------------------------------- rendering
@@ -95,6 +98,7 @@ export class PontiGame {
   afterMove(ei) {
     const e = this.eng;
     if (e.solved) { this.win(); return; }
+    this.save();
     if (e.complete && !e.connected()) this.sh.msg('Tutte le isole sono complete, ma non sono tutte unite: rivedi i ponti.', 'bad', 3200);
     else { const ed = e.edges[ei]; for (const i of [ed.a, ed.b]) if (e.state(i) === 'ok') { const g = this.isles[i]; g.classList.remove('pop'); void g.getBoundingClientRect(); g.classList.add('pop'); snd.note(); } }
   }
@@ -104,41 +108,63 @@ export class PontiGame {
     if (this.sel >= 0 && this.sel !== i) { const a = this.sel; if (this.eng.edgeOf(a, i) >= 0) { this.connect(a, i); return; } }
     this.sel = this.sel === i ? -1 : i; snd.select(); this.render();
   }
-  undo() { if (this.done || this.sh.paused) return; const ei = this.eng.undo(); if (ei === null) { snd.nope(); return; } this.hint = null; snd.erase(); this.render(); this.hud(); }
-  clearAll() { if (this.done || this.sh.paused || !this.eng.v.some((x) => x)) return; this.eng.reset(); this.hint = null; this.sel = -1; snd.erase(); this.render(); this.hud(); this.sh.msg('Tutti i ponti tolti.', '', 1400); }
+  undo() { if (this.done || this.sh.paused) return; const ei = this.eng.undo(); if (ei === null) { snd.nope(); return; } this.hint = null; snd.erase(); this.render(); this.hud(); this.save(); }
+  clearAll() { if (this.done || this.sh.paused || !this.eng.v.some((x) => x)) return; this.eng.reset(); this.hint = null; this.sel = -1; snd.erase(); this.render(); this.hud(); this.save(); this.sh.msg('Ponti tolti: con «Annulla» tornano.', '', 2200); }
   giveHint() {
     if (this.done || this.sh.paused) return;
     const h = this.eng.hint(); if (!h) return;
-    this.hints++; this.hint = h; this.cur = this.eng.edges[h.edge].a; snd.sparkle(2); this.render(); this.hud(); this.sh.msg(h.text, 'tip', 4200);
+    this.hints++; this.hint = h; this.cur = this.eng.edges[h.edge].a; snd.sparkle(2); this.render(); this.hud(); this.sh.msg(h.text, 'tip', 4200); this.save();
+  }
+  save() {
+    if (this.done) return; const P = this.o.params;
+    this.o.onSave?.({ ...this.eng.save(), kind: P.kind, size: this.S.id, seed: P.seed, key: P.key, time: Math.round(this.clock.sec), hints: this.hints });
   }
   // for the browser test: the next solution bridge to build (isle indices) and where an island is on screen
   nextMove() { const e = this.eng; const ei = e.P.sol.findIndex((x, i) => x > e.v[i]); return ei < 0 ? null : { edge: ei, a: e.edges[ei].a, b: e.edges[ei].b }; }
   screenOf(i) { const r = this.isles[i].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
   win() {
-    this.done = true; this.clock.stop(); clearInterval(this.tick); this.sh.end(); this.hint = null; this.sel = -1; this.render(); snd.sparkle(3);
+    this.done = true; this.o.onSave?.(null); this.clock.stop(); clearInterval(this.tick); this.sh.end(); this.hint = null; this.sel = -1; this.render(); snd.sparkle(3);
     this.isles.forEach((g, i) => { g.style.setProperty('--d', `${i * 45}ms`); g.classList.add('winw'); });
     setTimeout(() => this.sh.fx.confetti(140), 250);
     const stars = this.hints === 0 ? 3 : this.hints <= 2 ? 2 : 1;
     setTimeout(() => this.o.onEnd({ win: true, size: this.S.id, time: this.clock.sec, hints: this.hints, stars, moves: this.eng.moves, islands: this.eng.isl.length, daily: !!this.o.params.daily }), 1100);
   }
   // ---------------------------------------------------------------- pointer input
-  islOf(ev) { const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.pt-isl'); return t && this.svg.contains(t) ? +t.dataset.i : -1; }
+  // the island under the finger, or the nearest one within reach: on a phone the big maps have small circles
+  islOf(ev) {
+    const r = this.svg.getBoundingClientRect(), e = this.eng, cs = r.width / e.cols; let best = -1, bd = Math.max(cs * 0.62, 16);
+    e.isl.forEach((s, i) => { const d = Math.hypot(r.left + (s.c + 0.5) * cs - ev.clientX, r.top + (s.r + 0.5) * cs - ev.clientY); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  // the island a drag from `i` points to: its neighbour in the direction the finger has moved
+  aim(d, ev) {
+    const dx = ev.clientX - d.x, dy = ev.clientY - d.y, ax = Math.abs(dx), ay = Math.abs(dy);
+    if (Math.max(ax, ay) < Math.max(14, this.svg.getBoundingClientRect().width / this.eng.cols * 0.55) || Math.max(ax, ay) < Math.min(ax, ay) * 1.4) return -1;
+    return this.eng.toward(d.i, ax > ay ? Math.sign(dx) : 0, ax > ay ? 0 : Math.sign(dy));
+  }
   down(ev) {
     if (this.done || this.sh.paused) return;
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-    const t = ev.target.closest?.('.pt-isl'), h = ev.target.closest?.('.pt-hit');
-    this.drag = null;
-    if (t) { this.drag = { i: +t.dataset.i, x: ev.clientX, y: ev.clientY }; ev.preventDefault(); }
+    this.endDrag();
+    const i = this.islOf(ev), h = ev.target.closest?.('.pt-hit');
+    if (i >= 0) { this.drag = { i, x: ev.clientX, y: ev.clientY, to: -1 }; ev.preventDefault(); }
     else if (h) { this.cycleEdge(+h.dataset.e); }
     else if (this.sel >= 0) { this.sel = -1; this.render(); }
   }
+  move(ev) {
+    const d = this.drag; if (!d) return;
+    d.to = this.aim(d, ev);
+    this.aimEl.classList.toggle('on', d.to >= 0);
+    if (d.to >= 0) { const [x1, y1] = this.center(d.i), [x2, y2] = this.center(d.to); for (const [k, v] of Object.entries({ x1, y1, x2, y2 })) this.aimEl.setAttribute(k, v); }
+  }
+  endDrag() { this.drag = null; this.aimEl.classList.remove('on'); }
   up(ev) {
-    const d = this.drag; if (!d) return; this.drag = null;
+    const d = this.drag; if (!d) return; this.endDrag();
     if (this.done || this.sh.paused) return;
     const j = this.islOf(ev);
-    if (j < 0) return;
-    if (j === d.i) this.select(j);
-    else { this.cur = j; this.connect(d.i, j); }
+    if (j === d.i) { this.select(j); return; }
+    const to = j >= 0 && this.eng.edgeOf(d.i, j) >= 0 ? j : this.aim(d, ev);
+    if (to >= 0) { this.cur = to; this.connect(d.i, to); } else if (j >= 0) this.connect(d.i, j);
   }
   // ---------------------------------------------------------------- keyboard and gamepad
   step(dx, dy) {
@@ -173,7 +199,7 @@ export class PontiGame {
     else if (b === 'x') this.undo();
     else if (b === 'y') this.giveHint();
   }
-  onPause(on) { if (on) this.clock.stop(); else if (!this.done) this.clock.start(); this.drag = null; this.o.onPause?.(on); }
+  onPause(on) { if (on) this.clock.stop(); else if (!this.done) this.clock.start(); this.endDrag(); this.o.onPause?.(on); this.save(); }
   togglePause(on) { this.sh.pause(on); }
-  destroy() { clearInterval(this.tick); window.removeEventListener('pointerup', this.onUp); this.unpad?.(); this.sh.destroy(); if (window.__rompicapo === this) window.__rompicapo = null; }
+  destroy() { clearInterval(this.tick); window.removeEventListener('pointerup', this.onUp); window.removeEventListener('pointermove', this.onMove); window.removeEventListener('pointercancel', this.onCancel); this.unpad?.(); this.sh.destroy(); if (window.__rompicapo === this) window.__rompicapo = null; }
 }

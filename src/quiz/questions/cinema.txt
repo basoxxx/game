@@ -101,7 +101,7 @@
 3|Chi compose «Il carnevale degli animali»?|Camille Saint-Saëns|Maurice Ravel|Sergej Prokof'ev|Claude Debussy|Il «Cigno» è il brano più famoso.
 3|Quale compositore russo scrisse «Pierino e il lupo»?|Sergej Prokof'ev|Pëtr Čajkovskij|Igor Stravinskij|Modest Musorgskij|Ogni personaggio è rappresentato da uno strumento.
 3|Quale balletto di Čajkovskij ha per protagonisti i cigni?|Il lago dei cigni|Lo schiaccianoci|La bella addormentata|Giselle|Il balletto debuttò a Mosca nel 1877.
-3|Quale opera di Mozart ha come protagonista il servo Leporello?|Don Giovanni|Le nozze di Figaro|Il flauto magico|Così fan tutte|Il libretto è di Lorenzo Da Ponte.
+3|In quale opera di Mozart compare il servo Leporello?|Don Giovanni|Le nozze di Figaro|Il flauto magico|Così fan tutte|Il libretto è di Lorenzo Da Ponte.
 3|Chi scrisse il libretto delle tre opere italiane più celebri di Mozart?|Lorenzo Da Ponte|Pietro Metastasio|Arrigo Boito|Felice Romani|Da Ponte scrisse «Nozze», «Don Giovanni» e «Così fan tutte».
 3|Quale opera di Verdi è ambientata in Egitto?|Aida|Nabucco|Otello|Falstaff|L'opera debuttò al Cairo nel 1871.
 3|Quale opera di Puccini è ambientata a Parigi tra giovani artisti?|La bohème|Tosca|Manon Lescaut|Gianni Schicchi|Debuttò al Teatro Regio di Torino nel 1896.
@@ -148,7 +148,7 @@
 1|Con quale brano i Måneskin vinsero il Festival di Sanremo e l'Eurovision nel 2021?|Zitti e buoni|Beggin'|I Wanna Be Your Slave|Coraline|La band romana trionfò prima a Sanremo e poi a Rotterdam.
 3|Quale attore ha dato la voce originale a Darth Vader nei primi film di «Guerre stellari»?|James Earl Jones|Morgan Freeman|David Prowse|Samuel L. Jackson|Nel costume c'era l'attore David Prowse, ma la voce era di Jones.
 3|Chi diresse «Il silenzio degli innocenti» (1991)?|Jonathan Demme|David Fincher|Brian De Palma|Ridley Scott|Il film vinse i cinque Oscar principali: film, regia, attore, attrice e sceneggiatura.
-2|Quale attore interpreta Hannibal Lecter nel «Il silenzio degli innocenti»?|Anthony Hopkins|Gary Oldman|Ralph Fiennes|Jack Nicholson|Per questo ruolo Hopkins vinse l'Oscar come miglior attore, pur comparendo in scena per pochi minuti.
+2|Quale attore interpreta Hannibal Lecter ne «Il silenzio degli innocenti»?|Anthony Hopkins|Gary Oldman|Ralph Fiennes|Jack Nicholson|Per questo ruolo Hopkins vinse l'Oscar come miglior attore, pur comparendo in scena per pochi minuti.
 1|Quale attore interpreta Rocky Balboa?|Sylvester Stallone|Arnold Schwarzenegger|Jean-Claude Van Damme|Bruce Willis|Il primo «Rocky» (1976) vinse l'Oscar come miglior film.
 2|Quale attrice è protagonista di «Colazione da Tiffany» (1961)?|Audrey Hepburn|Grace Kelly|Marilyn Monroe|Elizabeth Taylor|La sua Holly Golightly è rimasta un'icona di stile.
 2|Quale film d'animazione di Hayao Miyazaki vinse l'Oscar nel 2003?|La città incantata|Il mio vicino Totoro|Principessa Mononoke|Il castello errante di Howl|Fu il primo film d'animazione giapponese a vincere questo premio.

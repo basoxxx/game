@@ -142,7 +142,7 @@ export function officina(stage, sim, ctx) {
         }
         g.strokeStyle = ctx.players[i].sc; g.lineWidth = 4; rr(g, ox + p.cx * cs + 1, oy + p.cy * cs + 1, cs - 2, cs - 2, 9); g.stroke();
         const car = CARS[Math.min(CARS.length, p.best) - 1];
-        g.fillStyle = '#fff'; g.font = '800 15px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(`Livello ${p.best}/${OF_MAX} · ${car?.name || ''}`, w / 2, 22);
+        g.fillStyle = '#fff'; g.font = '800 15px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(`Livello ${p.best}/${OF_MAX} · ${car?.name || ''}`, w / 2, 22, w - 12);
       });
     },
     dispose() { P.dispose(); },
