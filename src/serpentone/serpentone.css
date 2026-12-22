@@ -233,4 +233,3 @@
 @media (max-width: 760px), (max-height: 520px) { .sp-go { padding-top: 8px; gap: 8px; } .sp-go .btn.big { padding: 11px 30px; font-size: 19px; } .sp-go .sp-rec { font-size: 13px; } }
 .full-screen.sp-menu { padding-bottom: 0; } /* the sticky bar brings its own margin */
 .sp-hud.compact.portrait .sp-toast { top: calc(136px + env(safe-area-inset-top)); }
-body:not(:has(.topbar)):has(.sp-go) .toasts { bottom: 96px; } /* notices never cover the start button */
