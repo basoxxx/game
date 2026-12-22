@@ -21,7 +21,7 @@
 .or-pop.gain.huge { font-size: 50px; color: #fffbe0; text-shadow: 0 4px 0 #1b48b8, 0 0 22px rgba(120,220,255,1); }
 .or-pop.mul { font-size: 30px; color: #ffe066; text-shadow: 0 3px 0 #8a5a00; animation: orpopm .8s ease-out forwards; }
 @keyframes orpopm { 0% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } 20% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -160%) scale(.9); opacity: 0; } }
-.or-banner.mega { color: #fff; font-size: clamp(30px, 6.4vw, 64px); text-shadow: 0 5px 0 #8b2cff, 0 0 28px rgba(255,120,255,.85); }
+.or-banner.mega { color: #fff; font-size: min(clamp(30px, 6.4vw, 64px), calc(120vw / var(--n, 12))); text-shadow: 0 5px 0 #8b2cff, 0 0 28px rgba(255,120,255,.85); }
 .or-count.ready { font-size: clamp(54px, 10vw, 96px); }
 .or-boss.vault .or-bar i { background: linear-gradient(180deg, #ffe680, #f0a800); }
 .or-teach { position: absolute; left: 50%; bottom: 26%; transform: translate(-50%, 0); display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px; background: rgba(20,40,90,.6); border: 3px solid #fff; font-size: 20px; font-weight: 900; text-transform: uppercase; opacity: 0; transition: opacity .3s; white-space: nowrap; }

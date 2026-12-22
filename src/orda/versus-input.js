@@ -27,7 +27,8 @@ const LABEL = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D', ArrowUp: '↑', Arro
 const ALL = new Set([...DIRS.flatMap((d) => Object.keys(d)), ...FIRE.flat(), ...CHAMP.flat()]);
 
 export class VersusInput {
-  constructor(el, { onPause, players = 2 } = {}) {
+  constructor(el, { onPause, players = 2, live } = {}) {
+    this.live = live; // false while the menus own the keyboard
     this.el = el; this.onPause = onPause; this.n = players;
     this.keys = new Set(); this.edge = new Set();
     this.touch = [null, null]; // per player: { id, x, y, lx, ly, acc }
@@ -37,8 +38,9 @@ export class VersusInput {
     this.onKD = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.onPause?.(); return; }
-      if (!ALL.has(e.code)) return;
+      if (!ALL.has(e.code) || (this.live && !this.live())) return;
       e.preventDefault(); e.stopPropagation();
+      if (e.repeat && (e.code === 'Space' || e.code === 'Enter')) return; // held on a menu button as the match resumes
       if (!this.keys.has(e.code)) this.edge.add(e.code);
       this.keys.add(e.code);
     };

@@ -94,6 +94,16 @@ async function playOut(page, { auto = true, maxS = 260 } = {}) {
   const { r } = await playOut(page, { auto: false });
   const st = await page.evaluate(() => window.__orda.store());
   ok(!r.win && st.next === 1 && st.coins === r.coins && r.coins > 0, `idle player loses (${r.why}), consolation ${r.coins} coins, still on level 1`);
+  // keyboard only: Enter on the focused "Riprova" starts again, Space on "Riprendi" resumes; one tap on ↻ mid-match only warns
+  const ready = () => page.waitForFunction(() => window.__orda?.game?.sim && window.__orda.game !== window.__g0 && window.__orda.game.cam, null, { timeout: 60000 });
+  await page.waitForFunction(() => document.activeElement?.dataset?.a === 'or-again');
+  await page.evaluate(() => { window.__g0 = window.__orda.game; }); await page.keyboard.press('Enter'); await ready();
+  ok(true, 'Enter on the results retries');
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => document.activeElement?.dataset?.a === 'or-resume');
+  await page.keyboard.press('Space'); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => !window.__orda.game.paused), 'Space on Riprendi resumes');
+  await page.evaluate(() => { window.__g0 = window.__orda.game; window.__orda.step(1 / 30, 300); }); await page.click('#or-restart'); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => window.__orda.game === window.__g0), 'one tap on ↻ mid-match does not throw the match away');
   await page.context().close();
 }
 // ── 3. the four viewports: menu, map and a busy moment of play
