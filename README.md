@@ -12,7 +12,7 @@
 
 ![Scontro Totale](site-src/shots/cover-derby.webp)
 
-## Novità della prossima versione
+## Novità della versione 7.2
 Una notte di lavoro su tutti i giochi del Baso Hub, con più attenzione ad Assalto Baso e Voragine.
 - **Voragine**: si gioca anche **online** da 2 a 6. I palazzi davanti alla voragine diventano trasparenti, nelle partite contro i rivali la città ricresce, ogni partita ha una pianta nuova e i rivali non si bloccano più a metà partita.
 - **Assalto Baso**: arene più luminose e arredate, senza linee di tiro da una base all'altra; bot più equi (meno colpi alla testa per caso, niente droni nei primi secondi); nelle modalità a rientro l'arma principale si cambia in partita con **B**; conferma delle eliminazioni e comandi dei droni leggibili sul telefono.
