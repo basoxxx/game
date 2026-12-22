@@ -215,5 +215,21 @@ function VENT_ON_T(q, s, on) { // a sim time at which vent q is erupting (1) or 
   for (let k = 0; k < 30; k++) s.spawnFood(60 + (k % 5), -40 + Math.floor(k / 5), 3, 0xffffff);
   const b = s.bigPile(40); ok(b && Math.abs(b.x - 62) < 8 && Math.abs(b.z + 38) < 8 && b.v >= 80, `finds the pile (${b && b.x.toFixed(0)},${b && b.z.toFixed(0)} v${b && b.v})`);
 }
+// --- touch steering: releasing the button goes straight, it does not finish another 1.2 rad of turn
+{
+  const s = quiet(), p = s.players[0]; p.ai = false; s.place(p, 40); p.a = p.ta = 0; p.x = p.z = 0;
+  const run = (turn, secs) => { p.input = { ta: null, turn, boost: false }; for (let t = 0; t < secs; t += 1 / 60) s.move(p, 1 / 60); };
+  run(1, 0.15); const a = p.a; run(0, 0.6);
+  ok(a > 0.2 && Math.abs(p.a - a) < 0.02, `steering stops on release (${a.toFixed(2)} → ${p.a.toFixed(2)})`);
+  p.input = { ta: 1, turn: 0, boost: false }; s.move(p, 1 / 60); p.input.ta = null; for (let t = 0; t < 1; t += 1 / 60) s.move(p, 1 / 60);
+  ok(Math.abs(p.a - 1) < 0.02, 'a stick heading is still completed after letting go');
+}
+// --- comeback: a player starts again with a fifth of the lost length (capped), never less than the start
+{
+  for (const [m, want] of [[20, START_MASS], [500, 100], [4000, 250]]) {
+    const s = quiet(), p = s.players[0]; p.m = m; s.kill(p, null, 'wall'); p.respawnT = 0.01; s.waitRespawn(p, 1);
+    ok(p.alive && p.m === want, `lost at ${m} → back with ${p.m}`);
+  }
+}
 console.log(`${n - fails}/${n} ok`);
 process.exit(fails ? 1 : 0);
