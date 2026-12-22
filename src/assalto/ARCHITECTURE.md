@@ -15,6 +15,7 @@ An original first-person tactical shooter, Volpi vs Corvi, non-gory. It is vanil
 | `modes/` | Mode registry (`index.js`) plus one module per mode. A mode may have a `*-view.js` plugin. |
 | `vehicles/` | Vehicle framework: entities, seats, wheeled physics, mounted weapons, launcher and mines, bot driver, terrain nav, view/HUD helpers. See [Vehicles](#vehicles). |
 | `view.js` | three.js view. It only reads the sim. Its plugins are `view.plugins` ← `def.view()`. |
+| `dress.js` | `dressMap(view)`: view-only dressing of the box maps (container frames, house fronts, skyline), merged into two meshes, and the baked ground shade on the tiers without shadow maps. It adds no colliders: whatever must stop a bullet belongs in `maps.js`. |
 | `render/pipeline.js` | The "DLSS-like" pipeline, reusable on any scene/camera (details below). |
 | `game.js` | A live match. Runs the sim accumulator, view, HUD, input, sound, pause and the end of the match. |
 | `hud.js` | DOM HUD. Mode hooks fill its panel, prompt, tags, radar and banners. |
@@ -70,6 +71,12 @@ For a family of modes with its own card (Ninja, Samurai...), skip steps 3 above 
 3. Import it in `src/assalto/packs.js`.
 
 The menu splices one card per pack before "Allenamento". `panel(p, H)` builds the options with `H.pkSeg(title, key, list, cur)`, and the choices are saved in `p.pk['<pack>.<key>']`. `run` returns the match config. Modes with `net: true` join the online mode list, and `net()` returns the online config (`teams` gives a team per seat). `?mode=<sim mode id>` opens the pack with that mode chosen. The Baso Hub card lists `hub` entries and achievements.
+
+### Weapon change (deathmatch modes)
+
+`rules.canSwap(S)` + `rules.buy(S, p, id)` let a player change the main weapon with `inp.buy` (key B, or the button on the
+exit screen). `modes/dm.js` applies it at once during warm-up and spawn protection, otherwise it stores it in `p.want`
+and gives it on the next return. The daily challenge keeps its fixed weapon.
 
 ## Add a map
 
