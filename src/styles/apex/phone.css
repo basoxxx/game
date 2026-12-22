@@ -86,3 +86,15 @@
   .wk-head { height: auto; min-height: 56px; flex-wrap: wrap; padding: 6px 12px; gap: 6px 12px; }
   .wk-title { font-size: 22px; }
   .wk-body { padding: 14px 16px 24px; } }
+/* engineer's tips: 380px wide cards ran off the right edge of a phone held upright */
+@media (max-width: 420px) { html .coach { left: 10px; right: 10px; bottom: 10px; width: auto; }
+  html .grid-plan .tbl td { padding-left: 3px; padding-right: 3px; } html .grid-plan .tbl { font-size: 13px; } }
+/* live session on a phone held sideways: the header took three rows and pushed pace and pit stop below the fold.
+   Two rows: the flag is a coloured block next to the name (the big TV board spells it out), speeds and tools share a line */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  html .race-screen:not(.rally-screen) .race-top .flagplate { margin: 0 2px 0 0; padding: 0 4px; gap: 0; font-size: 0; }
+  html .race-screen:not(.rally-screen) .race-top .speed-btns { margin-right: 2px; flex: 1 1 auto; }
+  html .race-screen:not(.rally-screen) .race-top .speed-btns .btn { flex: 1 1 28px; min-width: 28px; padding: 0 2px; min-height: 38px; }
+  html .race-screen:not(.rally-screen) .race-top > .btn.sm { min-height: 38px; width: 32px; padding: 0; margin: 0; }
+  html .race-top .sp-live { display: none; }
+}

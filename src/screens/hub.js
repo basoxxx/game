@@ -40,6 +40,7 @@ function rivalPanel(st) {
 
 let hubStage = null;
 let hubSeenDone = null;
+const tourAhead = () => { try { const t = JSON.parse(localStorage.getItem('apexdynasty_tips') || '{}') || {}; return !t.__off && !t.tour_career && !t.race; } catch { return false; } };
 let statusSeen = null; // co-op guest: the status celebration already shown here (the host's game consumes it)
 // co-op: who else sees a decision window (set by src/coop while a co-op is on)
 const coopNote = () => { try { return App.coopDecNote?.() || ''; } catch { return ''; } };
@@ -254,8 +255,11 @@ registerScreen({
     }
     if (st.tutorialSeen && !st.quick && !st.pendingTech && !st.pendingEvent && !remote) maybeDynDecision(st, { roll: false });
     if (st.pendingDyn && st.tutorialSeen) { openDynDecision(st); return; }
+    // a brand new player gets the guided tour of this screen (ui/tour.js), which covers the same things:
+    // the summary dialog is for who has already seen it or turned the tips off
     if (!st.tutorialSeen && !remote) {
       st.tutorialSeen = true;
+      if (tourAhead()) return;
       const C = cat(st);
       App.modal(`<div class="tiny upper" style="color:var(--team)">Benvenuto, Team Principal</div><h2 style="font-size:40px;margin-top:6px">La tua prima stagione</h2>
       <div class="col gap16 mt16">
