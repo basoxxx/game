@@ -58,7 +58,7 @@ export class BottiGame {
     ]);
     this.buildScene();
     const devs = this.seatInfo.map((s, i) => (this.online ? (i === this.me ? s.dev : 'remote') : s.dev));
-    this.input = new BottiInput(devs, { onPause: () => this.togglePause() });
+    this.input = new BottiInput(devs, { onPause: () => this.togglePause(), live: () => !this.paused && !(this.over && performance.now() - this.overAt > 900) });
     if (devs.includes('touch')) { this.touch = this.input.touch = new TouchPad(root.querySelector('.bt-hud')); }
     this.$('bt-pausebtn').addEventListener('click', () => this.togglePause());
     this.onVis = () => { if (document.hidden && !this.paused && !this.over && !this.online) this.togglePause(true); };
@@ -81,7 +81,7 @@ export class BottiGame {
       this.seatInfo.forEach((s, i) => { if (N.order[i] < 0) this.sim.autopilot(i, true); });
     } else {
       this.net = new BtGuest(N.room, this.sim, { me: this.me });
-      this.net.onEnd = (r) => { if (this.ended) return; this.ended = true; this.over = true; this.o.onEnd?.(r); };
+      this.net.onEnd = (r) => { if (this.ended) return; this.ended = true; this.over = true; this.overAt = performance.now(); this.o.onEnd?.(r); };
     }
   }
 
@@ -130,8 +130,7 @@ export class BottiGame {
     this.smoke = new Parts(scene, Math.round(500 * big), false, { gravity: -0.6, drag: 1.6, order: 5 });
     this.sparks = new Parts(scene, Math.round(600 * big), true, { gravity: 5, drag: 2.4, order: 6 });
     this.debris = new Debris(scene, Math.round(160 * big)); this.rings = new Rings(scene, 16);
-    this.scorch = new Marks(scene, 40, '#1a1310', 0.012, 14);
-    this.blobTex = softTexture();
+    this.blobTex = softTexture(); this.scorch = new Marks(scene, 40, '#ffffff', 0.012, 14, this.blobTex);
     // players
     this.sim.players.forEach((p, i) => this.addPlayerView(p, i));
     // camera
@@ -184,7 +183,7 @@ export class BottiGame {
     const el = (portrait ? 66 : 60) * Math.PI / 180, cam = this.cam, c = this.center;
     const hud = this.root.querySelector('.bt-hud'), topEl = hud?.querySelector('.bt-top'), botEl = hud?.querySelector('.bt-bottom');
     const top = Math.max(this.Hpx < 520 ? 34 : 50, topEl ? topEl.offsetHeight + 8 : 0);
-    let bot = Math.max(8, botEl ? botEl.offsetHeight + 6 : 0);
+    let bot = Math.max(8, botEl && !this.touch ? botEl.offsetHeight + 6 : 0); // with touch the card is not at the bottom
     if (this.touch && portrait) bot = Math.max(bot, this.Hpx * 0.24);
     else if (this.touch) bot = Math.max(bot, 12);
     const cp = [[0, 0], [W, 0], [0, H], [W, H]], hs = [0, 0.9];
@@ -237,9 +236,15 @@ export class BottiGame {
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
     if (this.hold) return;
     this.input.pollPause();
-    if (!this.paused || this.online) this.step(dt);
+    if (!this.paused || this.online) for (let i = this.fastForward() ? 3 : 1; i > 0; i--) this.step(dt);
     this.render();
     if (!this.paused) this.guard.tick();
+  }
+  // battles: with every person out, the CPUs settle the round at triple speed instead of making them wait
+  fastForward() {
+    const S = this.sim, on = this.battle && !this.online && this.humans.length > 0 && S.state === 'play' && !this.humans.some((i) => S.players[i].alive);
+    if (on !== !!this.ffwd) { this.ffwd = on; this.root.querySelector('.bt-hud')?.classList.toggle('ffwd', on); }
+    return on;
   }
   // one step of everything but drawing (tests drive this directly)
   step(dt) {
@@ -564,7 +569,7 @@ export class BottiGame {
     if (this.base) {
       let sx = 0, sz = 0;
       if (this.shake > 0) { this.shake = Math.max(0, this.shake - 0.016 * 2.2); const a = this.shake * this.shake * 0.55, tt = this.clock * 50; sx = Math.sin(tt * 1.1) * a; sz = Math.cos(tt * 1.37) * a; }
-      cam.position.set(this.base.x + sx, this.base.y + sz * 0.5, this.base.z + sz); cam.lookAt(this.center.x + sx * 0.5, 0, this.center.z + sz * 0.5);
+      cam.position.set(this.base.x + sx, this.base.y, this.base.z + sz); cam.lookAt(this.center.x + sx, 0, this.center.z + sz); // the camera only slides: the board must not tilt
     }
     this.renderer.render(this.scene, cam);
   }
@@ -580,7 +585,7 @@ export class BottiGame {
       r = { mode: o.mode, level: o.level, won, time: sim.time, par: sim.par, deaths: p.deaths, kills: p.kills, boss: !!sim.level.boss, daily: o.daily?.key, twist: sim.twist?.name };
       r.stars = won ? levelStars({ deaths: p.deaths, time: sim.time, par: sim.par }) : 0;
     }
-    this.over = true;
+    this.over = true; this.overAt = performance.now();
     if (this.net instanceof BtHost) this.net.end(r);
     this.o.onEnd?.(r);
   }

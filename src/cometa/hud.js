@@ -33,7 +33,7 @@ export class CometaHud {
         <div class="cm-hm"><svg viewBox="-20 -20 40 40"><path d="M-12 -12l7 7M12 -12l-7 7M-12 12l7 -7M12 12l-7 -7"/></svg></div>
         <div class="cm-kill"></div>
         <div class="cm-alert"></div>
-        <div class="cm-vig"></div>
+        <div class="cm-vig"></div><div class="cm-from"></div>
         <div class="cm-dash">
           <div class="cm-bars"><label>Scafo</label><div class="bar hp"><i></i></div><label>Scudi</label><div class="bar sh"><i></i></div></div>
           <canvas class="cm-radar" width="150" height="150"></canvas>
@@ -47,7 +47,7 @@ export class CometaHud {
     this.v = [...el.querySelectorAll('.cm-vp')].map((x) => ({
       el: x, mk: [...x.querySelectorAll('.cm-mk')], arw: [...x.querySelectorAll('.cm-arw')], ret: x.querySelector('.cm-ret'), cur: x.querySelector('.cm-cur'), tgt: x.querySelector('.cm-tgt'),
       lk: x.querySelector('.cm-tgt .lk circle'), lbB: x.querySelector('.cm-tgt .lb b'), lbS: x.querySelector('.cm-tgt .lb span'), lbH: x.querySelector('.cm-tgt .lb em i'), lead: x.querySelector('.cm-lead'),
-      hm: x.querySelector('.cm-hm'), kill: x.querySelector('.cm-kill'), alert: x.querySelector('.cm-alert'), vig: x.querySelector('.cm-vig'),
+      hm: x.querySelector('.cm-hm'), kill: x.querySelector('.cm-kill'), alert: x.querySelector('.cm-alert'), vig: x.querySelector('.cm-vig'), from: x.querySelector('.cm-from'), fromT: 0, fromI: -1,
       hp: x.querySelector('.bar.hp i'), sh: x.querySelector('.bar.sh i'), bo: x.querySelector('.bar.bo i'), he: x.querySelector('.bar.he i'), heBar: x.querySelector('.bar.he'), mi: x.querySelector('.mi'), spd: x.querySelector('.spd'),
       radar: x.querySelector('.cm-radar'), rctx: x.querySelector('.cm-radar').getContext('2d'), c: {}, hmT: 0, killT: 0, vigT: 0, vigC: '', alertK: '', rect: null,
     }));
@@ -74,7 +74,7 @@ export class CometaHud {
       case 'hit': if (V) { V.hmT = 0.16; V.hm.className = `cm-hm on ${e.sh ? 'sh' : ''}`; } break;
       case 'kill': if (V && e.p >= 0) { V.killT = 1.3; V.kill.textContent = `Abbattuto! +${fmt(e.pts)}`; V.kill.className = 'cm-kill on'; V.hmT = 0.3; V.hm.className = 'cm-hm on kill'; } break;
       case 'sub': if (V) { V.killT = 1.5; V.kill.textContent = `${SUBS[e.sub]?.name || 'Sistema'} distrutto!`; V.kill.className = 'cm-kill on'; } break;
-      case 'hurt': if (V && e.p >= 0) { V.vigT = 0.45; V.vigC = e.sh ? 'sh' : 'hp'; } break;
+      case 'hurt': if (V && e.p >= 0) { V.vigT = 0.45; V.vigC = e.sh ? 'sh' : 'hp'; if (e.by >= 0 && e.by < MAXS && e.by !== e.i) { V.fromT = 0.9; V.fromI = e.by; } } break;
       case 'lock': if (V) { V.tgt.classList.add('locked-pop'); setTimeout(() => V.tgt.classList.remove('locked-pop'), 250); } break;
     }
   }
@@ -155,6 +155,11 @@ export class CometaHud {
     if (V.hmT > 0 && (V.hmT -= dt) <= 0) V.hm.className = 'cm-hm';
     if (V.killT > 0 && (V.killT -= dt) <= 0) V.kill.className = 'cm-kill';
     if (V.vigT > 0) { V.vigT -= dt; V.vig.className = `cm-vig on ${V.vigC}`; V.vig.style.opacity = Math.min(1, V.vigT * 3).toFixed(2); } else if (V.vig.style.opacity !== '0') V.vig.style.opacity = '0';
+    // who is shooting at me: an arc on that side of the reticle
+    if (V.fromT > 0) {
+      V.fromT -= dt; const q = S.S[V.fromI];
+      if (V.fromT <= 0 || !s.alive || !q?.alive) { V.fromT = 0; V.from.style.opacity = '0'; } else { view.project(i, q.x, q.y, q.z, PR); V.from.style.transform = `rotate(${Math.atan2(PR[3], PR[4]).toFixed(3)}rad)`; V.from.style.opacity = Math.min(1, V.fromT * 2.5).toFixed(2); }
+    }
     // bars
     const set = (k, el, v) => this.vset(V, k, el, v);
     const tr = (k, el, f) => { const v = `scaleX(${Math.max(0, Math.min(1, f)).toFixed(3)})`; if (V.c[k] !== v) { V.c[k] = v; el.style.transform = v; } };
@@ -163,7 +168,7 @@ export class CometaHud {
     const inf = S.twist === 'missili';
     set('mi', V.mi, inf ? '∞' : '▮'.repeat(Math.max(0, s.miss)) + '▯'.repeat(Math.max(0, s.maxMiss - s.miss)));
     set('spd', V.spd, String(Math.round(s.alive ? s.spd : 0)));
-    if (input?.touch && input.touch.seat === i) input.touch.setLock(Math.min(1, s.lockT / LOCK_T), inf ? 9 : s.miss);
+    if (input?.touch && input.touch.seat === i) { input.touch.setLock(Math.min(1, s.lockT / LOCK_T), inf ? Infinity : s.miss); input.touch.setEnergy(s.boostE, s.heat, s.overT > 0); }
     // alerts: missile coming, out of the area, shot down
     let alert = '', acls = '';
     const incoming = S.M.some((m) => m.on && m.tgt === i && !m.dumb && !m.kind);
@@ -219,12 +224,13 @@ export class CometaHud {
         const d2 = (q.x - s.x) ** 2 + (q.y - s.y) ** 2 + (q.z - s.z) ** 2; if (d2 > 1300 * 1300) continue;
         view.project(i, q.x, q.y, q.z, PR);
         if (!PR[2] || Math.abs(PR[3]) > 1 || Math.abs(PR[4]) > 1) continue;
-        const el = V.mk[usedMk++], cls = q.team === s.team ? (q.player >= 0 ? 'mate' : 'ally') : 'foe';
+        const el = V.mk[usedMk++], cls = q.team === s.team ? (q.player >= 0 ? 'mate' : 'ally') : FOES[q.kind]?.torpedo ? 'foe bomb' : 'foe';
         if (el._c !== cls) { el._c = cls; el.className = `cm-mk on ${cls}`; }
         this.pos(el, PR[0], PR[1], r);
-        const lb = q.player >= 0 && q.player !== i ? `G${q.player + 1}` : '';
+        const lb = q.player >= 0 && q.player !== i ? `G${q.player + 1}` : cls === 'foe bomb' ? 'Siluri' : '';
         if (el._l !== lb) { el._l = lb; el.firstChild.textContent = lb; }
       }
+      let worst = null; // off screen the convoy is one arrow (its most damaged cargo), not three on top of each other
       for (const c of S.C) {
         if (!c.on || c.dead) continue;
         const friendly = c.team === s.team, obj = friendly ? S.type === 'escort' || S.type === 'intercept' : true;
@@ -234,8 +240,10 @@ export class CometaHud {
         const on = PR[2] && Math.abs(PR[3]) < 1 && Math.abs(PR[4]) < 1;
         const lbl = `${CAPS[c.kind].name.split(' ')[0]} ${Math.round((c.hp / c.maxHp) * 100)}%`;
         if (on && usedMk < NMK) { const el = V.mk[usedMk++], cls = friendly ? 'obj' : 'cap'; if (el._c !== cls) { el._c = cls; el.className = `cm-mk on ${cls}`; } this.pos(el, PR[0], PR[1], r); if (el._l !== lbl) { el._l = lbl; el.firstChild.textContent = lbl; } }
+        else if (!on && c.kind === 'cargo') { if (!worst || c.hp / c.maxHp < worst.hp) worst = { hp: c.hp / c.maxHp, x: PR[3], y: PR[4], lbl }; }
         else if (!on && usedArw < NARW && (friendly || t < 0 || t < MAXS)) this.edge(V.arw[usedArw++], i, r, PR[3], PR[4], friendly ? 'obj' : 'cap', lbl);
       }
+      if (worst && usedArw < NARW) this.edge(V.arw[usedArw++], i, r, worst.x, worst.y, 'obj', worst.lbl);
       // nothing targeted: point at the nearest enemy
       if (t < 0 && usedArw < NARW) {
         let best = null, bd = 1e12;

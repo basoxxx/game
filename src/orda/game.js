@@ -538,23 +538,27 @@ export class OrdaGame {
     const cv = this.cv;
     const game = new Set(['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'Space', 'ArrowUp', 'KeyW', 'KeyE', 'KeyQ', 'ShiftLeft', 'ShiftRight', 'Enter']);
     this.onKD = (e) => {
-      if (this.over) { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.onSkip(); } return; }
+      if (this.over) { // skip the ending; once the results are up Enter and Space belong to their buttons
+        if (this.skipped || !this.result || (e.code !== 'Space' && e.code !== 'Enter')) return;
+        e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.onSkip(); // still holding fire is not "skip"
+        return;
+      }
+      if (this.paused && e.code !== 'Escape' && e.code !== 'KeyP') return; // the pause menu needs Enter, Space and the arrows
       if (e.code === 'KeyR' && this.o.onRestart) {
         e.preventDefault(); e.stopPropagation();
-        if (e.repeat) return;
-        // early on a restart costs nothing; later it needs a second press within 1.2 s
-        const now = performance.now();
-        if (this.sim.t > 5 && now - (this.rT || -1e9) > 1200) { this.rT = now; this.hint('Premi di nuovo R per ricominciare'); return; }
-        this.o.onRestart(); return;
+        if (!e.repeat) this.askRestart('Premi di nuovo R per ricominciare');
+        return;
       }
-      if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); this.togglePause(); return; }
+      if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.togglePause(); return; }
       if (!game.has(e.code)) return;
       e.preventDefault(); e.stopPropagation();
+      if (e.repeat && (e.code === 'Space' || e.code === 'Enter')) return; // held on a menu button while the level starts or resumes
       if (e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Enter') { this.launchChampion(); return; }
       this.keys.add(e.code); this.ptr = null;
     };
     this.onKU = (e) => this.keys.delete(e.code);
-    window.addEventListener('keydown', this.onKD, true); window.addEventListener('keyup', this.onKU, true);
+    this.onBlur = () => { this.keys.clear(); this.firing = false; if (this.ptr) this.ptr.down = false; }; // no key stays stuck after an alt-tab
+    window.addEventListener('keydown', this.onKD, true); window.addEventListener('keyup', this.onKU, true); window.addEventListener('blur', this.onBlur);
     // mouse: the cannon follows the pointer, hold to fire · touch: drag (relative) while holding fires
     this.onPD = (e) => {
       if (this.paused || this.over) return;
@@ -574,7 +578,7 @@ export class OrdaGame {
     this.onVis = () => { if (document.hidden && !this.paused && !this.over) this.togglePause(true); };
     document.addEventListener('visibilitychange', this.onVis);
     this.$('or-pausebtn').addEventListener('click', () => this.togglePause());
-    this.$('or-restart')?.addEventListener('click', () => this.o.onRestart?.());
+    this.$('or-restart')?.addEventListener('click', () => this.askRestart('Tocca di nuovo ↻ per ricominciare'));
     // the end of a match can be skipped with a tap / key
     this.onSkip = () => { if (this.over && this.result && !this.skipped) { this.skipped = true; clearTimeout(this._endT); this.o.onEnd?.(this.result); } };
     this.root.addEventListener('pointerdown', this.onSkip);
@@ -598,6 +602,13 @@ export class OrdaGame {
     this.pxR = (v.set(W, 0, CANNON_Z + 2).project(this.cam).x * 0.5 + 0.5) * cw;
   }
   projX(x) { const v = this._pv2 || (this._pv2 = new THREE.Vector3()); return (v.set(x, 0, CANNON_Z + 2).project(this.cam).x * 0.5 + 0.5) * (this.cvW || this.cv.clientWidth); } // tools / tests only
+  // early on a restart costs nothing; later it asks for a second press (the button sits next to the pause one)
+  askRestart(text) {
+    if (this.paused || this.over) return;
+    const now = performance.now();
+    if (this.sim.t > 5 && now - (this.rT || -1e9) > 1600) { this.rT = now; this.hint(text); return; }
+    this.o.onRestart?.();
+  }
   hint(text) {
     let el = this.$('or-hint');
     if (!el) { el = document.createElement('div'); el.id = 'or-hint'; el.setAttribute('role', 'status'); el.style.cssText = 'position:absolute;left:50%;bottom:24%;transform:translateX(-50%);padding:8px 16px;border-radius:12px;background:rgba(0,0,0,.65);color:#fff;font:800 16px system-ui,sans-serif;pointer-events:none;transition:opacity .25s;white-space:nowrap'; this.root.querySelector('.or-hud')?.appendChild(el); }
@@ -866,7 +877,7 @@ export class OrdaGame {
   }
   banner(text, cls = '') {
     const el = this.$('or-banner'); if (!el) return;
-    el.textContent = text; el.className = `or-banner ${cls}`; void el.offsetWidth; el.classList.add('on');
+    el.textContent = text; el.style.setProperty('--n', Math.max(8, text.length)); el.className = `or-banner ${cls}`; void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._bt); this._bt = setTimeout(() => el.classList.remove('on'), 1300);
   }
 
@@ -1097,7 +1108,7 @@ export class OrdaGame {
 
   destroy() {
     cancelAnimationFrame(this.raf); clearTimeout(this._endT); clearTimeout(this._bt);
-    window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true);
+    window.removeEventListener('keydown', this.onKD, true); window.removeEventListener('keyup', this.onKU, true); window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('pointerup', this.onPU); window.removeEventListener('pointercancel', this.onPU);
     document.removeEventListener('visibilitychange', this.onVis);
     this.root.removeEventListener('pointerdown', this.onSkip);

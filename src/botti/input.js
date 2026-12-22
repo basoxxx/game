@@ -8,25 +8,29 @@ export const KEYS = {
   kb3: { u: ['KeyI'], d: ['KeyK'], l: ['KeyJ'], r: ['KeyL'], bomb: ['KeyO'], act: ['KeyU'] },
 };
 const GAME_KEYS = new Set(Object.values(KEYS).flatMap((m) => Object.values(m).flat()));
+const CONFIRM = new Set(['Enter', 'NumpadEnter', 'Space']); // held on "Riprendi" they must not drop a bomb as the game resumes
 export function wantsTouch() {
   try { if (/[?&]touch\b/.test(location.search)) return true; return !!(window.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && !window.matchMedia?.('(pointer: fine)').matches)); } catch { return false; }
 }
 
 export class BottiInput {
-  constructor(seats, { onPause } = {}) {
+  constructor(seats, { onPause, live } = {}) {
+    this.live = live; // false while the menus own the keyboard
     this.seats = seats.slice(); this.keys = new Set(); this.onPause = onPause;
     this.prevStart = {}; this.touch = null; this.virt = seats.map(() => null); // tests may write records here
     this.kd = (e) => {
       if (!e.isTrusted && !e.__test) return;
       if (e.target?.closest?.('input, textarea, select')) return;
       if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.onPause?.(); e.preventDefault(); e.stopPropagation(); return; }
-      if (GAME_KEYS.has(e.code)) { this.keys.add(e.code); e.preventDefault(); e.stopPropagation(); }
+      if (this.live && !this.live()) return; // pause and results: the buttons need Enter, Space and the arrows
+      if (GAME_KEYS.has(e.code)) { if (!this.keys.has(e.code) && !(e.repeat && CONFIRM.has(e.code))) this.keys.add(e.code); e.preventDefault(); e.stopPropagation(); }
     };
     this.ku = (e) => this.keys.delete(e.code);
     this.blur = () => this.keys.clear();
     window.addEventListener('keydown', this.kd, true); window.addEventListener('keyup', this.ku, true); window.addEventListener('blur', this.blur);
   }
   any(l) { for (const c of l) if (this.keys.has(c)) return true; return false; }
+  last(l) { let n = 0, k = 0; for (const c of this.keys) { k++; if (l.includes(c)) n = k; } return n; } // the Set keeps the order of the presses
   pads() { try { return [...(navigator.getGamepads?.() || [])].filter(Boolean); } catch { return []; } }
   // Start on any pad used by a seat pauses (polled even while paused, edge per pad index)
   pollPause() {
@@ -59,6 +63,9 @@ export class BottiInput {
       // alone on the keyboard: the arrows and Enter work too
       if (dev === 'kb1' && !this.seats.includes('kb2')) { const B = KEYS.kb2; sx += (this.any(B.r) ? 1 : 0) - (this.any(B.l) ? 1 : 0); sy += (this.any(B.d) ? 1 : 0) - (this.any(B.u) ? 1 : 0); out.bomb ||= this.any(B.bomb); out.act ||= this.any(B.act); }
       out.mx = Math.max(-1, Math.min(1, sx)); out.my = Math.max(-1, Math.min(1, sy));
+      // two directions held: the last one pressed leads (the sim turns there as soon as a gap opens, and keeps
+      // going the old way until then), so a corner can be asked for before reaching it
+      if (out.mx && out.my) { const B = dev === 'kb1' && !this.seats.includes('kb2') ? KEYS.kb2 : K; if (this.last([...K.l, ...K.r, ...B.l, ...B.r]) > this.last([...K.u, ...K.d, ...B.u, ...B.d])) out.my *= 0.7; else out.mx *= 0.7; }
     } else if (dev?.startsWith('pad')) {
       const n = +dev.slice(3), gp = this.pads().find((p) => p.index === n);
       if (gp) {
@@ -103,8 +110,9 @@ export class TouchPad {
     zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
     for (const [sel, k] of [['.bt-bb', 'bomb'], ['.bt-ab', 'act']]) {
       const b = el.querySelector(sel);
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.s[k] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch {} });
-      const off = () => { this.s[k] = false; b.classList.remove('on'); };
+      let at = 0, rel = 0; // a very quick tap still lasts long enough for a slow phone to see it
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); clearTimeout(rel); at = performance.now(); this.s[k] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch {} });
+      const off = () => { b.classList.remove('on'); clearTimeout(rel); rel = setTimeout(() => { this.s[k] = false; }, Math.max(0, 80 - (performance.now() - at))); };
       b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
     }
     el.addEventListener('contextmenu', (e) => e.preventDefault());

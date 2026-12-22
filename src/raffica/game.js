@@ -9,11 +9,13 @@ import { RafficaView } from './view.js';
 import { RafficaHud } from './hud.js';
 import { RafficaInput } from './input.js';
 import { RafficaSound } from './sound.js';
-import { WEAPONS, ENEMIES, ENEMY_IDS, BOSSES, MISSIONS, CARDS, missionStars, runGettoni } from './meta.js';
+import { WEAPONS, GADGETS, ENEMIES, ENEMY_IDS, BOSSES, MISSIONS, CARDS, missionStars, runGettoni } from './meta.js';
 import { pickCard } from './ai.js';
 import { NetHost, NetGuest } from './online.js';
 import { pixelRatio } from '../ui/quality.js';
 import { FrameGuard } from '../ui/perfguard.js';
+
+const GADGET_SHORT = { torretta: 'Torretta', mina: 'Mina', bolla: 'Bolla', rallenta: 'Rallenta' };
 
 export class RafficaGame {
   // o: { mode, mission, arena, diff, daily, seats: [{ device, weapon, gadget, shell, trail, shot, perks }], tier, volume, touchUI, autoAim, seed, onPause, onEnd }
@@ -48,7 +50,7 @@ export class RafficaGame {
       { fps: 26, run: () => setPR(0.75) },
     ]);
     this.hud = new RafficaHud(root, sim, { touchUI: o.touchUI, onPause: () => this.togglePause(), names: this.online?.names, me: this.online ? this.me : -1 });
-    this.input = new RafficaInput(root, o.seats.map((s) => s.device), this.view, { onPause: () => this.togglePause(), touchUI: o.touchUI, autoAim: o.autoAim });
+    this.input = new RafficaInput(root, o.seats.map((s) => s.device), this.view, { onPause: () => this.togglePause(), touchUI: o.touchUI, autoAim: o.autoAim, live: () => !this.paused && !(this.over && performance.now() - this.overAt > 2200) });
     this.snd = new RafficaSound((o.volume ?? 1) > 0);
     this.resize();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(root);
@@ -126,7 +128,12 @@ export class RafficaGame {
     this.net?.update(dt); // snapshots, events, the level-up time limit
     this.input.endFrame();
     this.view.update(this.paused && !this.online ? 0 : dt);
-    this.hud.update(dt, this.view);
+    this.hud.update(dt, this.view); this.syncTouch();
+  }
+  syncTouch() {
+    const T = this.input.touch, p = T && this.sim.players[T.seat]; if (!p) return;
+    const G = GADGETS[p.gadget];
+    T.sync(p.dashCd > 0 ? Math.min(1, p.dashCd / (1.2 * p.s.dcd)) : 0, p.gadgetCd > 0 ? Math.min(1, p.gadgetCd / (G.cd * p.s.gcd)) : 0, p.gadgetCd > 0 ? `${Math.ceil(p.gadgetCd)}s` : GADGET_SHORT[p.gadget], !!p.weapons[1]);
   }
   pollPause() { for (let i = 0; i < this.inputs.length; i++) this.input.read(i, this.sim, this.inputs[i]); }
   tick() {
@@ -159,7 +166,7 @@ export class RafficaGame {
     if (this.hud.cardsOpen) { if (S.state !== 'choose') { this.cardsOff = (this.cardsOff || 0) + dt; if (this.cardsOff > 1.2) this.hud.closeCards(); } else this.cardsOff = 0; }
     this.input.endFrame();
     this.view.update(dt);
-    this.hud.update(dt, this.view);
+    this.hud.update(dt, this.view); this.syncTouch();
   }
   guestEvent(e) {
     const S = this.sim, p = S.players[e.p];
@@ -174,7 +181,7 @@ export class RafficaGame {
   }
   remoteEnd(r) {
     if (this.over || !r) return;
-    this.over = true; this.paused = false;
+    this.over = true; this.overAt = performance.now(); this.paused = false;
     this.root.classList.remove('dz-root');
     this.input.touch?.show(false); this.hud.closeCards();
     this.hud.banner(r.won ? (r.mission ? 'Missione compiuta!' : 'Vittoria!') : r.mode === 'sopravvivenza' ? `Resistito ${r.waves} ondate` : 'Sconfitti!', '', r.won ? 'good big' : 'bad big', 3);
@@ -205,7 +212,7 @@ export class RafficaGame {
       case 'combo-lost': H.pop(S.players[0].x, S.players[0].y, `Combo ${e.n}`, 'small'); break;
       case 'airlock-warn': H.banner('Portellone in apertura!', 'Tieniti lontano dai pozzi', 'bad', 1.6); break;
       case 'fall': H.pop(e.x, e.y, 'Caduto!', 'crit'); break;
-      case 'gadget': H.pop(e.x, e.y, ({ torretta: 'Torretta!', mina: 'Mina!', bolla: 'Bolla!', rallenta: 'Rallenta!' })[e.g], 'small'); break;
+      case 'gadget': H.pop(e.x, e.y, `${GADGET_SHORT[e.g]}!`, 'small'); break;
     }
   }
   // the level-up cards: keys / controllers move a cursor per seat (mouse and touch click the cards)
@@ -217,7 +224,7 @@ export class RafficaGame {
       if (n.num >= 0 && n.num < p.offer.length) { this.pickCard(i, n.num); return; }
       if (n.reroll && p.rerolls > 0) { this.pickCard(i, 9); return; }
       if (n.dx) { this.hud.cursor[i] = (this.hud.cursor[i] + n.dx + p.offer.length) % p.offer.length; this.hud.markCursor(); this.snd.event({ k: 'pick' }); }
-      if (n.ok) this.pickCard(i, this.hud.cursor[i]);
+      if (n.ok && this.hud.cardsT > 0.35) this.pickCard(i, this.hud.cursor[i]); // Space is also the dash: a press meant for that must not choose
     });
   }
   // fromNet: a guest's choice (host) — online the cards of the other players cannot be clicked here
@@ -248,7 +255,7 @@ export class RafficaGame {
   }
   end() {
     if (this.over) return;
-    this.over = true;
+    this.over = true; this.overAt = performance.now();
     this.root.classList.remove('dz-root');
     this.input.touch?.show(false);
     const S = this.sim, R = S.result, o = this.o;

@@ -175,7 +175,7 @@
 .or-pop.huge { font-size: 56px; color: #ffe066; text-shadow: 0 4px 0 #8a5a00, 0 0 24px rgba(255,220,100,.8); }
 .or-pop.bad { color: #ff8a9a; font-size: 28px; }
 @keyframes orpopa { from { opacity: 0; transform: translate(-50%, -30%) scale(.5); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); } 30% { transform: translate(-50%, -70%) scale(1); } to { opacity: 0; transform: translate(-50%, -190%) scale(.95); } }
-.or-banner { position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(.6); opacity: 0; font-size: clamp(38px, 8vw, 76px); font-weight: 900; font-style: italic; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
+.or-banner { position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(.6); opacity: 0; font-size: min(clamp(38px, 8vw, 76px), calc(120vw / var(--n, 12))); font-weight: 900; font-style: italic; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
 .or-banner.on { animation: orbanner 1.3s ease-out forwards; }
 .or-banner.go { color: #fff; text-shadow: 0 5px 0 #1b48b8; }
 .or-banner.champ { color: #ffe066; text-shadow: 0 5px 0 #8a5a00; }
@@ -189,8 +189,10 @@
 .or-count.pop { animation: orcount .9s ease-out; }
 @keyframes orcount { from { transform: translate(-50%, -50%) scale(1.8); opacity: 0; } 30% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 .or-hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 100%, rgba(255,40,60,.55), transparent 55%); }
-.or-tip { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); width: min(460px, 86vw); padding: 10px 16px; border-radius: 14px; background: rgba(20,40,90,.7); border: 2px solid rgba(255,255,255,.8); text-align: center; font-family: var(--body, inherit); font-size: 15px; font-weight: 600; line-height: 1.35; text-shadow: none; transition: opacity .6s; }
+.or-tip { position: absolute; left: 50%; top: 17%; transform: translateX(-50%); width: min(460px, 86vw); padding: 10px 16px; border-radius: 14px; background: rgba(20,40,90,.7); border: 2px solid rgba(255,255,255,.8); text-align: center; font-family: var(--body, inherit); font-size: 15px; font-weight: 600; line-height: 1.35; text-shadow: none; transition: opacity .6s; }
 .or-tip.off, .or-help.off { opacity: 0; }
+/* the tip never sits on the gates: over the fortress in portrait, beside the lane in landscape */
+.or-root.or-wide .or-tip { left: max(16px, env(safe-area-inset-left)); top: 104px; transform: none; width: min(300px, 30vw); text-align: left; }
 .or-help { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); font-size: 13px; padding: 4px 12px; border-radius: 999px; background: rgba(20,40,90,.5); white-space: nowrap; transition: opacity .6s; text-shadow: none; }
 .or-help .kbd { color: #fff; background: rgba(255,255,255,.22); border-color: rgba(255,255,255,.5); }
 .or-over { position: absolute; inset: 0; pointer-events: none; }
@@ -261,7 +263,7 @@
   .or-goals .or-lv { display: none; }
   .or-champ { width: 86px; height: 86px; }
   .or-champ i { -webkit-mask: radial-gradient(circle, transparent 33px, #000 34px); mask: radial-gradient(circle, transparent 33px, #000 34px); }
-  .or-tip { top: 30%; }
+  .or-root.or-wide .or-tip { width: 30vw; padding: 7px 11px; font-size: 13px; }
   .or-help { display: none; }
   .or-crowd b { font-size: 24px; }
 }
