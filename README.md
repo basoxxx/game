@@ -4,13 +4,29 @@
 
 - **Apex Dynasty** (Manager): gestionale motorsport multi-categoria. Guida la tua scuderia in **Formula Apex**, **Formula Apex 2**, **Endurance** e **Rally**, progetta la vettura, gestisci piloti, sponsor e strategie, e guarda le gare in 3D.
 - **Scontro Totale** (Flatout): corse a contatto e demolition derby con fisica vera, lamiere che si accartocciano e piloti sbalzati fuori.
-- **Voragine** (Arcade): una voragine che si apre in città e inghiotte tutto, con missioni, power-up, 5 città e sfida del giorno.
+- **Voragine** (Arcade): una voragine che si apre in città e inghiotte tutto, con missioni, power-up, 7 città, sfida del giorno e gioco online da 2 a 6.
 - **Orda** (Arcade): spara un'orda di fagiolini blu, moltiplicala nelle porte (×2, ×3, +N), evita lame, pale e fosse e travolgi la fortezza rossa. 30 livelli in 6 mondi, una fortezza a fasi ogni cinque, 4 campioni, potenziamenti e colori: niente pubblicità, niente acquisti.
 
 🌐 **Sito e versione browser:** https://basoxxx.github.io/game/ (link diretti: `?game=apex`, `?game=derby`, `?game=voragine`, `?game=orda`)
 ⬇️ **Download:** [Release](https://github.com/basoxxx/game/releases/latest) — macOS Apple Silicon, macOS Intel, Windows (installer e portable), Linux.
 
 ![Scontro Totale](site-src/shots/cover-derby.webp)
+
+## Novità della prossima versione
+Una notte di lavoro su tutti i giochi del Baso Hub, con più attenzione ad Assalto Baso e Voragine.
+- **Voragine**: si gioca anche **online** da 2 a 6. I palazzi davanti alla voragine diventano trasparenti, nelle partite contro i rivali la città ricresce, ogni partita ha una pianta nuova e i rivali non si bloccano più a metà partita.
+- **Assalto Baso**: arene più luminose e arredate, senza linee di tiro da una base all'altra; bot più equi (meno colpi alla testa per caso, niente droni nei primi secondi); nelle modalità a rientro l'arma principale si cambia in partita con **B**; conferma delle eliminazioni e comandi dei droni leggibili sul telefono.
+- **Home**: un gioco in primo piano, sfide del giorno su una riga, tutta la raccolta subito sotto. In ogni gioco il pulsante per iniziare resta sempre a portata e le notifiche non lo coprono più.
+- **Kart Baso**: avviso quando un Ricciolo ti insegue, vista posteriore, distacco dal fantasma in tempo reale, consigli nelle prime gare, sterzo touch che segue il pollice e rivali che sorpassano davvero.
+- **Scontro Totale**: la tua auto non sparisce più nella polvere, minimappa e comandi leggibili sul telefono, dai risultati si passa subito all'evento successivo.
+- **Apex Dynasty**: il primo Gran Premio aspetta la fine del tour, dopo la Sprint la gara non parte più alle tue spalle, comandi del ritmo subito visibili sul telefono.
+- **Officina**: nelle gare in circuito il boost ha il suo momento giusto, in uscita di curva, quando il pulsante diventa verde. **Ingorgo**: il primo livello ti guida mossa per mossa e in Corsa un aiuto costa 10 secondi.
+- **Raffica**: la mira automatica sceglie i nemici che vedi davvero e i bulloni volano da te a fine ondata. **Cometa**: scafo e scudi visibili anche sul telefono in orizzontale, un arco rosso indica da dove ti sparano.
+- **Cingoli** e **Botti**: se sei fuori, il round va avanti veloce (×3); in Cingoli l'anello mostra i proiettili rimasti e la sconfitta dice chi ti ha colpito. **Orda**: niente più riavvii per sbaglio e consigli che non coprono le porte.
+- **Serpentone**: al rientro conservi parte della lunghezza. **Territorio**: rivali più furbi, frecce per casa e pericoli, combo solo per conquiste vere.
+- **Bastione**: dopo più sconfitte di fila arriva l'Aiuto del Re. **Arcade Baso**: in Torre e Vola un tocco vale un tocco.
+- **Calcetto Baso**: un tocco rapido davanti alla porta è un tiro. **Minigolf Baso**: niente più attese con la pallina bloccata sui nastri. **Biliardo Baso**: tavolo molto più grande sui telefoni in orizzontale e mira fine più facile.
+<!-- TAVOLO -->
 
 ## Novità della versione 7.1
 Una notte di lavoro su tutto il Baso Hub: due giochi nuovi, decine di livelli in più, più gioco online e un avvio molto più leggero.
