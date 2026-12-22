@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { DT, powerToSpeed, speedToPower, qShot } from './physics.js';
 import { newMatch, playShot, resolve, simFor, normMove, validMove, canPlace, cueOf, ballOf, tableOf, targets, needText, defaultSpot, pinLayout, groupOf, groupLeft, lowest, GROUP_NAME, BIR_BALL } from './rules.js';
-import { think } from './ai.js';
+import { think, potLines } from './ai.js';
 import { aimGuide } from './aim.js';
 import { BilView } from './view.js';
 import { ballColor } from './meta.js';
@@ -63,7 +63,7 @@ export class BiliardoGame {
     const loop = (now) => {
       if (this.dead) return;
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+      const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000)); this.last = Math.max(this.last, now); // the first frame can be stamped before start() ended
       if (this.hold) return;
       this.lastDt = dt;
       this.step(dt); this.render(); this.guard.tick();
@@ -92,6 +92,7 @@ export class BiliardoGame {
     this.charge = null; this.view.setAim(null); this.view.setCue(false); this.view.setRing(0, 0, true, false); this.view.setKitchen(false);
     if (m.winner != null) { this.end(); return; }
     this.spin = { a: 0, b: 0 };
+    if (m.shotN === 1) this.power = 0.45; // the break's full power must not be waiting on the next, delicate shot
     this.oppAim = null;
     const cue = ballOf(m, cueOf(m));
     if (m.hand) {
@@ -114,7 +115,10 @@ export class BiliardoGame {
     if (this.o.trick) { const s = trickSol(this.o.trick.id); const t = this.o.trick.goal.first ?? this.o.trick.goal.pot[0]; const b = ballOf(m, t); if (b) return Math.atan2(b.z - c.z, b.x - c.x); void s; }
     const b = tg.length ? ballOf(m, tg[0]) : null;
     if (!b || !c) return 0;
-    let best = null, bd = 1e9;
+    // look at a ball that can actually go in (the aim stays on its centre: finding the cut is the player's job)
+    let best = null, bd = 1e9, bl = 0;
+    for (const l of potLines(m, c.x, c.z)) { const v = l.cut * l.cut * (1.4 - Math.min(1, (l.d1 + l.d2) / 3)); if (v > bl) { bl = v; best = ballOf(m, l.t); } }
+    if (best) return Math.atan2(best.z - c.z, best.x - c.x);
     for (const id of tg) { const q = ballOf(m, id); if (!q?.on) continue; const d = (q.x - c.x) ** 2 + (q.z - c.z) ** 2; if (d < bd) { bd = d; best = q; } }
     return Math.atan2((best || b).z - c.z, (best || b).x - c.x);
   }
@@ -343,6 +347,8 @@ export class BiliardoGame {
       if (k.has('ArrowUp')) { this.power = clamp(this.power + 0.5 * dt, 0.02, 1); ch = true; }
       if (k.has('ArrowDown')) { this.power = clamp(this.power - 0.5 * dt, 0.02, 1); ch = true; }
     }
+    const F = this.fineHold; // ‹ › kept pressed: keep turning, slowly at first
+    if (F && (F.t += dt) > 0.3) { this.aimA += F.s * Math.min(0.25, 0.04 + (F.t - 0.3) * 0.12) * dt; ch = true; }
     const S = this.spin, ss = 1.2 * dt;
     if (k.has('KeyW')) { S.b += ss; ch = true; } if (k.has('KeyS')) { S.b -= ss; ch = true; }
     if (k.has('KeyD')) { S.a += ss; ch = true; } if (k.has('KeyQ')) { S.a -= ss; ch = true; }
@@ -365,7 +371,8 @@ export class BiliardoGame {
     const vf = cam.fov * Math.PI / 180;
     if (top || (rolling && C.mode === '3d' && this.o.followRoll === false)) {
       // fit the whole table (with rails) under the HUD bands
-      const hudT = 74 / (this.H || 800), hudB = (coarse() ? 150 : 120) / (this.H || 800);
+      const low = !port && (this.H || 800) <= 520; // a phone on its side: the controls sit beside the table
+      const hudT = (low ? 50 : 74) / (this.H || 800), hudB = (low ? 60 : coarse() ? 150 : 120) / (this.H || 800);
       const wL = T.L + 0.36, wW = T.W + 0.36;
       const along = port ? wL : wW, across = port ? wW : wL;
       const dV = (along / 2) / Math.tan(vf / 2) / (1 - hudT - hudB) * 1.02, dH = (across / 2) / Math.tan(vf / 2) / asp * 1.02;
@@ -441,7 +448,7 @@ export class BiliardoGame {
       if (drag.type === 'pinch' && ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; this.cam.zoom = clamp(drag.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(10, drag.d0), 0.6, 2.4); return; }
       if (drag.type === 'place') { const w = this.tablePoint(e); if (w) this.setPlace(w); return; }
       if (drag.type === 'aim') { this.aimAt(e); return; }
-      if (drag.type === 'rot') { const fine = e.shiftKey ? 0.25 : 1; this.aimA -= (p[0] - prev[0]) * 0.0042 * fine * (this.aspect < 1 ? 1.3 : 1); this.cam.pitch = clamp(this.cam.pitch + (p[1] - prev[1]) * 0.002, 0.12, 1.2); this.cam.yaw = this.aimA; this.updateAim(); return; }
+      if (drag.type === 'rot') { const fine = e.shiftKey ? 0.25 : clamp(Math.abs(p[0] - prev[0]) / 5, 0.3, 1); /* slow drag = fine aim */ this.aimA -= (p[0] - prev[0]) * 0.0042 * fine * (this.aspect < 1 ? 1.3 : 1); this.cam.pitch = clamp(this.cam.pitch + (p[1] - prev[1]) * 0.002, 0.12, 1.2); this.cam.yaw = this.aimA; this.updateAim(); return; }
       if (drag.type === 'orbit') { this.cam.yaw += (p[0] - prev[0]) * 0.005; this.cam.pitch = clamp(this.cam.pitch + (p[1] - prev[1]) * 0.003, 0.12, 1.2); return; }
       if (drag.type === 'pull') {
         // drag away from the shot direction (on screen) to load the cue
@@ -507,8 +514,11 @@ export class BiliardoGame {
     // HUD widgets (spin ball, power bar) and buttons
     this.root.addEventListener('pointerdown', (e) => {
       const sp = e.target.closest('.bl-spin'); if (sp) { e.preventDefault(); this.spinDrag(e, sp); return; }
-      const pw = e.target.closest('.bl-power'); if (pw) { e.preventDefault(); this.powerDrag(e, pw); }
+      const pw = e.target.closest('.bl-power'); if (pw) { e.preventDefault(); this.powerDrag(e, pw); return; }
+      const fb = e.target.closest('[data-bl=left], [data-bl=right]'); if (fb) this.fineHold = { s: fb.dataset.bl === 'left' ? -1 : 1, t: 0 };
     });
+    this.onFineUp = () => { this.fineHold = null; };
+    window.addEventListener('pointerup', this.onFineUp); window.addEventListener('pointercancel', this.onFineUp);
     this.root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-bl]'); if (!b) return;
       const a = b.dataset.bl;
@@ -674,6 +684,7 @@ export class BiliardoGame {
     this.dead = true;
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
+    window.removeEventListener('pointerup', this.onFineUp); window.removeEventListener('pointercancel', this.onFineUp);
     window.removeEventListener('keydown', this.onKey, true); window.removeEventListener('keyup', this.onKey, true); window.removeEventListener('blur', this.onBlur);
     clearTimeout(this._bt);
     this.root.classList.remove('dz-root');
