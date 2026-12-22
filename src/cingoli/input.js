@@ -8,6 +8,7 @@ export const KEYS = {
   kb2: { u: ['ArrowUp'], d: ['ArrowDown'], l: ['ArrowLeft'], r: ['ArrowRight'], fire: ['Enter', 'NumpadEnter'], mine: ['ShiftRight', 'Slash'], rl: ['Comma', 'Numpad1'], rr: ['Period', 'Numpad3'] },
 };
 const GAME_KEYS = new Set(Object.values(KEYS).flatMap((m) => Object.values(m).flat()));
+const CONFIRM = new Set(['Enter', 'NumpadEnter', 'Space']); // held on "Riprendi" they must not fire as the game resumes
 export const AID = { mouse: 0, kb1: 2, kb2: 2, touch: 1, pad: 1 };
 export const aidOf = (dev) => (dev?.startsWith('pad') ? AID.pad : AID[dev] ?? 0);
 export function wantsTouch() {
@@ -16,7 +17,8 @@ export function wantsTouch() {
 
 export class CingoliInput {
   // seats: device id per seat. cv = canvas (mouse); pick(clientX, clientY) -> [wx, wy] | null
-  constructor(seats, { cv, pick, onPause } = {}) {
+  constructor(seats, { cv, pick, onPause, live } = {}) {
+    this.live = live; // false while the menus own the keyboard
     this.seats = seats.slice(); this.keys = new Set(); this.cv = cv; this.pick = pick; this.onPause = onPause;
     this.mouse = { x: 0, y: 0, on: false, l: false, r: false, world: null };
     this.prevStart = seats.map(() => false);
@@ -25,7 +27,8 @@ export class CingoliInput {
       if (!e.isTrusted && !e.__test) return;
       if (e.target?.closest?.('input, textarea, select')) return;
       if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.onPause?.(); e.preventDefault(); e.stopPropagation(); return; }
-      if (GAME_KEYS.has(e.code)) { this.keys.add(e.code); e.preventDefault(); e.stopPropagation(); }
+      if (this.live && !this.live()) return; // pause and results: the buttons need Enter, Space and the arrows
+      if (GAME_KEYS.has(e.code)) { if (!e.repeat || !CONFIRM.has(e.code)) this.keys.add(e.code); e.preventDefault(); e.stopPropagation(); }
     };
     this.ku = (e) => this.keys.delete(e.code);
     this.blur = () => { this.keys.clear(); this.mouse.l = this.mouse.r = false; };
@@ -126,6 +129,8 @@ export class TouchSticks {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     this.onPause = onPause;
   }
+  // the mine button is there only with mines to lay (it sits over the board on phones)
+  setMines(n) { const b = this.el.querySelector('.cg-mbtn'); if (!b || this.nMines === n) return; this.nMines = n; b.classList.toggle('has', n > 0); b.textContent = n > 1 ? `Mina ×${n}` : 'Mina'; if (!n) { this.s.mine = false; b.classList.remove('on'); } }
   show(on) { this.el.style.display = on ? '' : 'none'; }
   destroy() { this.el.remove(); }
 }

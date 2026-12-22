@@ -10,7 +10,7 @@ import { tsfx as csfx, sfx as uisfx } from '../ui/audio.js';
 import { rumble } from '../ui/gamepad.js';
 import { CingoliSim, blankInput, rayPath } from './sim.js';
 import { CingoliInput, TouchSticks, aidOf } from './input.js';
-import { W, H, ARCH, PICKS, MODES, SEAT_COLORS, SEAT_NAMES, TEAM_NAMES, roomStars } from './meta.js';
+import { W, H, ARCH, PLAYER, PICKS, MODES, SEAT_COLORS, SEAT_NAMES, TEAM_NAMES, roomStars } from './meta.js';
 import { THEMES, themeFor, makeTank, pickTexture, softTexture, checkerTexture, lam } from './models.js';
 import { Parts, Debris, Rings, Marks } from './fx.js';
 import { CgHost, CgGuest } from './online.js';
@@ -65,7 +65,7 @@ export class CingoliGame {
     this.fxScale = tier === 'low' ? 0.5 : 1;
     this.buildScene();
     this.toWorld = (x, y) => [this.sx[0] * x + this.sy[0] * y, this.sx[1] * x + this.sy[1] * y];
-    this.input = new CingoliInput(this.seatInfo.map((s) => s.dev), { cv: this.cv, pick: (cx, cy) => this.pickWorld(cx, cy), onPause: () => this.togglePause() });
+    this.input = new CingoliInput(this.seatInfo.map((s) => s.dev), { cv: this.cv, pick: (cx, cy) => this.pickWorld(cx, cy), onPause: () => this.togglePause(), live: () => !this.paused && !(this.over && performance.now() - this.overAt > 900) });
     if (this.seatInfo.some((s) => s.dev === 'touch')) { this.touch = this.input.touch = new TouchSticks(root.querySelector('.cg-hud')); }
     this.$('cg-pausebtn').addEventListener('click', () => this.togglePause());
     this.onVis = () => { if (document.hidden && !this.paused && !this.over && !this.online) this.togglePause(true); };
@@ -88,7 +88,7 @@ export class CingoliGame {
       this.net.onAway = (i, away) => this.toast(`${this.seatInfo[i].name} ${away ? 'si è disconnesso: guida la CPU' : 'è tornato'}`, this.seatInfo[i].color);
     } else {
       this.net = new CgGuest(N.room, this.sim, { me: this.me });
-      this.net.onEnd = (r) => { if (this.ended) return; this.ended = true; this.over = true; this.o.onEnd?.(r); };
+      this.net.onEnd = (r) => { if (this.ended) return; this.ended = true; this.over = true; this.overAt = performance.now(); this.o.onEnd?.(r); };
     }
   }
 
@@ -136,7 +136,7 @@ export class CingoliGame {
     this.smoke = new Parts(scene, Math.round(500 * big), false, { gravity: -0.5, drag: 1.4, order: 5 });
     this.sparks = new Parts(scene, Math.round(500 * big), true, { gravity: 6, drag: 2.5, order: 6 });
     this.debris = new Debris(scene, Math.round(140 * big)); this.rings = new Rings(scene, 12);
-    this.scorch = new Marks(scene, 24, '#14110f', 0.012, 60); this.treads = new Marks(scene, 260, '#000000', 0.014, 3.2); this.treads.stretch = 2.4; this.treads.mesh.material.opacity = 0.22;
+    this.scorch = new Marks(scene, 24, '#ffffff', 0.012, 60, softTexture()); this.treads = new Marks(scene, 260, '#000000', 0.014, 3.2); this.treads.stretch = 2.4; this.treads.mesh.material.opacity = 0.22;
     // strips: aim guide + enemy lasers
     const sg = new THREE.BoxGeometry(1, 0.03, 0.06);
     const gm = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.38, depthWrite: false }), lm = new THREE.MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -152,9 +152,17 @@ export class CingoliGame {
       const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); blob.position.y = 0.02; blob.visible = !this.shadows; blob.scale.setScalar(1.2); scene.add(blob);
       let ring = null;
       if (t.pi >= 0) { ring = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.9, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: t.human ? 0.95 : 0.55, depthWrite: false, side: THREE.DoubleSide })); ring.position.y = 0.03; ring.renderOrder = 2; scene.add(ring); }
+      // the player's ring is the magazine too: four arcs, one per shell still in the barrel (four in flight at most)
+      let ammo = null, ammoOn = null, ammoOff = null;
+      if (ring && t.human && (!this.online || t.pi === this.me)) {
+        scene.remove(ring); ring.geometry.dispose(); ammoOn = ring.material; ammoOff = ring.material.clone(); ammoOff.opacity = 0.16;
+        ring = new THREE.Group(); scene.add(ring);
+        const n = PLAYER.maxShells, gap = 0.22;
+        ammo = Array.from({ length: n }, (_, k) => { const a = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.92, 9, 1, Math.PI / 2 + (k / n) * Math.PI * 2 + gap / 2, (Math.PI * 2) / n - gap).rotateX(-Math.PI / 2), ammoOn); a.renderOrder = 2; ring.add(a); return a; });
+      }
       const shield = new THREE.Mesh(new THREE.SphereGeometry(0.66, 14, 10), new THREE.MeshBasicMaterial({ color: '#7de8ff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })); shield.position.y = 0.3; shield.visible = false; grp.add(shield);
       scene.add(grp);
-      this.tv.set(t.id, { t, g: grp, body: mk.g, tur: mk.tur, mats: mk.mats, blob, ring, shield, recoil: 0, flash: 0, dead: false, deadT: 0, lastX: t.x, lastY: t.y, trail: 0, laser: false, popped: null, speed: 0 });
+      this.tv.set(t.id, { t, g: grp, body: mk.g, tur: mk.tur, mats: mk.mats, blob, ring, ammo, ammoOn, ammoOff, shield, recoil: 0, flash: 0, dead: false, deadT: 0, lastX: t.x, lastY: t.y, trail: 0, laser: false, popped: null, speed: 0 });
     }
     // camera
     this.cam = new THREE.PerspectiveCamera(34, 1, 1, 200);
@@ -230,9 +238,20 @@ export class CingoliGame {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
     if (this.hold) return;
-    if (!this.paused || this.online) this.step(dt); else this.readInputs();
+    if (!this.paused || this.online) {
+      // a kill freezes the action for a blink (only the clock slows down: the ticks stay the same); online never
+      const k = this.hitstop > 0 && !this.online && !reduced() ? 0.12 : 1; if (this.hitstop > 0) this.hitstop -= dt;
+      const n = this.fastForward() ? 3 : 1;
+      for (let i = 0; i < n; i++) this.step(dt * k);
+    } else this.readInputs();
     this.render();
     if (!this.paused) this.guard.tick();
+  }
+  // battles: with every person out, the CPUs settle the round at triple speed instead of making them wait
+  fastForward() {
+    const S = this.sim, on = this.battle && !this.online && this.humans.length > 0 && S.state === 'play' && !this.humans.some((i) => S.tanks.some((t) => t.pi === i && t.alive));
+    if (on !== !!this.ffwd) { this.ffwd = on; this.root.querySelector('.cg-hud')?.classList.toggle('ffwd', on); }
+    return on;
   }
   // one deterministic step of everything but drawing (tests drive this directly)
   step(dt) {
@@ -294,7 +313,7 @@ export class CingoliGame {
           for (let k = 0; k < Math.ceil(12 * fx); k++) { const a = Math.random() * 6.28, s = 2 + Math.random() * 5; this.debris.emit(e.x, 0.5, e.y, Math.cos(a) * s, 4 + Math.random() * 4, Math.sin(a) * s, 0.12 + Math.random() * 0.16, k % 3 === 0 ? '#2b2c33' : col, 2.2); }
           for (let k = 0; k < Math.ceil(10 * fx); k++) this.smoke.emit(e.x + (Math.random() - 0.5) * 0.5, 0.5, e.y + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 1.5, 1.5 + Math.random(), (Math.random() - 0.5) * 1.5, 0.18, 0.17, 0.17, 0.5, 1.6, 0.9);
           this.S('die', this.pan(e.x)); this.shake = Math.max(this.shake, 0.6 * sh); this.hitstop = 0.07;
-          if (t && t.pi >= 0 && !t.bot && (!this.online || t.pi === this.me)) rumble(0.8, 260);
+          if (t && t.pi >= 0 && !t.bot && (!this.online || t.pi === this.me)) { rumble(0.8, 260); this.killer = this.killerName(e); }
           break;
         }
         case 'pick': { const P = PICKS[e.type]; this.rings.add(e.x, e.y, 1.0, P.color, 0.45, 0.4); for (let k = 0; k < Math.ceil(10 * fx); k++) { const a = Math.random() * 6.28, c = rgb(P.color); this.sparks.emit(e.x, 0.4, e.y, Math.cos(a) * 3, 2 + Math.random() * 2, Math.sin(a) * 3, c[0], c[1], c[2], 0.2, 0.5); } this.S('pick', this.pan(e.x)); const v = this.tv.get(e.id); if (v && v.t.pi >= 0 && (!this.online || v.t.pi === this.me)) this.toast(`${P.name}: ${P.desc}`, P.color); break; }
@@ -307,12 +326,18 @@ export class CingoliGame {
           this.banner(nm, this.scoreLine(), 2000, w >= 0 ? this.seatColor(w) : null); break;
         }
         case 'won': this.banner('Stanza superata!', '', 1400, '#6dff7a'); try { if (this.snd) uisfx.win(); } catch {} break;
-        case 'lost': this.banner('Distrutto!', '', 1400, '#ff6a6a'); break;
+        case 'lost': this.banner('Distrutto!', this.killer || '', 1400, '#ff6a6a'); break;
         case 'over': break;
         default: break;
       }
     }
     ev.length = 0;
+  }
+  // who got the player, for the defeat banner
+  killerName(e) {
+    if (e.by === e.id) return 'Autogol: era roba tua';
+    const k = this.sim.tanks.find((t) => t.id === e.by);
+    return !k ? 'Una mina di troppo' : k.pi >= 0 ? `Colpito da ${this.seatInfo[k.pi]?.name || 'un compagno'}` : `Colpito da: ${ARCH[k.arche]?.name || 'nemico'}`;
   }
   seatColor(team) { const s = this.seatInfo.find((x) => x.team === team); return s?.color; }
   scoreLine() { const sim = this.sim; return this.o.mode === 'squadre' ? `${TEAM_NAMES[0]} ${sim.wins[0]} - ${sim.wins[1]} ${TEAM_NAMES[1]}` : this.seatInfo.map((s, i) => `${s.name} ${sim.wins[i]}`).join(' · '); }
@@ -345,6 +370,7 @@ export class CingoliGame {
   hudUpdate() {
     const sim = this.sim, o = this.o;
     const key = `${sim.state}|${sim.round}|${Math.floor(sim.time)}|${sim.tanks.map((t) => (t.alive ? 1 : 0) + (t.tri > 0 ? 't' : '') + (t.shield > 0 ? 's' : '') + (t.speedT > 0 ? 'v' : '') + (t.rimb > 0 ? 'r' : '') + t.mines).join('')}|${sim.wins.join()}|${this.toastT > 0 ? this.toastText : ''}`;
+    this.touch?.setMines(sim.tanks.find((t) => t.pi >= 0 && this.seatInfo[t.pi]?.dev === 'touch' && t.alive)?.mines || 0);
     if (key === this.hudKey) { this.toastT -= 0; return; }
     this.hudKey = key;
     const alive = sim.tanks.filter((t) => t.pi < 0 && t.alive).length, total = sim.tanks.filter((t) => t.pi < 0).length;
@@ -411,7 +437,7 @@ export class CingoliGame {
         if (t.speedT > 0 && Math.random() < 0.5 * this.fxScale) this.sparks.emit(t.x - Math.cos(t.h) * 0.5, 0.2, t.y - Math.sin(t.h) * 0.5, 0, 0.4, 0, 0.4, 1, 0.5, 0.18, 0.3);
         if (t.tri > 0 && Math.random() < 0.15) this.sparks.emit(t.x, 0.9, t.y, (Math.random() - 0.5), 1, (Math.random() - 0.5), 1, 0.85, 0.2, 0.14, 0.4);
         v.blob.position.set(t.x, 0.02, t.y); v.blob.visible = !this.shadows;
-        if (v.ring) { v.ring.visible = true; v.ring.position.set(t.x, 0.03, t.y); }
+        if (v.ring) { v.ring.visible = true; v.ring.position.set(t.x, 0.03, t.y); if (v.ammo) { const left = Math.max(0, PLAYER.maxShells - sim.shellsOf(t)); v.ammo.forEach((a, k) => { a.material = k < left ? v.ammoOn : v.ammoOff; }); } }
       } else {
         if (!v.dead) { v.dead = true; v.deadT = 0; for (const m of v.mats) m.color.set('#2a2a2e'); v.popped = { vy: 5, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, ry: (Math.random() - 0.5) * 8, y: 0.46, x: 0, z: 0 }; v.shield.visible = false; v.blob.visible = false; if (v.ring) v.ring.visible = false; }
         v.deadT += dt; const p = v.popped;
@@ -484,8 +510,8 @@ export class CingoliGame {
     const cam = this.cam;
     if (this.base) {
       let sx = 0, sz = 0;
-      if (this.shake > 0) { this.shake = Math.max(0, this.shake - 0.016 * 2.4); const a = this.shake * this.shake * 1.6, tt = this.clock * 55; sx = Math.sin(tt * 1.1) * a; sz = Math.cos(tt * 1.3) * a; }
-      cam.position.set(this.base.x + sx, this.base.y, this.base.z + sz); cam.lookAt(this.center.x + sx * 0.4, 0, this.center.z + sz * 0.4);
+      if (this.shake > 0) { this.shake = Math.max(0, this.shake - 0.016 * 2.4); const a = this.shake * this.shake * 0.9, tt = this.clock * 55; sx = Math.sin(tt * 1.1) * a; sz = Math.cos(tt * 1.3) * a; }
+      cam.position.set(this.base.x + sx, this.base.y, this.base.z + sz); cam.lookAt(this.center.x + sx, 0, this.center.z + sz); // the camera only slides: aiming at a fixed point would tilt the board
     }
     this.renderer.render(this.scene, cam);
   }
@@ -499,9 +525,10 @@ export class CingoliGame {
     else {
       const won = sim.state === 'won', time = sim.time;
       r = { mode: o.mode, room: o.room, won, time, par: sim.par, attempts: o.attempt, kills: sim.tanks.filter((t) => t.pi >= 0).reduce((s, t) => s + t.kills, 0), foes: sim.tanks.filter((t) => t.pi < 0).length, daily: o.daily?.key, twist: sim.twist?.name };
+      if (!won && this.killer) r.killer = this.killer;
       r.stars = won ? roomStars({ attempts: o.attempt, time, par: sim.par }) : 0;
     }
-    this.over = true;
+    this.over = true; this.overAt = performance.now();
     if (this.net instanceof CgHost) this.net.end(r);
     this.o.onEnd?.(r);
   }

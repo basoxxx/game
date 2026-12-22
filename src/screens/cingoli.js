@@ -147,7 +147,7 @@ function menu(p) {
 // ---- results / pause
 function resultCampaign(r, p, st) {
   const last = r.room >= ROOM_COUNT;
-  if (!r.won) return `<div class="cg-res" role="dialog" aria-label="Risultato"><div class="cg-res-card lost"><div class="cg-k">Stanza ${r.room}</div><h2>Carro distrutto</h2><p>Sei stato eliminato in ${mmss(r.time)}. Ritenta: ${r.attempts > 1 ? `tentativo ${r.attempts}.` : 'i nemici non si muovono diversamente a ogni prova, impara i loro schemi!'}</p>
+  if (!r.won) return `<div class="cg-res" role="dialog" aria-label="Risultato"><div class="cg-res-card lost"><div class="cg-k">Stanza ${r.room}</div><h2>Carro distrutto</h2><p>${r.killer ? `${esc(r.killer)} dopo ${mmss(r.time)}.` : `Sei stato eliminato in ${mmss(r.time)}.`} ${r.attempts > 1 ? `Tentativo ${r.attempts}: ritenta!` : 'Ritenta: la stanza riparte sempre uguale, impara gli schemi dei nemici.'}</p>
     <div class="cg-res-btns"><button class="btn primary" data-a="cg-retry">${icon('replay')} Riprova</button><button class="btn" data-a="cg-back">${icon('left')} Menu</button></div></div></div>`;
   return `<div class="cg-res" role="dialog" aria-label="Risultato"><div class="cg-res-card"><div class="cg-k">Stanza ${r.room} superata${r.newBest ? ' · nuovo record!' : ''}</div><h2>${last ? 'Poligono completato!' : 'Ottimo tiro!'}</h2>
     <div class="cg-stars">${[1, 2, 3].map((k) => `<i class="${k <= r.stars ? 'on' : ''}" style="--d:${k * 0.22}s">★</i>`).join('')}</div>
