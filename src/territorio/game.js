@@ -199,6 +199,7 @@ export class TerritorioGame {
     this.mp = this.multi && !this.net; // local split / shared screen (online is one view, like solo)
     this.paused = false; this.over = false; this.count = 3; this.clock = 0; this.hold = false;
     this.fx = []; this.pops = [];
+    this.vmin = 24;
     this.stats = this.o.humans.map(() => ({ bestPct: 0, bestLife: 0, life: 0 }));
   }
 
@@ -246,6 +247,8 @@ export class TerritorioGame {
       <div class="tr-views" id="tr-views"></div>
       <div class="tr-pw" id="tr-pw"></div>
       <button class="tr-pausebtn" id="tr-pausebtn" aria-label="Pausa">II</button>
+      ${this.mp ? '' : '<div class="tr-arrows"><div class="tr-arr home" id="tr-home"><i></i><b>⌂</b></div><div class="tr-arr foe" id="tr-foe"><i></i><b>!</b></div></div>'}
+      ${o.hint ? `<div class="tr-hint" id="tr-hint">${o.hint}</div>` : ''}
       <div class="tr-pops" id="tr-pops"></div><div class="tr-toast" id="tr-toast"></div><div class="tr-count" id="tr-count"></div>
       <div class="tr-sticks" id="tr-sticks"></div>
     </div>`;
@@ -446,7 +449,9 @@ export class TerritorioGame {
     }
     this.compact = w < 700 || h < 520;
     this.root.classList.toggle('tr-compact', this.compact);
+    this.miniW = this.$('tr-mini')?.offsetWidth || 0;
     this.root.classList.toggle('tr-port', h > w * 1.15);
+    this.vmin = !this.compact ? 25 : h > w ? 20 : 23; // cells across the narrow side of a view
     this.renderViewHud();
   }
   renderViewHud() {
@@ -494,6 +499,7 @@ export class TerritorioGame {
     this.updateDanger(dt);
     this.humans.forEach((p, i) => { const st = this.stats[i]; if (p.alive) { st.life += dt; st.bestLife = Math.max(st.bestLife, st.life); st.bestPct = Math.max(st.bestPct, s.pctOf(p)); } else st.life = 0; });
     this.updateMissions();
+    if (this.o.hint && !this.hintOff && (this.me.loops > 0 || s.t > 14)) { this.hintOff = true; this.hideHint(); }
     this.updateFx(dt);
     this.updateHud(dt);
     if (s.time && s.time <= 10 && Math.ceil(s.time) !== this.lastTick) { this.lastTick = Math.ceil(s.time); if (this.sfxOn) try { vsfx.tick(this.lastTick); } catch {} }
@@ -525,12 +531,13 @@ export class TerritorioGame {
     let any = false;
     const next = this._dangerNext || (this._dangerNext = []); next.length = 0;
     for (const p of this.humans) {
-      if (!p.alive || !p.trail.length) { p.danger = false; continue; }
-      let near = false;
+      if (!p.alive || !p.trail.length) { p.danger = false; if (p === this.me) this.foeNear = null; continue; }
+      let near = false, foe = null, fd = 1e9;
       for (const q of s.players) {
         if (!q.alive || q === p || !s.foe(p, q) || q.frozen > 0) continue;
-        for (const c of p.trail) { const dx = (c % W) + 0.5 - q.x, dy = ((c / W) | 0) + 0.5 - q.y; if (dx * dx + dy * dy < R2) { next.push(c); near = true; } }
+        for (const c of p.trail) { const dx = (c % W) + 0.5 - q.x, dy = ((c / W) | 0) + 0.5 - q.y; const d2 = dx * dx + dy * dy; if (d2 < R2) { next.push(c); near = true; if (d2 < fd) { fd = d2; foe = q; } } }
       }
+      if (p === this.me) this.foeNear = near ? foe : null;
       if (near && !p.danger && this.sfxOn && this.clock - (this.dangerSnd || -9) > 0.6) { this.dangerSnd = this.clock; try { vsfx.tick(1); } catch {} }
       p.danger = near;
     }
@@ -546,8 +553,8 @@ export class TerritorioGame {
       const p = e.p, mine = this.net ? p === this.me : p?.human;
       if (e.type === 'capture') {
         if (e.n > 0) this.burst(p.x, p.y, p.color, Math.min(40, 6 + e.n / 6), 6);
-        if (mine) {
-          this.pop(p, `+${e.pct.toFixed(1)}%${e.mult > 1 ? ` · COMBO ×${e.mult}` : ''}`, e.pct > 3 || e.mult > 1);
+        if (mine && e.n > 0) {
+          if (e.n >= 5) this.pop(p, `+${e.pct < 0.1 ? '0,1' : e.pct.toFixed(1).replace('.', ',')}%${e.mult > 1 ? ` · COMBO ×${e.mult}` : ''}`, e.pct > 3 || e.mult > 1);
           if (this.sfxOn) try { vsfx.gulp(Math.min(1, e.n / 200)); if (e.mult > 1) rsfx.combo(e.combo); if (e.pct > 4) vsfx.burst(); } catch {}
         }
       } else if (e.type === 'kill') {
@@ -628,7 +635,7 @@ export class TerritorioGame {
     const tx = p.x - W / 2 + Math.cos(p.ang) * ahead, tz = p.y - H / 2 + Math.sin(p.ang) * ahead;
     v.x += (tx - v.x) * k; v.z += (tz - v.z) * k;
     // the narrow side of the view shows ~24 cells (more with a long trail)
-    const zoom = (this.compact ? 19 : 24) + Math.min(12, p.trail.length * 0.1);
+    const zoom = this.vmin + Math.min(12, p.trail.length * 0.1);
     v.zoom = v.zoom ? v.zoom + (zoom - v.zoom) * Math.min(1, dt * 2) : zoom;
     const t = Math.tan((cam.fov * Math.PI) / 360), D = cam.aspect < 1 ? (v.zoom / 2) / (t * cam.aspect) : (v.zoom / 2) / t;
     const pitch = 1.0;
@@ -699,6 +706,37 @@ export class TerritorioGame {
       r.setScissorTest(false);
     }
     this.placePops();
+    if (!this.mp) this.placeArrows();
+  }
+  // at the edge of the screen: the way home when your land is out of sight, and the rival about to cut your trail
+  placeArrows() {
+    const me = this.me, W = this.W, H = this.H, s = this.sim, on = me.alive && me.out && !this.over;
+    if (on && this.clock - (this.homeT ?? -9) > 0.2) {
+      this.homeT = this.clock; let bd = 1e9; const h = this.homeAt || (this.homeAt = { x: 0, y: 0, ok: false }); h.ok = false;
+      for (let c = 0; c < s.own.length; c++) if (s.own[c] === me.land) { const x = (c % W) + 0.5, y = ((c / W) | 0) + 0.5, d = (x - me.x) ** 2 + (y - me.y) ** 2; if (d < bd) { bd = d; h.x = x; h.y = y; h.ok = true; } }
+    }
+    const f = this.arrow('tr-foe', on && this.foeNear?.alive ? this.foeNear : null);
+    this.arrow('tr-home', on && this.homeAt?.ok ? this.homeAt : null, f);
+  }
+  // avoid: another arrow already placed, this one steps aside (toward the middle of the same edge)
+  arrow(id, q, avoid) {
+    const el = (this.arrEl ||= {})[id] ||= this.$(id);
+    let show = false;
+    if (q) {
+      tmpV.set(q.x - this.W / 2, 0.3, q.y - this.H / 2).project(this.views[0].cam);
+      let x = tmpV.x, y = tmpV.y; if (tmpV.z > 1) { x = -x; y = -y; }
+      if (tmpV.z > 1 || Math.abs(x) > 0.94 || Math.abs(y) > 0.94) {
+        const k = 1 / Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.8, 1e-4); x *= k; y *= k; show = true;
+        let px = (x * 0.5 + 0.5) * this.cw, py = (0.5 - y * 0.5) * this.ch;
+        const m = this.miniW + 36; if (px > this.cw - m && py > this.ch - m) py = this.ch - m; // never on the minimap
+        if (avoid && Math.hypot(px - avoid.x, py - avoid.y) < 42) { if (Math.abs(x) > 0.85) py = avoid.y + (avoid.y > this.ch / 2 ? -42 : 42); else px = avoid.x + (avoid.x > this.cw / 2 ? -42 : 42); }
+        const at = el._at || (el._at = { x: 0, y: 0 }); at.x = px; at.y = py;
+        el.style.transform = `translate(${px}px, ${py}px)`;
+        el.firstChild.style.transform = `rotate(${Math.atan2(-y * this.ch, x * this.cw)}rad) translateX(23px)`;
+      }
+    }
+    if (el._on !== show) { el._on = show; el.classList.toggle('on', show); }
+    return show ? el._at : null;
   }
   placePops() {
     if (!this.pops.length) return;
@@ -726,10 +764,10 @@ export class TerritorioGame {
       const cb = this.$('tr-combo');
       if (cb) {
         const left = me.comboAt != null && me.alive ? COMBO_WINDOW - (s.t - me.comboAt) : 0, on = left > 0 && me.combo > 0;
-        const html = on || me.points ? `${on ? `<b class="x${Math.min(5, me.combo)}">COMBO ×${Math.min(5, me.combo)}</b><i style="width:${Math.max(0, left / COMBO_WINDOW) * 100}%"></i>` : ''}<span>${Math.round(me.points).toLocaleString('it-IT')} punti</span>` : '';
+        const html = on || me.points ? `${on ? `<b class="x${Math.min(5, me.combo)}">${me.combo > 1 ? `COMBO ×${Math.min(5, me.combo)}` : 'Chiudi ancora: ×2'}</b><i style="width:${Math.max(0, left / COMBO_WINDOW) * 100}%"></i>` : ''}<span>${Math.round(me.points).toLocaleString('it-IT')} punti</span>` : '';
         if (cb._h !== html) { cb.innerHTML = html; cb._h = html; }
       }
-      this.$('tr-sub').textContent = me.alive ? `${me.kills} eliminazioni${me.trail.length ? ` · scia ${me.trail.length}` : ''}` : me.respawnT > 0 ? `Rientri tra ${Math.ceil(me.respawnT)}…` : 'Eliminato';
+      this.$('tr-sub').textContent = me.alive ? `${me.kills} ${me.kills === 1 ? 'eliminazione' : 'eliminazioni'}${me.trail.length ? ` · scia ${me.trail.length}` : ''}` : me.respawnT > 0 ? `Rientri tra ${Math.ceil(me.respawnT)}…` : 'Eliminato';
       const rk = s.ranking();
       const B = s.o.teams ? rk.map((t, i) => `<li class="${t.team === me.team ? 'me' : ''}" style="--c:${TEAM_COLORS[t.team]}"><span class="n">${i + 1}</span><i></i><b>${TEAM_NAMES[t.team]}</b><span class="p">${t.pct.toFixed(1)}%</span></li>`)
         : (() => { const i0 = rk.indexOf(me), show = rk.slice(0, this.compact ? 3 : 5); if (i0 >= show.length) show.push(me); return show.map((p) => `<li class="${p === me ? 'me' : ''} ${p.alive ? '' : 'out'}" style="--c:${p.color}"><span class="n">${rk.indexOf(p) + 1}</span><i></i><b>${esc(p === me ? 'Tu' : p.name)}</b><span class="p">${s.pctOf(p).toFixed(1)}%</span></li>`); })();
@@ -750,7 +788,7 @@ export class TerritorioGame {
     const cv = this.$('tr-mini'); if (!cv) return;
     this.miniT = (this.miniT || 0) + 1; if (this.miniT % 2) return;
     const s = this.sim, W = this.W, H = this.H, g = cv.getContext('2d');
-    if (!this.miniImg) { this.miniImg = g.createImageData(W, H); this.miniCol = new Uint8Array(256 * 3); for (let i = 0; i < 256; i++) { this.miniCol[i * 3] = this.palData[i * 4]; this.miniCol[i * 3 + 1] = this.palData[i * 4 + 1]; this.miniCol[i * 3 + 2] = this.palData[i * 4 + 2]; } tmpC.set(this.mapCfg.a); this.miniBg = [tmpC.r * 255 * 0.8, tmpC.g * 255 * 0.8, tmpC.b * 255 * 0.8]; tmpC.set(this.mapCfg.obstC); this.miniOb = [tmpC.r * 200, tmpC.g * 200, tmpC.b * 200]; }
+    if (!this.miniImg) { this.miniImg = g.createImageData(W, H); this.miniCol = new Uint8Array(256 * 3); for (let i = 0; i < 256; i++) { tmpC.setRGB(this.palData[i * 4] / 255, this.palData[i * 4 + 1] / 255, this.palData[i * 4 + 2] / 255).convertLinearToSRGB(); this.miniCol[i * 3] = tmpC.r * 255; this.miniCol[i * 3 + 1] = tmpC.g * 255; this.miniCol[i * 3 + 2] = tmpC.b * 255; } const bg = (c, k) => { tmpC.set(c).convertLinearToSRGB(); return [tmpC.r * 255 * k, tmpC.g * 255 * k, tmpC.b * 255 * k]; }; this.miniBg = bg(this.mapCfg.a, 0.55); this.miniOb = bg(this.mapCfg.obstC, 0.8); }
     const d = this.miniImg.data, C = this.miniCol;
     for (let c = 0, k = 0; c < W * H; c++, k += 4) {
       const o = s.own[c], t = s.trail[c];
@@ -777,6 +815,7 @@ export class TerritorioGame {
     }
     if (ch) this.renderMissions();
   }
+  hideHint() { const el = this.$('tr-hint'); if (el) el.classList.add('off'); }
   togglePause(force) {
     if (this.over) return;
     this.paused = force ?? !this.paused;

@@ -223,3 +223,21 @@
 .tr-online .tr-seg { margin-bottom: 12px; }
 .tr-go2 { display: flex; gap: 10px; flex-wrap: wrap; }
 .tr-wait { align-self: center; color: var(--text2); font-size: 14px; padding: 0 8px; }
+
+/* edge arrows (way home, rival on your trail) and the first-match hint */
+.tr-arrows { position: absolute; inset: 0; overflow: hidden; }
+.tr-arr { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .15s; --ac: #fff; }
+.tr-arr.on { opacity: 1; }
+.tr-arr.foe { --ac: #ff4d5e; }
+.tr-arr i { position: absolute; left: -7px; top: -9px; border: 9px solid transparent; border-left: 15px solid var(--ac); border-right: 0; filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
+.tr-arr b { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; line-height: 1; background: rgba(8,10,16,.7); color: var(--ac); box-shadow: 0 0 0 2px var(--ac); }
+.tr-hint { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); width: max-content; max-width: 88vw; padding: 10px 18px; border-radius: 8px; background: rgba(8,10,16,.68); text-align: center; transition: opacity .4s; }
+.tr-hint b { display: block; font-size: 20px; font-style: italic; }
+.tr-hint span { font-size: 15px; opacity: .92; }
+.tr-hint.off { opacity: 0; }
+/* the start button stays in reach however long the menu is */
+.tr-go { position: sticky; bottom: 0; z-index: 3; margin: 0 -14px; padding: 12px 14px max(12px, env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 92%, transparent); }
+@media (max-width: 760px), (max-height: 520px) { .tr-go { padding-top: 8px; } .tr-go .btn.big { padding: 11px 30px; font-size: 19px; } .tr-go .tr-rec { font-size: 13px; } }
+.full-screen.tr-menu { padding-bottom: 0; } /* the sticky bar brings its own margin */
+.tr-garage, .tr-online { padding-bottom: 28px; }
+body:not(:has(.topbar)):has(.tr-go) .toasts { bottom: 96px; } /* notices never cover the start button */
