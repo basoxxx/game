@@ -174,6 +174,7 @@ const grid = (list, extra) => `<div class="hb-grid">${list.map((g) => card(g, ex
 function sectionDaily() {
   const rows = GAMES.map((g) => ({ g, d: dailyOf(g) })).filter((x) => x.d);
   if (!rows.length) return '';
+  rows.sort((a, b) => !!a.d.done - !!b.d.done);   // still to do first (the strip scrolls)
   const done = rows.filter((x) => x.d.done).length, streak = dailyStreak();
   return `<section class="hb-sec" aria-label="Sfide di oggi"><h3 class="hb-h">${icon('calendar')} Sfide di oggi <em data-hb="daily-count">${done}/${rows.length}</em>${streak > 0 ? `<span class="hb-streak" title="Giorni consecutivi con almeno una sfida">${icon('burst')} serie ${streak}</span>` : ''}</h3>
     <div class="hb-dailies">${rows.map(({ g, d }) => `<button class="hb-daily ${d.done ? 'done' : ''}" style="--acc:${g.accent}" data-a="hb-daily" data-id="${g.id}"><i>${icon(d.done ? 'check' : 'play')}</i><span><b>${esc(g.title)}</b><small>${esc(d.name || 'Sfida del giorno')}</small></span><em>${d.done ? 'Fatta' : 'Da fare'}</em></button>`).join('')}</div></section>`;
@@ -215,20 +216,31 @@ function submitName() {
   App.refresh();
 }
 
+// the spotlight: the last game played, or for a new player a different game every day
+function spotlight(p) {
+  const last = p.recent.map(game).find(Boolean), day = Math.floor(Date.now() / 864e5), g = last || GAMES[(day * 7) % GAMES.length];
+  const st = g.stat(), n = g.modes.filter((m) => !m.when || m.when()).length;
+  return `<section class="hb-hero${last ? ' again' : ''}" style="--acc:${g.accent}" aria-label="In primo piano: ${esc(g.title)}">
+    <div class="lg-art hb-hero-art">${ART[g.id]()}${coverOf(g.id)}</div>
+    <div class="hb-hero-t"><span class="hb-kick">${last ? 'Riprendi da qui' : 'In primo piano oggi'}</span><h2>${esc(g.title)}</h2><p>${esc(g.desc)}</p>${st ? `<small>${st}</small>` : ''}
+      <div class="hb-hero-b"><button class="btn primary" data-a="lg-play" data-id="${g.id}">${icon('play')} Gioca</button>${n > 1 ? `<button class="btn ghost" data-a="bh-game" data-id="${g.id}">${n} modalità</button>` : ''}</div></div></section>`;
+}
+
 function homeBody() {
   const filtering = !!(Q.trim() || CAT);
   const all = GAMES.filter((g) => (!CAT || catOf(g) === CAT) && matches(g, Q));
   const p = getProfile();
   let h = '';
   if (!filtering) {
-    h += nameBanner();
-    const rec = p.recent.map(game).filter(Boolean).slice(0, 4);
+    h += spotlight(p) + nameBanner();
+    const rec = p.recent.map(game).filter(Boolean).slice(0, 5);
     if (rec.length) h += `<section class="hb-sec" aria-label="Continua"><h3 class="hb-h">${icon('play')} Continua</h3>${grid(rec, (g) => { const t = g.stat(); return t ? `<span class="hb-pl">${t}</span>` : ''; })}</section>`;
     const fav = p.favs.map(game).filter(Boolean);
     if (fav.length) h += `<section class="hb-sec" aria-label="Preferiti"><h3 class="hb-h">${icon('star')} Preferiti</h3>${grid(fav)}</section>`;
-    h += sectionDaily() + sectionTogether();
+    h += sectionDaily();
   }
   h += `<section class="hb-sec" aria-label="Tutti i giochi"><h3 class="hb-h">${icon('board')} ${filtering ? 'Risultati' : 'Tutti i giochi'} <em>${all.length}</em></h3>${all.length ? grid(all) : `<p class="hb-empty" role="status">Nessun gioco trovato per «${esc(Q.trim())}»${CAT ? ` in ${esc(CAT)}` : ''}.</p>`}</section>`;
+  if (!filtering) h += sectionTogether();
   return h;
 }
 function home() {

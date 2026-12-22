@@ -161,6 +161,15 @@ function playFab(panel) {
   return m ? `<button class="btn primary as-fab" data-a="as-play">${m[1]}</button>` : '';
 }
 
+// the floating copy shows only while the real button is out of sight
+function watchFab() {
+  const fab = document.querySelector('.as-fab'), go = document.querySelector('.as-go [data-a=as-play]');
+  if (!fab || !go || !('IntersectionObserver' in window)) return;
+  V.fabO?.disconnect();
+  V.fabO = new IntersectionObserver((es) => { if (!fab.isConnected) { V.fabO.disconnect(); return; } fab.classList.toggle('away', es[es.length - 1].isIntersecting); }, { threshold: 0.6 });
+  V.fabO.observe(go);
+}
+
 // helpers for the packs' panels and match configs (modes/menu.js)
 const packH = () => ({ seg, esc, icon, diffSeg, pkSeg: (title, key, list, cur) => seg(title, `as-pk" data-k="${key}`, list, cur), wantsTouch, BOT_NAMES });
 
@@ -349,7 +358,7 @@ registerScreen({
   async mount() {
     startOrient();
     if (V.join && !V.playing) { const j = V.join; V.join = null; lobby('join', { code: j.code, local: j.local }); return; }
-    if (!V.playing) { requestAnimationFrame(() => document.querySelector('.as-go .btn.primary')?.focus({ preventScroll: true })); return; }
+    if (!V.playing) { requestAnimationFrame(() => document.querySelector('.as-go .btn.primary')?.focus({ preventScroll: true })); watchFab(); return; }
     const root = document.getElementById('as-root'), run = V.run;
     const { AssaltoGame } = await import('../assalto/game.js');
     if (!V.playing || !root?.isConnected || V.run !== run) return;

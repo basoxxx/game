@@ -261,7 +261,8 @@
 
 /* floating start button on phones / short screens */
 .as-fab { display: none; }
-@media (pointer: coarse), (max-height: 600px) {
+@media all {
+  .as-menu .as-fab.away { visibility: hidden; }
   .as-menu .as-fab { display: inline-flex; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 60; box-shadow: 0 6px 22px rgba(0,0,0,.55); padding: 12px 22px; font-size: 1.05rem; }
   .as-menu .as-setup { padding-bottom: 76px; }
 }
@@ -282,4 +283,5 @@
 /* menu: the cards name the modes, one line under them explains the chosen one, and the start button stays above the fold */
 .as-setup > .as-modes + .as-mode-sub { margin: -10px 0 0; font-size: 15px; line-height: 1.45; color: var(--text2); min-height: 1.45em; }
 .as-menu .as-mode { padding: 11px 13px; min-height: 84px; }
-.as-menu .as-mode b { font-size: 18px; }
+@media (min-width: 1101px) { .as-menu .as-modes { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
+.as-menu .as-mode b { font-size: 17px; }
