@@ -43,6 +43,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png`, timeo
 // ── desktop: the main flows
 {
   const { ctx, page } = await open({ width: 1440, height: 900 });
+  await page.evaluate(() => { window.__officina.s.deliverT = 600; }); // on a slow machine a delivery landed in the slot being checked
   let g = await grid(page);
   ok(g[0] === 'car1' && g[1] === 'car1', 'new game starts with two karts');
   await shot(page, 'officina-1440x900-start');

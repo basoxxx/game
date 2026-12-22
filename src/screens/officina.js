@@ -95,7 +95,7 @@ function drawBottom() {
       <div class="of-scrap" data-a="of-scrap" title="Trascina qui per rottamare (X)" tabindex="0">${icon('trash')}<span>Rottama</span></div>
     </div>
     <nav class="of-nav">${NAV.map(([id, ic, nm]) => `<button class="${V.panel === id ? 'on' : ''}" data-a="of-panel" data-id="${id}" title="${nm}">${icon(ic)}<span>${nm}</span>${id === 'missioni' && missionsReady(s) ? '<i class="of-badge"></i>' : ''}${id === 'gare' && racesHint(s) ? '<i class="of-badge"></i>' : ''}</button>`).join('')}</nav>`);
-  const h = el.offsetHeight; if (h && h !== V.botH) { V.botH = h; document.getElementById('of-root')?.style.setProperty('--ofb', `${h}px`); }
+  const h = el.offsetHeight; if (h && h !== V.botH) { V.botH = h; document.getElementById('of-root')?.style.setProperty('--ofb', `${h}px`); V.g?.resize(); } // the track is framed between the bars: a taller bar must not cover the last row
 }
 const missionsReady = (s) => (s.missions?.list || []).some((m) => m.done && !m.claimed);
 function racesHint(s) { const c = bestCarIdx(s); if (c < 0) return false; return C.eventsOf(s.region).some((e) => C.eventGrade(s, e.id) < 3 && rivalOf(e, C.eventGrade(s, e.id) + 1).t <= s.grid[c].t); }
@@ -410,8 +410,9 @@ function endRace(ev, grade, car, res) {
     <h2>${res.win ? (out.trophy ? 'Medaglia vinta!' : 'Vittoria!') : 'Sconfitta'}</h2>
     <div class="of-times"><div><span>Tu</span><b>${isFinite(res.me) ? res.me.toFixed(2).replace('.', ',') + ' s' : '—'}</b><small>${carName(car.t)}</small></div><div><span>Rivale</span><b>${isFinite(res.rival) ? res.rival.toFixed(2).replace('.', ',') + ' s' : '—'}</b><small>${carName(rivalOf(ev, grade).t)}</small></div></div>
     ${ev.type === 'drag' && res.shifts.length ? `<p class="of-shifts">Cambi: ${res.shifts.map((q) => `<i class="${q}">${{ perfect: 'perfetto', good: 'buono', early: 'presto', auto: 'automatico' }[q]}</i>`).join('')}</p>` : ''}
+    ${ev.type !== 'drag' && res.exits ? `<p class="of-shifts">Boost: <i class="perfect">${res.exits === 1 ? '1 perfetto' : `${res.exits} perfetti`} in uscita di curva</i></p>` : ''}
     <div class="of-rew">${out.trophy ? `<span>${icon('trophy')} +1 trofeo</span>` : ''}<span>${coin(out.coins)}</span>${out.rp ? `<span>${rp(out.rp)}</span>` : ''}${out.tokens ? `<span>${tok(out.tokens)}</span>` : ''}</div>
-    ${res.win ? '' : `<p class="of-note">${res.gap > 0 && res.gap < 0.6 ? 'Per un soffio! ' : ''}Migliora l’auto: unisci per salire di livello o monta ricambi migliori${ev.type === 'drag' ? ', e cambia marcia nel verde' : ', e usa il boost nei rettilinei'}.</p>`}
+    ${res.win ? '' : `<p class="of-note">${res.gap > 0 && res.gap < 0.6 ? 'Per un soffio! ' : ''}Migliora l’auto: unisci per salire di livello o monta ricambi migliori${ev.type === 'drag' ? ', e cambia marcia nel verde' : ', e premi il boost quando diventa verde, in uscita di curva'}.</p>`}
     <div class="of-cbtn"><button class="btn primary" data-a="of-race-again">${icon('replay')} ${res.win ? (grade < 3 ? 'Prossima medaglia' : 'Rigioca') : 'Riprova'}</button><button class="btn" data-a="of-race-close">${icon('left')} Officina</button></div></div>`;
   if (V.race) { V.race.destroy(); V.race = null; }
   hud.innerHTML = res2;

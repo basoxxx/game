@@ -79,8 +79,8 @@ export const REGIONS = [
 // ───────── races: 6 events per garage, 3 grades each (Bronzo / Argento / Oro): first win of a grade = 1 trophy
 export const RACE_TYPES = {
   drag: { name: 'Accelerazione', icon: 'speed', desc: 'Rettilineo da fermo, uno contro uno. Cambia marcia nella zona verde (Spazio / tocca).' },
-  time: { name: 'Giro secco', icon: 'hourglass', desc: 'Un giro lanciato contro il tempo del rivale. Usa il boost ibrido nei rettilinei.' },
-  h2h: { name: 'Testa a testa', icon: 'flag', desc: 'Un giro ruota a ruota con partenza da fermo. Due cariche di boost.' },
+  time: { name: 'Giro secco', icon: 'hourglass', desc: 'Un giro lanciato contro il tempo del rivale. Premi il boost quando diventa verde, in uscita di curva.' },
+  h2h: { name: 'Testa a testa', icon: 'flag', desc: 'Un giro ruota a ruota con partenza da fermo. Due cariche di boost: rendono di più in uscita di curva.' },
 };
 export const GRADES = [{ id: 1, name: 'Bronzo', color: '#d08a4a' }, { id: 2, name: 'Argento', color: '#c9d3df' }, { id: 3, name: 'Oro', color: '#ffd23f' }];
 const RIVAL_BASE = [2, 6, 10, 15, 19, 24, 27];
