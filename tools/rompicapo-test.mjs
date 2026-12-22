@@ -106,6 +106,15 @@ for (const L of MJ.LAYOUTS) ok(L.n % 2 === 0, `${L.id}: numero pari di tessere (
   ok(MJ.isFree(topo, pr, 3), 'tessera in cima libera');
   pr[3] = false; ok(!MJ.isFree(topo, pr, 1), 'scoperta ma con due vicini: bloccata');
   pr[0] = false; ok(MJ.isFree(topo, pr, 1), 'scoperta e un lato libero: libera');
+  // while a layout is being solved no tile under another one may ever count as free: the player could not see it
+  for (const L of MJ.LAYOUTS) {
+    const D = MJ.deal(L.id, 77), p = D.pos.map(() => true); let hidden = 0;
+    for (const [a, b] of D.order) {
+      for (const i of MJ.freeList(D.topo, p)) if (D.pos.some((q, j) => p[j] && q[2] > D.pos[i][2] && Math.abs(q[0] - D.pos[i][0]) < 2 && Math.abs(q[1] - D.pos[i][1]) < 2)) hidden++;
+      p[a] = p[b] = false;
+    }
+    ok(hidden === 0, `mahjong ${L.id}: nessuna tessera libera nascosta sotto un'altra (${hidden})`);
+  }
 }
 
 // ------------------------------------------------------------------ Mattoncini

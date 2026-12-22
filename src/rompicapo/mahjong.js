@@ -55,7 +55,7 @@ export function topology(pos) {
     if (i === j) continue;
     const [xi, yi, zi] = pos[i], [xj, yj, zj] = pos[j];
     if (Math.abs(yi - yj) >= 2) continue;
-    if (zj === zi + 1 && Math.abs(xi - xj) < 2) above[i].push(j);
+    if (zj > zi && Math.abs(xi - xj) < 2) above[i].push(j); // any higher layer: the tower of the Fortezza hangs over an empty one
     if (zj === zi && xj === xi - 2) left[i].push(j);
     if (zj === zi && xj === xi + 2) right[i].push(j);
   }

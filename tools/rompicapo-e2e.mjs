@@ -376,7 +376,10 @@ async function ponti(page, tag, touch, daily = false) {
     ok(await eng((b) => { const g = window.__rompicapo; return g.hints === 1 && g.hint?.kind === 'wrong' && g.hint.edge === b; }, wr.bad), `${tag} ponti: l'aiuto segnala il ponte sbagliato`);
     await shot(page, `${tag}-ponti-hint`);
     await page.click('[data-t="undo"]'); ok(await eng((b) => window.__rompicapo.eng.v[b] === 0, wr.bad), `${tag} ponti: ponte sbagliato tolto`);
-  } else ok(true, `${tag} ponti: (nessun ponte sbagliato possibile)`);
+  } else { // this random map allows no wrong bridge: the hint shows a missing one
+    await page.click('[data-t="hint"]'); await page.waitForTimeout(150);
+    ok(await eng(() => window.__rompicapo.hints === 1), `${tag} ponti: aiuto (nessun ponte sbagliato possibile)`);
+  }
   // solve it by tapping the solution through the UI
   for (let n = 0; n < 400; n++) {
     const m = await eng(() => window.__rompicapo.nextMove()); if (!m) break;
