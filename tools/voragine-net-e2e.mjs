@@ -16,13 +16,22 @@ const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--ignore-gp
 const ctx = await browser.newContext({ viewport: { width: 640, height: 400 } });
 async function page(tag) {
   const p = await ctx.newPage(); p.setDefaultTimeout(40000);
+  // window.__cut = true: the line is down (nothing goes out, nothing comes in)
+  await p.addInitScript(() => {
+    const B = window.BroadcastChannel;
+    window.BroadcastChannel = class extends B {
+      postMessage(m) { if (!window.__cut) super.postMessage(m); }
+      set onmessage(f) { super.onmessage = f && ((e) => { if (!window.__cut) f(e); }); }
+      addEventListener(k, f, o) { super.addEventListener(k, k === 'message' ? (e) => { if (!window.__cut) f(e); } : f, o); }
+    };
+  });
   p.on('pageerror', (e) => ok(false, `${tag} pageerror ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) ok(false, `${tag} console ${m.text().slice(0, 200)}`); });
   await p.addInitScript(() => { if (!localStorage.vgnet) { localStorage.vgnet = 1; localStorage.setItem('apexdynasty_settings', JSON.stringify({ gfxTier: 'low', gfx: 'low', sound: false, music: false })); localStorage.setItem('sala_voragine_v1', JSON.stringify({ mode: 'classica', city: 'giardino', games: 5 })); } });
   return p;
 }
 const A = await page('host'), B = await page('ospite'), both = (f, a) => Promise.all([A, B].map((p) => p.evaluate(f, a)));
 const click = (p, sel) => p.evaluate((s) => document.querySelector(s).click(), sel);
-const until = (p, f, a) => p.waitForFunction(f, a, { timeout: 40000, polling: 100 });
+const until = (p, f, a) => p.waitForFunction(f, a, { timeout: 120000, polling: 100 })   // generous: with software GL on a busy machine the game runs at a few fps;
 await A.goto(BASE + '?game=voragine'); await A.waitForSelector('[data-a=vg-net-host]');
 await A.evaluate(() => localStorage.setItem('baso_net_name', 'Anna')); await click(A, '[data-a=vg-net-host]');
 await A.waitForSelector('.nl-code[data-code]'); const code = await A.$eval('.nl-code[data-code]', (e) => e.dataset.code);
@@ -37,7 +46,9 @@ ok(sig[0].me === 0 && sig[1].me === 1 && sig[0].names.startsWith('Tu,Bruno,') &&
 // quiet rivals, long clock: only the two players act
 await A.evaluate(() => { const g = window.__voragine; g.time = 110; g.diff = { ...g.diff, speed: 0 }; });
 await B.evaluate(() => { window.__voragine.autopilot = true; });
-await until(A, () => window.__voragine.h[1].eaten >= 8); await B.waitForTimeout(500);
+await until(A, () => window.__voragine.h[1].eaten >= 8).catch(async (e) => {   // say what each page saw, and how fast it was running
+  console.log(JSON.stringify(await both(async () => { const g = window.__voragine, h = g.h[1], t0 = performance.now(); let n = 0; while (performance.now() - t0 < 2000) { await new Promise(requestAnimationFrame); n++; } return { fps: n / 2, t: +g.time.toFixed(1), eaten: h.eaten, x: +h.x.toFixed(1), z: +h.z.toFixed(1), alive: h.alive, remote: !!h.remote, auto: !!g.autopilot }; }))); throw e;
+}); await B.waitForTimeout(500);
 let s = await both(() => { const g = window.__voragine, h = g.h[1], c = g.movers.find((m) => m.st === 0); return { x: h.x, z: h.z, pts: h.pts, eaten: h.eaten, t: g.time, gone: g.objs.filter((o) => o.st === 1 || o.st === 2).length }; });
 ok(Math.hypot(s[0].x - s[1].x, s[0].z - s[1].z) < 4, `l’host vede l’ospite dove si trova (scarto ${Math.hypot(s[0].x - s[1].x, s[0].z - s[1].z).toFixed(2)} m)`);
 ok(s[0].pts > 0 && Math.abs(s[0].pts - s[1].pts) < 25 && Math.abs(s[0].eaten - s[1].eaten) <= 4, `bocconi dell’ospite contati dall’host (${s.map((q) => `${q.eaten}/${q.pts.toFixed(1)}`).join(' vs ')})`);
@@ -59,6 +70,16 @@ s = await both(() => { const h = window.__voragine.h[1]; return [h.x, h.z, h.spa
 ok(Math.hypot(s[0][0] - s[1][0], s[0][1] - s[1][1]) < 2 && s[0][2] === s[1][2] && s[0][3], 'e riparte nello stesso punto');
 // the guest, not the computer, drives its hole
 const onLine = await A.evaluate(() => window.__voragine.h[1].remote); ok(onLine === true, 'l’ospite guida la sua voragine');
+// the guest's line drops for longer than the host waits: the computer drives its hole, then the guest gets it back
+await A.evaluate(() => { window.__voragine.time = 110; });
+await B.evaluate(() => { window.__cut = true; });
+ok(await until(A, () => window.__voragine.h[1].remote === false).then(() => true, () => false), 'linea caduta: il computer guida la voragine dell’ospite');
+await A.waitForTimeout(1500);
+await B.evaluate(() => { window.__cut = false; });
+ok(await until(A, () => window.__voragine.h[1].remote === true).then(() => true, () => false), 'linea tornata: l’ospite riprende la sua voragine');
+await B.waitForTimeout(1500);
+s = await both(() => { const g = window.__voragine, h = g.h[1]; return { x: h.x, z: h.z, pts: h.pts, t: g.time, over: g.over, gone: g.objs.filter((o) => o.st === 1 || o.st === 2 || o.st === 4).length }; });
+ok(!s[1].over && Math.hypot(s[0].x - s[1].x, s[0].z - s[1].z) < 4 && Math.abs(s[0].pts - s[1].pts) < 25 && Math.abs(s[0].t - s[1].t) < 0.6 && Math.abs(s[0].gone - s[1].gone) <= 6, `dopo il rientro stessa partita (${s.map((q) => `${q.x.toFixed(1)},${q.z.toFixed(1)} ${q.pts.toFixed(0)}p ${q.t.toFixed(1)}s ${q.gone} mangiati`).join(' | ')})`);
 // final
 await A.evaluate(() => { window.__voragine.time = 0.3; });
 await Promise.all([A, B].map((p) => p.waitForSelector('.vg-res', { timeout: 20000 })));
