@@ -116,6 +116,8 @@ for (const [w, h, mobile, lvl] of [[1440, 900, false, 18], [1024, 768, true, 12]
   await shot(page, `${w}x${h}-menu`);
   await page.evaluate((id) => window.__bastione.play(id), lvl); await waitGame(page);
   await page.waitForTimeout(1000);
+  const callH = await page.evaluate(() => document.getElementById('bs-call').getBoundingClientRect().height);
+  ok(callH > 30 && callH < 80, `${w}x${h}: the start button is a button, not a wall (${Math.round(callH)} px)`);
   await page.evaluate(() => { window.__bastione.autoplay(true); window.__bastione.step(1 / 30, 30 * 140); });
   // cast a spell and use the hero through the HUD
   const used = await page.evaluate(() => { const g = window.__bastione.game, S = g.sim; const e = S.enemies.find((x) => x.hp > 0); if (!e) return 'no enemy'; g.armSpell(0); g.tap(e.x, e.z); return S.spells[0].cd > 0 ? 'cast' : 'not cast'; });

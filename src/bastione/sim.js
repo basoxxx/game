@@ -1,6 +1,6 @@
 // Bastione — headless, deterministic tower-defense simulation (no DOM, no three.js).
-//   const s = new Sim(level, { diff, tree, hero, heroLvl, spells, seed, mode, aid, aidBoss })
-//   aid / aidBoss: the campaign catch-up (extra starting gold, boss hp factor; see catchUp in data.js)
+//   const s = new Sim(level, { diff, tree, hero, heroLvl, spells, seed, mode, aid, aidBoss, aidHp })
+//   aid / aidBoss / aidHp: the campaign catch-up (extra starting gold, boss and enemy hp factors; see catchUp in data.js)
 //   s.step(dt) advances by dt (call with a fixed step: 1/60 live, 1/30 in tools)
 //   commands: build(slot, type) upgrade(slot) specialize(slot, 0|1) sell(slot) setMode(slot, mode)
 //             callWave() moveHero(x, z) ability(i) cast(spell, x, z)  → true when done
@@ -261,7 +261,7 @@ export class Sim {
   // ───────── enemies
   spawn(q) {
     const E = ENEMIES[q.type], P = this.paths[q.path];
-    const hp = E.hp * q.hp * this.diff.hp;
+    const hp = E.hp * q.hp * this.diff.hp * (this.o.aidHp || 1);
     const e = { id: this.nid++, type: q.type, def: E, hp, max: hp, path: q.path, d: q.d || 0, off: q.off ?? (this.R() - 0.5) * 1.1, x: 0, z: 0, y: E.fly ? 2.2 : 0, fly: !!E.fly,
       speed: E.speed * (this.rule.speed || 1) * (0.94 + this.R() * 0.12), slowF: 0, slowT: 0, stun: 0, freeze: 0, back: 0, poison: null, burn: null, corrode: 0, corrodeT: 0,
       blocker: null, atkT: 0, healT: 0, stompT: E.stomp ? E.stomp.every * 0.6 : 0, summonT: E.summon ? E.summon.every : 0, jumpT: E.jump ? E.jump.every * (0.5 + this.R() * 0.5) : 0, hop: 0, fogged: false, face: 0, gold: E.gold, armor: Math.min(0.9, E.armor + (this.rule.armor || 0)) };

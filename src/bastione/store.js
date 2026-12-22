@@ -12,6 +12,7 @@ const DEF = {
   diff: 'normale',
   endless: {},          // mapId -> best wave
   daily: {},            // dayKey -> { won, stars, wave, gems }
+  fails: {},            // levelId -> defeats in a row (cleared by a win): the King's help grows with them
   games: 0, wins: 0, kills: 0, coinsEarned: 0,
   opt: { shake: true, numbers: true, speed: 1, ranges: true, autoWave: false },
   seen: {},             // enemy types already introduced
@@ -22,7 +23,7 @@ export function bsLoad() {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (d && typeof d === 'object') {
       const p = { ...clone(DEF), ...d };
-      for (const k of ['stars', 'starsD', 'tree', 'hlv', 'endless', 'daily', 'seen']) p[k] = { ...(d[k] || {}) };
+      for (const k of ['stars', 'starsD', 'tree', 'hlv', 'endless', 'daily', 'seen', 'fails']) p[k] = { ...(d[k] || {}) };
       p.opt = { ...DEF.opt, ...(d.opt || {}) };
       for (const k of ['heroes', 'spells']) if (!Array.isArray(p[k]) || !p[k].length) p[k] = clone(DEF[k]);
       if (!p.heroes.includes(p.hero)) p.hero = p.heroes[0];
