@@ -103,6 +103,8 @@ export class FestaSession {
     if (this.net) this.netTick();
     if (this.paused) { if (render) this.stage.render(0); return; }
     this.t += dt;
+    // the CPU's turns on the board run faster once a person asks for it (until it is a person's turn again)
+    if (this.ff) { if (this.canFf()) dt *= 3; else this.ff = false; }
     for (const tm of this.timers.slice()) { tm.t -= dt; if (tm.t <= 0) { this.timers.splice(this.timers.indexOf(tm), 1); tm.f(); } }
     if (this.ph === 'mini') this.miniStep(dt);
     else {
@@ -129,8 +131,11 @@ export class FestaSession {
     s.t -= dt; if (s.t <= 0) { s.t = 0.2; return d; }
     return -1;
   }
+  // nothing to decide for the people at the table: a CPU's turn, or the card that announces a minigame
+  canFf() { return this.ph === 'board' && !!this.B && !this.menu && this.humans.length > 0 && (this.B.phase === 'mini' || !!this.players[this.B.turn]?.cpu); }
   onA(i) {
     if (this.menu) { if (this.menu.owner === i) this.menuPick(this.menu.k); return; }
+    if (this.canFf()) { this.ff = true; return; }
     if (this.busy) return; // an item or the shop is being shown: the next menu comes by itself
     if (this.ph === 'board' && this.B.phase === 'roll' && this.B.turn === i && !this.rolling) { this.doRoll(); return; }
     if (this.wait) { S(() => sfx.select()); this.next(); }
@@ -141,6 +146,7 @@ export class FestaSession {
     else if (a === 'quit') this.hooks.onExit?.('menu');
     else if (a === 'hub') this.hooks.onExit?.('hub');
     else if (a === 'next') this.next();
+    else if (a === 'ff') this.ff = this.canFf();
     else if (a === 'again') this.hooks.onExit?.('again');
     else if (a === 'roll') { if (this.ph === 'board' && this.B.phase === 'roll' && !this.players[this.B.turn].cpu) { this.menu = null; this.doRoll(); } }
     else if (a === 'opt') { if (this.menu) this.menuPick(+b.dataset.k); }
@@ -184,7 +190,7 @@ export class FestaSession {
     const B = this.B;
     this.hud.innerHTML = `<div class="fz-btop"><b>Turno ${Math.min(B.round, B.rounds)} / ${B.rounds}</b><span>${B.round >= B.rounds ? 'Ultimo turno!' : `Stella: ${STAR_COST} monete`}</span></div>
       <div class="fz-bcards n${this.n}">${B.players.map((p, i) => `<div class="fz-bc ${B.turn === i && B.phase !== 'mini' ? 'on' : ''}" style="--c:${this.players[i].sc}"><b>${esc(this.players[i].name)}</b><span><i class="st">★</i> ${p.stars}</span><span><i class="co">●</i> ${p.coins}</span>${p.items?.length ? `<span class="its">${p.items.map(itemIcon).join('')}</span>` : ''}</div>`).join('')}</div>
-      <div class="fz-msg" id="fz-msg">${esc(B.last?.text || 'Si parte! Chi arriva alla stella con 20 monete la compra.')}</div>`;
+      <div class="fz-msg" id="fz-msg">${esc(B.last?.text || 'Si parte! Chi arriva alla stella con 20 monete la compra.')}</div>${this.canFf() && B.phase !== 'mini' ? '<button class="fz-ff" data-fz="ff">Più veloce <b>▸▸</b></button>' : ''}`;
   }
   // the board is saved at every quiet point (a turn about to roll, a minigame about to start): «Esci» keeps it
   saveBoard() {
@@ -335,7 +341,7 @@ export class FestaSession {
     if (this.ready.every(Boolean)) this.startCount();
   }
   readyAll() { if (this.ph !== 'mini' || this.mph !== 'intro' || this.cdT != null) return; this.ready = this.ready.map(() => true); this.startCount(); }
-  startCount() { this.cdT = 0; this.ui.querySelector('.fz-card.intro .fz-btns')?.remove(); this.ui.querySelectorAll('.fz-ctl li').forEach((li) => li.classList.add('ok')); const el = document.getElementById('fz-count'); if (el) { el.classList.remove('wait'); el.textContent = ''; } }
+  startCount() { this.cdT = 0; this.touch?.use(!!this.mini.how.move, !!this.mini.how.a); this.ui.querySelector('.fz-card.intro .fz-btns')?.remove(); this.ui.querySelectorAll('.fz-ctl li').forEach((li) => li.classList.add('ok')); const el = document.getElementById('fz-count'); if (el) { el.classList.remove('wait'); el.textContent = ''; } }
   miniStep(dt) {
     const sim = this.sim; this.mt += dt;
     if (this.mph === 'intro') {
@@ -385,6 +391,7 @@ export class FestaSession {
     return `${Math.round(s)} ${res.unit}`;
   }
   miniResult(res) {
+    this.touch?.use();
     this.ph = 'result'; this.lastRes = res;
     const M = this.mini, order = this.players.map((p, i) => i).sort((a, b) => res.places[a] - res.places[b] || a - b);
     // profile: coins and stats for the human seats
@@ -393,7 +400,8 @@ export class FestaSession {
     d.coins += gain; d.stats.coinsEarned += gain; this.earned += gain; feSave(d);
     let reward = (i) => '';
     if (this.mode === 'board') reward = (i) => { const c = res.coop ? (res.teamWin ? 6 : 1) + (res.places[i] === 1 ? 4 : 0) : MINI_COINS[res.places[i] - 1] ?? 0; return `<em class="co">+${c} ●</em>`; };
-    const head = res.coop ? (res.teamWin ? 'Castello salvo!' : 'Il castello è caduto…') : res.teams ? (res.winTeam === -2 ? 'Pareggio!' : `Vince la squadra ${res.winTeam ? 'B' : 'A'}!`) : `Vince ${esc(this.players[order[0]].name)}!`;
+    const first = order.filter((i) => res.places[i] === 1);
+    const head = res.coop ? (res.teamWin ? 'Castello salvo!' : 'Il castello è caduto…') : res.teams ? (res.winTeam === -2 ? 'Pareggio!' : `Vince la squadra ${res.winTeam ? 'B' : 'A'}!`) : first.length > 1 ? `Pareggio: ${first.slice(0, -1).map((i) => esc(this.players[i].name)).join(', ')} e ${esc(this.players[first[first.length - 1]].name)}!` : `Vince ${esc(this.players[order[0]].name)}!`;
     this.card(`<div class="fz-k">${esc(M.name)} · risultati</div><h2>${head}</h2><ol class="fz-rank">${order.map((i) => `<li style="--c:${this.players[i].sc}"><span>${ord(res.places[i])}</span><b>${esc(this.players[i].name)}</b><i>${this.fmtScore(res, i)}</i>${reward(i)}</li>`).join('')}</ol>${gain ? `<div class="fz-gain">+${gain} monete festa</div>` : ''}${this.mode === 'train' ? `<div class="fz-btns"><button class="btn primary big" data-fz="again">Rigioca</button><button class="btn" data-fz="quit">Altro minigioco</button></div>` : this.continueBtn()}`, 'res');
     for (const i of order) if (res.places[i] === 1) this.view?.burst?.(i, '#ffd23f');
     this.netVib((i) => (res.places[i] === 1 ? [80, 40, 80, 40, 220] : 50));

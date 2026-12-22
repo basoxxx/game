@@ -44,6 +44,11 @@ export class Stage {
     if (tilt >= 0.85 && this.h < 520 && a > 1.4) { hx *= 0.84; hz *= 0.84; }
     const dist = Math.max(hz * 1.15 / f, (hx * 1.12) / (f * a)) + hz * 0.35;
     cam.position.set(cx, y0 + Math.sin(tilt) * dist, cz + Math.cos(tilt) * dist); cam.lookAt(cx, y0, cz + hz * 0.06);
+    // near plane in step with the distance, or the flat layers of a far track flicker into each other
+    const near = Math.max(0.1, dist * 0.08); if (Math.abs(near - cam.near) > 0.05) { cam.near = near; cam.updateProjectionMatrix(); }
+    // upright phones: the camera backs away to fit the width, and the haze has to start behind the arena, not in front
+    const fog = this.scene?.fog;
+    if (fog) { fog.near0 ??= fog.near; fog.far0 ??= fog.far; fog.near = Math.max(fog.near0, dist + hz * 1.3); fog.far = Math.max(fog.far0, fog.near * 2.4); }
   }
   render(dt = 0) {
     this.uTime.value += dt; this.resize();
@@ -55,6 +60,7 @@ export class Stage {
 
 // a bright party scene: sky gradient colour, hemisphere + sun (shadows on Alta), optional ground disc
 export function partyScene(stage, { sky = '#8fd3ff', ground = '#7bd36b', fog = true, size = 60, sun = 1.7 } = {}) {
+  stage.camera.near = 0.1; stage.camera.updateProjectionMatrix();
   const s = new THREE.Scene(); s.background = new THREE.Color(sky);
   if (fog) s.fog = new THREE.Fog(sky, size * 1.6, size * 4);
   s.add(new THREE.HemisphereLight('#ffffff', '#5a6a4a', 1.25));

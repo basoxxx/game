@@ -135,6 +135,9 @@
 .fz-bc .st { color: #ffd23f; font-style: normal; }
 .fz-bc .co { color: #ffb02e; font-style: normal; font-size: 13px; }
 .fz-msg { position: absolute; top: calc(env(safe-area-inset-top) + 64px); left: 50%; transform: translateX(-50%); max-width: 90vw; padding: 6px 14px; background: rgba(10,14,24,.6); border-radius: 10px; font-family: system-ui, sans-serif; font-size: 14px; text-align: center; }
+/* speeds up the CPU's turns on the board */
+.fz-ff { position: absolute; top: calc(env(safe-area-inset-top) + 104px); left: 50%; transform: translateX(-50%); pointer-events: auto; min-height: 44px; padding: 8px 18px; border-radius: 22px; border: 2px solid rgba(255,255,255,.45); background: rgba(10,14,24,.72); color: #fff; font: 800 14px var(--display, system-ui); cursor: pointer; }
+.fz-ff b { color: var(--gold, #ffd23f); margin-left: 4px; }
 /* 2D panels (puzzle / rhythm games) */
 .fz-panels { position: absolute; inset: 70px 8px 70px; display: grid; gap: 10px; pointer-events: none; }
 .fz-panels.n2 { grid-template-columns: 1fr 1fr; }
@@ -159,6 +162,8 @@ html.portrait .fz-panels.tall.n2 { grid-template-columns: 1fr 1fr; }
 .fz-zone.rot .fz-zin { transform: rotate(180deg); }
 .fz-stick { position: absolute; left: 22%; top: 70%; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--c) 70%, #fff); background: rgba(10,12,20,.22); opacity: .55; pointer-events: none; }
 .fz-stick.on { opacity: .95; }
+.fz-touch.only-a .fz-stick, .fz-touch.only-move .fz-abtn { display: none; }
+.fz-touch.only-move .fz-stick { left: 50%; }
 .fz-stick i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: var(--c); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 .fz-abtn { position: absolute; right: 8%; bottom: 14%; width: 86px; height: 86px; border-radius: 50%; background: color-mix(in srgb, var(--c) 55%, transparent); border: 3px solid rgba(255,255,255,.55); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 20px; pointer-events: none; opacity: .8; }
 .fz-abtn.on { transform: scale(.92); opacity: 1; background: var(--c); }
@@ -298,3 +303,12 @@ html.portrait .fz-card.final { right: auto; top: auto; left: 50%; bottom: calc(e
 .fz-map b { grid-area: b; font-size: 15px; color: var(--text); }
 .fz-map span { grid-area: s; font-size: 12.5px; line-height: 1.35; }
 @media (max-width: 520px) { .fz-map { grid-template-columns: 90px 1fr; } .fz-map .fz-mapsvg { width: 90px; height: 60px; } }
+/* upright phones: timer and pause in the free strip between the two top players, nothing on top of their panels */
+@media (orientation: portrait) and (max-width: 560px) {
+  .fz-top b { font-size: 28px; } .fz-top span { display: none; }
+  .fz-pc { min-width: 0; max-width: 38vw; padding: 5px 9px; } .fz-pc span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  .fz-pause { top: calc(env(safe-area-inset-top) + 44px); margin-right: -19px; }
+}
+@media (max-width: 560px) { .fz-ctl li { padding-right: 10px; } .fz-ctl li .rdy { top: 6px; transform: none; } }
+/* wide screens: four rhythm lanes side by side, on two rows the notes would all sit on the line */
+@media (orientation: landscape) { .fz-panels.tall.n4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; } }
