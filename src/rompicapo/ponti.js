@@ -166,8 +166,18 @@ export class Ponti {
     return { ok: true, v: nx };
   }
   set(ei, val) { if (val > 0 && this.blocked(ei)) return false; this.hist.push([ei, this.v[ei]]); this.v[ei] = val; this.moves++; return true; }
-  undo() { const h = this.hist.pop(); if (!h) return null; this.v[h[0]] = h[1]; return h[0]; }
-  reset() { this.v.fill(0); this.hist.length = 0; }
+  // one step back: a bridge, or the whole map when the last step emptied it
+  undo() { const h = this.hist.pop(); if (!h) return null; if (h[0] < 0) { this.v.set(h[1]); return -1; } this.v[h[0]] = h[1]; return h[0]; }
+  reset() { this.hist.push([-1, this.v.slice()]); this.v.fill(0); }
+  // the game in progress as plain data (the map itself comes back from its seed)
+  save() { return { v: Array.from(this.v).join(''), isl: this.isl.length }; }
+  load(d) { if (d.v?.length !== this.v.length || d.isl !== this.isl.length) return false; for (let i = 0; i < d.v.length; i++) this.v[i] = Math.min(2, +d.v[i] || 0); return true; }
+  // the neighbour of island `i` in a direction (-1 when nothing can be reached that way)
+  toward(i, dx, dy) {
+    const a = this.isl[i];
+    for (const ei of this.inc[i]) { const e = this.edges[ei], j = e.a === i ? e.b : e.a, b = this.isl[j]; if (Math.sign(b.c - a.c) === dx && Math.sign(b.r - a.r) === dy) return j; }
+    return -1;
+  }
   connected() {
     const par = this.isl.map((_, i) => i), f = (x) => (par[x] === x ? x : (par[x] = f(par[x])));
     this.edges.forEach((e, ei) => { if (this.v[ei] > 0) par[f(e.a)] = f(e.b); });

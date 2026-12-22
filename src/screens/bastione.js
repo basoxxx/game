@@ -244,7 +244,7 @@ function results(r, info) {
   return `<div class="bs-res" role="dialog" aria-label="Risultati"><div class="bs-res-card ${r.win || run.mode === 'endless' ? 'win' : 'lose'}">
     <div class="bs-k">${camp ? `Livello ${L.id} · ${esc(L.name)} · ${esc(diffById(bsLoad().diff).name)}` : esc(run.label || L.name)}</div>
     <h2>${title}</h2>
-    ${r.win ? `<div class="bs-res-stars">${[1, 2, 3].map((i) => `<i class="${i <= r.stars ? 'on' : ''}" style="--d:${i * 0.25}s">★</i>`).join('')}</div>` : run.mode === 'endless' ? `<p class="bs-why">${info.record ? 'Nuovo record!' : `Record: ondata ${info.best}`}</p>` : `<p class="bs-why">Prova un’altra combinazione di torri, usa gli incantesimi e potenzia il castello nel menu.</p>`}
+    ${r.win ? `<div class="bs-res-stars">${[1, 2, 3].map((i) => `<i class="${i <= r.stars ? 'on' : ''}" style="--d:${i * 0.25}s">★</i>`).join('')}</div>` : run.mode === 'endless' ? `<p class="bs-why">${info.record ? 'Nuovo record!' : `Record: ondata ${info.best}`}</p>` : `<p class="bs-why">Prova un’altra combinazione di torri, usa gli incantesimi e potenzia il castello nel menu.${info.help ? `<br><b>Aiuto del Re: al prossimo tentativo i nemici avranno il ${info.help}% di vita in meno.</b>` : ''}</p>`}
     <div class="bs-res-stats">
       <div><b>${r.lives}/${r.maxLives}</b><span>vite</span></div>
       <div><b>${r.wave}${run.mode === 'endless' ? '' : `/${r.waves}`}</b><span>ondate</span></div>
@@ -259,12 +259,15 @@ function results(r, info) {
       <button class="btn ghost" data-a="bs-back">${icon('map')} Menu</button>
     </div></div></div>`;
 }
+// the King's help on a campaign level: nothing for the defeats on Difficile
+const aidFor = (p, L) => catchUp(L, p.tree, p.hlv[p.hero] || 0, p.diff === 'difficile' ? 0 : p.fails[L.id] || 0);
 function record(r, run) {
   const st = bsLoad(), L = run.level, info = { coins: 0, gems: 0 };
   st.games++; st.kills += r.kills; if (r.win) st.wins++;
   if (run.mode === 'level') {
     const prevAll = st.stars[L.id] || 0, sd = (st.starsD[st.diff] ||= {}), prevD = sd[L.id] || 0;
     info.coins = coinsFor(L, r, prevD, st.diff);
+    if (r.win) delete st.fails[L.id]; else { st.fails[L.id] = (st.fails[L.id] || 0) + 1; const h = aidFor(st, L).hp; if (h < 1) info.help = Math.round((1 - h) * 100); }
     if (r.win) { st.stars[L.id] = Math.max(prevAll, r.stars); sd[L.id] = Math.max(prevD, r.stars); info.gems = Math.max(0, r.stars - prevAll); }
   } else if (run.mode === 'endless') {
     const id = L.mapId, best = st.endless[id] || 0; info.best = best;
@@ -309,7 +312,7 @@ registerScreen({
     const s = getSettings();
     const g = V.game = new BastioneGame(root, {
       level: run.level, mode: run.mode, label: run.label, diff: run.mode === 'level' ? p.diff : 'normale', tree: p.tree, hero: p.hero, heroLvl: p.hlv[p.hero] || 0, spells: p.spells, seed: run.seed,
-      ...(run.mode === 'level' ? (({ gold, boss }) => ({ aid: gold, aidBoss: boss }))(catchUp(run.level, p.tree, p.hlv[p.hero] || 0)) : {}),
+      ...(run.mode === 'level' ? (({ gold, boss, hp }) => ({ aid: gold, aidBoss: boss, aidHp: hp }))(aidFor(p, run.level)) : {}),
       tier: gfxTier(), volume: s.sound === false ? 0 : 0.6, shake: p.opt.shake && !document.documentElement.classList.contains('reduce-motion'), numbers: p.opt.numbers, ranges: p.opt.ranges, speed: p.opt.speed || 1,
       seen: { ...p.seen }, onSeen: (t) => { const q = bsLoad(); q.seen[t] = 1; bsSave(q); },
       onSpeed: () => {},

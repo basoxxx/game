@@ -7,6 +7,7 @@ import { sfx } from '../ui/audio.js';
 import { listSaves } from '../engine/state.js';
 import { introSeen } from './intro-flag.js';
 import { vgLoad, vgBestOverall } from '../voragine/store.js';
+import { dailySpec as vgDaily, MODES as VG_MODES } from '../voragine/meta.js';
 import { ordaLoad, ordaStars } from '../orda/store.js';
 import { launcherModes, dailyStatus as ordaDaily } from '../orda/modes-entries.js';
 import { baseDesc, baseSummary } from '../orda/base/badge.js';
@@ -101,13 +102,15 @@ export const GAMES = [
     id: 'voragine', category: 'Arcade', section: 'Voragine', title: 'Voragine', genre: 'Arcade · città', accent: '#8b5cff',
     desc: 'Sei una voragine che si apre in città: inghiotti tutto ciò che è più piccolo di te, cresci e divora le voragini rivali.',
     stat: () => { const p = vgLoad(); const b = vgBestOverall(p); return b ? `Record ${b.toLocaleString('it-IT')} punti · ${p.games} partite` : '2 minuti, 7 città e 26 missioni da divorare'; },
-    tags: ['arcade', 'città', 'voragine', 'battaglia'], players: { local: [1, 1] },
+    tags: ['arcade', 'città', 'voragine', 'battaglia', 'io'], players: { local: [1, 1], online: [2, 6] }, online: true,
     achievements: [{ id: 'p10', name: 'Fame nera', desc: 'Apri Voragine 10 volte', plays: 10 }, { id: 'w10', name: 'Divoratrice', desc: 'Vinci 10 partite', wins: 10 }],
+    daily: () => { const d = vgDaily(), p = vgLoad(); return { name: `Sfida del giorno · ${VG_MODES[d.mode].name}`, done: p.daily?.key === d.key && !!p.daily.done, go: () => App.go('voragine', { from: 'launcher', daily: 1 }) }; },
     play: () => App.go('voragine', { from: 'launcher' }),
     modes: [
       { id: 'quick', icon: 'play', name: 'Gioca subito', desc: () => { const p = vgLoad(); return `Ultima scelta: ${({ classica: 'Classica', battaglia: 'Battaglia', solitaria: 'Solitaria' })[p.mode] || 'Classica'}`; }, go: () => App.go('voragine', { from: 'launcher', quick: 1 }), tag: 'Via!' },
       { id: 'classica', icon: 'trophy', name: 'Classica', desc: '2 minuti contro 7 voragini rivali.', go: () => App.go('voragine', { from: 'launcher', mode: 'classica' }) },
       { id: 'battaglia', icon: 'burst', name: 'Battaglia', desc: 'Chi viene inghiottito è fuori. Resta l’ultima.', go: () => App.go('voragine', { from: 'launcher', mode: 'battaglia' }) },
+      { id: 'online', icon: 'globe', name: 'Online', desc: 'Da 2 a 6 giocatori nella stessa città: crea una stanza o entra con un codice.', go: () => App.go('voragine', { from: 'launcher' }) },
       { id: 'solitaria', icon: 'target', name: 'Solitaria', desc: 'Divora la città da sola: percentuale e stelle.', go: () => App.go('voragine', { from: 'launcher', mode: 'solitaria' }) },
     ],
   },
@@ -171,6 +174,7 @@ const grid = (list, extra) => `<div class="hb-grid">${list.map((g) => card(g, ex
 function sectionDaily() {
   const rows = GAMES.map((g) => ({ g, d: dailyOf(g) })).filter((x) => x.d);
   if (!rows.length) return '';
+  rows.sort((a, b) => !!a.d.done - !!b.d.done);   // still to do first (the strip scrolls)
   const done = rows.filter((x) => x.d.done).length, streak = dailyStreak();
   return `<section class="hb-sec" aria-label="Sfide di oggi"><h3 class="hb-h">${icon('calendar')} Sfide di oggi <em data-hb="daily-count">${done}/${rows.length}</em>${streak > 0 ? `<span class="hb-streak" title="Giorni consecutivi con almeno una sfida">${icon('burst')} serie ${streak}</span>` : ''}</h3>
     <div class="hb-dailies">${rows.map(({ g, d }) => `<button class="hb-daily ${d.done ? 'done' : ''}" style="--acc:${g.accent}" data-a="hb-daily" data-id="${g.id}"><i>${icon(d.done ? 'check' : 'play')}</i><span><b>${esc(g.title)}</b><small>${esc(d.name || 'Sfida del giorno')}</small></span><em>${d.done ? 'Fatta' : 'Da fare'}</em></button>`).join('')}</div></section>`;
@@ -212,20 +216,31 @@ function submitName() {
   App.refresh();
 }
 
+// the spotlight: the last game played, or for a new player a different game every day
+function spotlight(p) {
+  const last = p.recent.map(game).find(Boolean), day = Math.floor(Date.now() / 864e5), g = last || GAMES[(day * 7) % GAMES.length];
+  const st = g.stat(), n = g.modes.filter((m) => !m.when || m.when()).length;
+  return `<section class="hb-hero${last ? ' again' : ''}" style="--acc:${g.accent}" aria-label="In primo piano: ${esc(g.title)}">
+    <div class="lg-art hb-hero-art">${ART[g.id]()}${coverOf(g.id)}</div>
+    <div class="hb-hero-t"><span class="hb-kick">${last ? 'Riprendi da qui' : 'In primo piano oggi'}</span><h2>${esc(g.title)}</h2><p>${esc(g.desc)}</p>${st ? `<small>${st}</small>` : ''}
+      <div class="hb-hero-b"><button class="btn primary" data-a="lg-play" data-id="${g.id}">${icon('play')} Gioca</button>${n > 1 ? `<button class="btn ghost" data-a="bh-game" data-id="${g.id}">${n} modalità</button>` : ''}</div></div></section>`;
+}
+
 function homeBody() {
   const filtering = !!(Q.trim() || CAT);
   const all = GAMES.filter((g) => (!CAT || catOf(g) === CAT) && matches(g, Q));
   const p = getProfile();
   let h = '';
   if (!filtering) {
-    h += nameBanner();
-    const rec = p.recent.map(game).filter(Boolean).slice(0, 4);
+    h += spotlight(p) + nameBanner();
+    const rec = p.recent.map(game).filter(Boolean).slice(0, 5);
     if (rec.length) h += `<section class="hb-sec" aria-label="Continua"><h3 class="hb-h">${icon('play')} Continua</h3>${grid(rec, (g) => { const t = g.stat(); return t ? `<span class="hb-pl">${t}</span>` : ''; })}</section>`;
     const fav = p.favs.map(game).filter(Boolean);
     if (fav.length) h += `<section class="hb-sec" aria-label="Preferiti"><h3 class="hb-h">${icon('star')} Preferiti</h3>${grid(fav)}</section>`;
-    h += sectionDaily() + sectionTogether();
+    h += sectionDaily();
   }
   h += `<section class="hb-sec" aria-label="Tutti i giochi"><h3 class="hb-h">${icon('board')} ${filtering ? 'Risultati' : 'Tutti i giochi'} <em>${all.length}</em></h3>${all.length ? grid(all) : `<p class="hb-empty" role="status">Nessun gioco trovato per «${esc(Q.trim())}»${CAT ? ` in ${esc(CAT)}` : ''}.</p>`}</section>`;
+  if (!filtering) h += sectionTogether();
   return h;
 }
 function home() {

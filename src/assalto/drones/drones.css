@@ -51,3 +51,14 @@
 .as-medal.m3 { background: #c9884a; } .as-medal.m2 { background: #c8d0da; } .as-medal.m1 { background: #ffd23f; }
 .as-hud.compact ~ .as-dhud .dh-bar { width: 100px; }
 .as-hud.compact ~ .as-dhud .dh-gad { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 70px); }
+
+/* touch: the selected gadget is a label under the top buttons */
+.as-live:has(.as-touch) .dh-gad { left: auto; right: calc(4% + 132px); top: calc(20% + 60px); bottom: auto; }
+.as-live:has(.as-touch) .dh-chip { min-width: 0; padding: 2px 8px; font-size: 12px; gap: 8px; border-left-width: 2px; }
+/* piloting on a small screen: the drone's own readings take the soldier's place */
+.as-piloting .as-hud .as-ammo, .as-piloting .as-hud .as-banner { visibility: hidden; }
+.as-piloting .as-hud.compact .as-vit, .as-piloting .as-hud.compact .as-feed { visibility: hidden; }
+.as-hud.compact ~ .as-dhud .dh-top { top: calc(max(8px, env(safe-area-inset-top)) + 50px); padding: 2px 12px; }
+.as-hud.compact ~ .as-dhud .dh-kind { font-size: 13px; }
+.as-hud.compact ~ .as-dhud .dh-state { min-height: 0; font-size: 12px; }
+.as-hud.compact ~ .as-dhud .dh-hint { top: auto; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 46px); font-size: 11.5px; }

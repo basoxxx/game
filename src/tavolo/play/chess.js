@@ -16,6 +16,7 @@ import { NetPlay } from './netplay.js';
 
 const TL = ' PNBRQK';
 const NAMES = ['', 'pedone', 'cavallo', 'alfiere', 'torre', 'donna', 're'];
+const THE = ['', 'Il pedone', 'Il cavallo', 'L’alfiere', 'La torre', 'La donna', 'Il re'];
 export const CLOCKS = [{ id: 0, name: 'Senza orologio' }, { id: 1, name: '3 + 2', base: 3, inc: 2 }, { id: 2, name: '5 minuti', base: 5, inc: 0 }, { id: 3, name: '10 minuti', base: 10, inc: 0 }, { id: 4, name: '15 + 10', base: 15, inc: 10 }];
 const WHY = { mate: 'Scacco matto', stallo: 'Stallo', materiale: 'Materiale insufficiente', '50mosse': 'Regola delle 50 mosse', ripetizione: 'Triplice ripetizione', tempo: 'Tempo scaduto', abbandono: 'Abbandono' };
 const sqOf = (id) => { const [f, r] = id.split(',').map(Number); return r * 16 + f; };
@@ -31,7 +32,7 @@ export class ChessGame {
     this.pos = new Position(startFen); this.startFen = startFen;
     let me = cfg.color === 'b' ? 1 : cfg.color === 'r' ? (Math.random() < 0.5 ? 0 : 1) : 0;
     if (this.puzzle) me = this.pos.side;
-    if (cfg.resume && !this.puzzle) { const r = cfg.resume; me = r.me ?? me; if (r.startFen) { this.pos = new Position(r.startFen); this.startFen = r.startFen; } Object.assign(cfg, { mode: r.mode || cfg.mode, level: r.level ?? cfg.level, clock: 0 }); }
+    if (cfg.resume && !this.puzzle) { const r = cfg.resume; me = r.me ?? me; if (r.startFen) { this.pos = new Position(r.startFen); this.startFen = r.startFen; } Object.assign(cfg, { mode: r.mode || cfg.mode, level: r.level ?? cfg.level, clock: r.clock?.id || 0 }); }
     if (cfg.mode === 'online') { this.net = new NetPlay(this, room, cfg); me = this.net.myC; }
     this.me = me;
     this.humans = cfg.mode === '2p' ? [true, true] : [me === 0, me === 1];
@@ -39,6 +40,7 @@ export class ChessGame {
     this.moves = []; this.sel = -1; this.over = null; this.busy = false; this.hint = null; this.tries = 0;
     const ck = CLOCKS[cfg.clock || 0];
     this.clock = ck.base && !this.puzzle ? { left: [ck.base * 60e3, ck.base * 60e3], inc: ck.inc * 1000, running: false, last: 0 } : null;
+    if (this.clock && cfg.resume?.clock) { this.clock.left = cfg.resume.clock.left.slice(); this.clock.running = true; this.clock.last = performance.now(); }
     const tools = this.net ? [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'view', ic: 'eye', label: 'Vista', key: 'v' }, { id: 'export', ic: 'download', label: 'PGN / FEN', key: 'e' }]
       : this.puzzle
       ? [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'retry', ic: 'replay', label: 'Riprova', key: 'r' }, { id: 'hint', ic: 'bulb', label: 'Aiuto', key: 'h' }, { id: 'view', ic: 'eye', label: 'Vista', key: 'v' }]
@@ -115,8 +117,15 @@ export class ChessGame {
     if (!this.turnHuman()) { if (this.over) return; if (this.busy) this.shell.msg('Aspetta: il computer sta pensando'); return; }
     const p = this.pos.board[s];
     if (this.sel >= 0 && s !== this.sel && this.tryMove(this.sel, s)) return;
-    if (p && p >> 3 === this.pos.side) { if (this.sel === s) { this.select(-1); return; } snd('hover'); this.select(s); return; }
-    if (this.sel >= 0) { snd('bad'); this.select(-1); }
+    if (p && p >> 3 === this.pos.side) { if (this.sel === s) { this.select(-1); return; } snd('hover'); this.select(s); if (!this.legalFrom(s).length) this.shell.msg(this.whyNot(s), 'bad'); return; }
+    if (this.sel >= 0) { snd('bad'); this.shell.msg(this.whyNot(this.sel, s), 'bad'); this.select(-1); }
+  }
+  // why the piece on f cannot go to t (or cannot move at all): said on screen instead of only buzzing
+  whyNot(f, t = -1) {
+    const pos = this.pos, pc = pos.board[f] & 7, pseudo = pos.gen([]).filter((m) => mFrom(m) === f && (t < 0 || mTo(m) === t));
+    if (pos.inCheck()) return pseudo.length || t < 0 ? 'Sei sotto scacco: devi parare la minaccia o spostare il re' : `Sei sotto scacco, e ${THE[pc].toLowerCase()} non arriva lì`;
+    if (pseudo.length) return pc === 6 ? 'Lì il re finirebbe sotto scacco' : `${THE[pc]} difende il re: se si sposta sei sotto scacco`;
+    return t < 0 ? `${THE[pc]} è bloccat${pc === 4 || pc === 5 ? 'a' : 'o'}: non ha mosse` : `${THE[pc]} non può andare lì`;
   }
   tryMove(f, t, dragged = false) {
     const cands = this.legalFrom(f).filter((m) => mTo(m) === t);
@@ -358,20 +367,33 @@ export class ChessGame {
     if (this.net) return this.net.pause();
     const can = !this.over && !this.puzzle;
     this.shell.dialog(pauseCard({ title: 'Pausa', lines: [this.puzzle ? 'Puzzle: trova il matto in due.' : `${this.cfg.mode === '2p' ? 'Partita a due' : `Contro il computer · ${LEVELS[this.level].name}`} · ${this.moves.length} semimosse`],
-      buttons: [{ id: 'resume', label: 'Riprendi', ic: 'play', primary: true }, ...(can ? [{ id: 'resign', label: 'Abbandona', ic: 'flag' }, { id: 'drawo', label: 'Patta d’accordo', ic: 'scales' }] : []), { id: 'restart', label: 'Ricomincia', ic: 'replay' }, { id: 'menu', label: 'Esci al menu', ic: 'left', ghost: true }] }), {
+      buttons: [{ id: 'resume', label: 'Riprendi', ic: 'play', primary: true }, ...(can ? [{ id: 'resign', label: 'Abbandona', ic: 'flag' }, { id: 'drawo', label: this.cfg.mode === '2p' ? 'Patta d’accordo' : 'Proponi patta', ic: 'scales' }] : []), { id: 'restart', label: 'Ricomincia', ic: 'replay' }, { id: 'menu', label: 'Esci al menu', ic: 'left', ghost: true }] }), {
       resume: () => this.shell.closeDialog(),
       resign: () => { this.shell.closeDialog(); const loser = this.cfg.mode === '2p' ? this.pos.side : this.me; this.finish({ over: true, result: loser ? '1-0' : '0-1', why: 'abbandono' }); },
-      drawo: () => { this.shell.closeDialog(); this.finish({ over: true, result: '1/2-1/2', why: 'accordo' }); },
+      drawo: () => { this.shell.closeDialog(); this.offerDraw(); },
       restart: () => { this.shell.closeDialog(); if (this.puzzle) this.restartPuzzle(); else this.onExit('again'); },
       menu: () => this.onExit('menu'),
     }, { cancel: () => this.shell.closeDialog() });
+  }
+  // the computer takes a draw only when it is not better, and not in the opening
+  async offerDraw() {
+    if (this.cfg.mode !== '2p') {
+      if (!this.turnHuman()) { this.shell.msg('Proponi la patta quando tocca a te'); return; }
+      if (this.moves.length < 30) { this.shell.msg('Il computer rifiuta: è troppo presto per la patta', 'bad'); return; }
+      this.busy = true; this.shell.thinking(true); const gen = this.gen = (this.gen || 0) + 1; let r;
+      try { r = await think({ kind: 'chess-hint', startFen: this.startFen, history: this.moves.map((x) => x.uci), ms: 500 }, 500); } catch {}
+      if (gen !== this.gen || !this.shell) return;
+      this.busy = false; this.shell.thinking(false);
+      if (r && -r.score > 30) { this.shell.msg('Il computer rifiuta la patta: pensa di stare meglio', 'bad', 2800); return; }
+    }
+    this.finish({ over: true, result: '1/2-1/2', why: 'accordo' });
   }
   // a game in progress is kept (moves only) so it can be resumed from the menu; finished games are dropped
   save() {
     if (this.puzzle || this.cfg.noSave) return;
     const d = tvLoad();
     if (this.over || !this.moves.length) delete d.saved.chess;
-    else d.saved.chess = { moves: this.moves.map((x) => x.uci), startFen: this.startFen, me: this.me, mode: this.cfg.mode, level: this.level };
+    else d.saved.chess = { moves: this.moves.map((x) => x.uci), startFen: this.startFen, me: this.me, mode: this.cfg.mode, level: this.level, ...(this.clock ? { clock: { id: this.cfg.clock, left: this.clock.left.map(Math.round) } } : {}) };
     tvSave(d);
   }
   // test / cover hook: start over from a position

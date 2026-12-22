@@ -68,7 +68,7 @@ function home(p) {
       ${dailyCard(p)}
       <section><h3>Giochi</h3><div class="ar-games">${GAME_IDS.map((id) => { const G = GAMES[id]; return `<div class="ar-card" style="--g:${G.accent}" data-a="ar-open" data-id="${id}" tabindex="0"><div class="ar-art">${ART[id]}</div><div class="ar-card-t"><small>${esc(G.genre)}</small><b>${esc(G.name)}</b><span>${esc(G.sub)}</span><em>${best(p, id) ? `Record ${fmt(best(p, id))} · ${p.plays[id]} partite` : 'Nessun record: stabiliscine uno!'}</em></div></div>`; }).join('')}</div></section>
       <section class="ar-row2">
-        <div><h3>Il tuo stile</h3><p class="ar-note">Colori e scie valgono in tutti i giochi: nave, racchetta, corridore, Gnam, paddle il volatile di Vola Baso e le lastre di Torre Baso.</p>${shop(p)}</div>
+        <div><h3>Il tuo stile</h3><p class="ar-note">Colori e scie valgono in tutti i giochi: nave, racchetta, corridore, Gnam, disco, il volatile di Vola Baso e le lastre di Torre Baso.</p>${shop(p)}</div>
         <div><h3>Albo d’oro</h3><div class="ar-tabs">${GAME_IDS.map((id) => `<button class="${V.board === id ? 'on' : ''}" data-a="ar-board" data-id="${id}">${esc(GAMES[id].name)}</button>`).join('')}</div>${board(p, V.board, 5)}</div>
       </section>
     </div></div>`;
@@ -216,7 +216,7 @@ registerScreen({
       onPause: (on) => {
         const ov = document.getElementById('ar-over'); if (!ov) return;
         ov.innerHTML = on ? `<div class="ar-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>${esc(GAMES[so.game].name)}</p><button class="btn primary" data-a="ar-resume">${icon('play')} Riprendi</button><button class="btn" data-a="ar-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="ar-quit">${icon('left')} Esci</button></div>` : '';
-        if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
+        if (on) ov.querySelector('.btn')?.focus({ preventScroll: true }); // at once: on a slow machine Enter can come before the next frame
       },
       onEnd: (r) => {
         const { p: st, extra } = record(r);

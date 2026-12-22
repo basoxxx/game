@@ -4,7 +4,7 @@
 import { newReversi, play as rvPlay, undo as rvUndo, legalMoves, status, count, replay, sqName, REVERSI_LEVELS, flipsAt } from '../reversi/core.js';
 import { think, cancelThinking } from '../ai-client.js';
 import { Shell, snd } from './shell.js';
-import { makeView, award, resultCard, pauseCard } from './common.js';
+import { makeView, award, resultCard, pauseCard, keep, resumed } from './common.js';
 import { CellOverlay } from '../view/overlay.js';
 import { tvLoad, tvSave } from '../store.js';
 import { NetPlay } from './netplay.js';
@@ -13,6 +13,7 @@ const sqOf = (id) => { const [x, y] = id.split(',').map(Number); return y * 8 + 
 export class ReversiGame {
   constructor(root, cfg, { onExit, room }) {
     this.cfg = cfg; this.onExit = onExit;
+    const res = resumed(cfg);
     if (cfg.mode === 'online' && !room) throw new Error('Stanza online non disponibile');
     this.s = newReversi(); this.over = null; this.busy = false; this.hint = -1; this.cur = -1; this.last = -1;
     this.level = cfg.level ?? 1;
@@ -20,6 +21,7 @@ export class ReversiGame {
     this.me = cfg.mode === '2p' ? 1 : first === 1 ? 1 : 2;
     this.humans = cfg.mode === '2p' ? { 1: true, 2: true } : { [this.me]: true, [3 - this.me]: false };
     if (cfg.mode === 'online') { this.net = new NetPlay(this, room, cfg); this.me = this.net.myC + 1; this.humans = { [this.me]: true, [3 - this.me]: false }; }
+    if (res && !this.net) { const r = replay(res.moves); if (r && !status(r).over) { this.s = r; this.last = r.moves[r.moves.length - 1] ?? -1; if (res.me && cfg.mode === 'cpu') { this.me = res.me; this.humans = { [res.me]: true, [3 - res.me]: false }; } } }
     this.dots = cfg.dots !== false;
     const tools = this.net ? [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'dots', ic: 'eye', label: 'Mosse', key: 'm' }]
       : [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'undo', ic: 'left', label: 'Annulla', key: 'u' }, { id: 'hint', ic: 'bulb', label: 'Suggerimento', key: 'h' }, { id: 'dots', ic: 'eye', label: 'Mosse', key: 'm' }];
@@ -70,7 +72,7 @@ export class ReversiGame {
     void fromNet;
     const who = this.s.turn, r = rvPlay(this.s, sq);
     if (!r) return;
-    this.hint = -1; this.last = sq; this.busy = true; this.marks(); this.refresh();
+    this.save(); this.hint = -1; this.last = sq; this.busy = true; this.marks(); this.refresh();
     snd('whoosh');
     await this.view.setBoard(this.s.b, { from: sq, flips: r.flips }); if (!this.shell) return;
     snd('click');
@@ -111,7 +113,7 @@ export class ReversiGame {
     cancelThinking(); this.gen = (this.gen || 0) + 1; this.busy = false; this.shell.thinking(false); this.shell.closeDialog();
     if (this.cfg.mode === '2p') rvUndo(this.s);
     else while (this.s.hist.length) { const h = this.s.hist[this.s.hist.length - 1]; rvUndo(this.s); if (this.humans[h.p]) break; }
-    this.over = null; this.hint = -1; this.last = this.s.moves.length ? this.s.moves[this.s.moves.length - 1] : -1;
+    this.over = null; this.save(); this.hint = -1; this.last = this.s.moves.length ? this.s.moves[this.s.moves.length - 1] : -1;
     this.view.setBoard(this.s.b, { instant: true }); this.refresh(); this.marks(); snd('back');
     this.maybeCPU();
   }
@@ -133,11 +135,12 @@ export class ReversiGame {
     this.s.moves.forEach((sq, i) => { items.push(`<li><span>${i + 1}.</span><b class="${i === this.s.moves.length - 1 && !passAt.has(i + 1) ? 'cur' : ''}">${sqName(sq)}</b></li>`); if (passAt.has(i + 1)) items.push('<li><span>·</span><b class="cur">passa</b></li>'); });
     this.movesEl.innerHTML = items.length ? items.join('') : '<li class="tv-empty">Posa il primo disco.</li>';
     this.movesEl.scrollTop = 1e6; this.movesEl.scrollLeft = 1e6;
-    this.sideF.innerHTML = `<p class="tv-note">${this.net ? this.net.note() : this.cfg.mode === '2p' ? 'Due giocatori' : `Contro il computer · ${REVERSI_LEVELS[this.level].name}`} · nero ${n1} · bianco ${n2}</p>`;
+    this.sideF.innerHTML = `<p class="tv-note">${this.net ? this.net.note() : this.cfg.mode === '2p' ? 'Due giocatori' : `Contro il computer · ${REVERSI_LEVELS[this.level].name}`} · ${this.nameOf(1).toLowerCase()} ${n1}, ${this.nameOf(2).toLowerCase()} ${n2}</p>`;
     S.enableTool('undo', this.s.hist.length > 0);
   }
+  save() { keep('reversi', this.cfg, this.over, this.s.moves, { me: this.me }); }
   finish(st) {
-    this.over = st; this.gen = (this.gen || 0) + 1; cancelThinking(); this.busy = false; this.shell.thinking(false);
+    this.over = st; this.save(); this.gen = (this.gen || 0) + 1; cancelThinking(); this.busy = false; this.shell.thinking(false);
     this.hint = -1; this.marks(); this.refresh();
     const [a, b] = count(this.s), score = `${a} a ${b}`;
     let title, outcome;

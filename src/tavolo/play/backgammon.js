@@ -2,10 +2,10 @@
 // Tap the dice (or "Tira") to roll, tap a checker then where it goes (a point, the bar, the tray); a lone legal
 // move plays itself. The doubling cube is optional. The game is the token list of src/tavolo/backgammon/core.js:
 // that list is also what travels online (the host validates every token) and what the computer thinks about.
-import { newGame, newToken, replay, play as bgPlay, legalSteps, legalTokens, canDouble, tokenOf, parseStep, undoStep, status, stepText, pips, BG_LEVELS, cloneGame } from '../backgammon/core.js';
+import { newGame, newToken, replay, play as bgPlay, legalSteps, legalTokens, canDouble, tokenOf, parseStep, undoStep, beforeTurn, status, stepText, pips, BG_LEVELS, cloneGame } from '../backgammon/core.js';
 import { think, cancelThinking } from '../ai-client.js';
 import { Shell, snd } from './shell.js';
-import { makeView, award, resultCard, pauseCard, wait } from './common.js';
+import { makeView, award, resultCard, pauseCard, wait, keep, resumed } from './common.js';
 import { CellOverlay } from '../view/overlay.js';
 import { NetPlay } from './netplay.js';
 import { esc } from '../../ui/dom.js';
@@ -18,6 +18,7 @@ const KIND = { single: 'partita semplice', gammon: 'gammon (×2)', backgammon: '
 export class BackgammonGame {
   constructor(root, cfg, { onExit, room }) {
     this.cfg = cfg; this.onExit = onExit;
+    const res = resumed(cfg);
     if (cfg.mode === 'online' && !room) throw new Error('Stanza online non disponibile');
     this.level = cfg.level ?? 1; this.over = null; this.busy = false; this.hint = []; this.sel = null; this.cur = null; this.gen = 0;
     this.cube = cfg.mode === 'online' ? !!cfg.cube : cfg.cube !== false;
@@ -25,7 +26,9 @@ export class BackgammonGame {
     if (cfg.mode === 'online') { this.net = new NetPlay(this, room, cfg, { init: () => ({ moves: [newToken(undefined, this.cube)], end: null }) }); this.me = this.net.myC + 1; this.humans = { [this.me]: true, [3 - this.me]: false }; }
     else {
       this.me = 1; this.humans = cfg.mode === '2p' ? { 1: true, 2: true } : { 1: true, 2: false };
-      this.s = newGame(newToken(undefined, this.cube));
+      const old = res && replay(res.moves);
+      this.s = old && !old.result ? old : newGame(newToken(undefined, this.cube));
+      this.cube = this.s.cubeOn;
     }
     const tools = [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'roll', ic: 'play', label: 'Tira', key: 'r' }, ...(this.cube ? [{ id: 'double', ic: 'coin', label: 'Raddoppia', key: 'd' }] : []),
       ...(this.net ? [] : [{ id: 'undo', ic: 'left', label: 'Annulla', key: 'u' }, { id: 'hint', ic: 'bulb', label: 'Suggerimento', key: 'h' }])];
@@ -68,6 +71,7 @@ export class BackgammonGame {
       const p = s.turn;
       if (s.phase === 'pre') { m.rollHint = true; m.pulse = true; m.cubeHot = canDouble(s); }
       if (s.phase === 'move' && this.sel) { m.sel = this.sel; m.targets = this.steps().filter((st) => cellFrom(p, st) === this.sel).map((st) => cellTo(p, st)); }
+      else if (s.phase === 'move') m.from = [...new Set(this.steps().map((st) => cellFrom(p, st)))];
     }
     this.view.setMarks(m);
   }
@@ -108,23 +112,23 @@ export class BackgammonGame {
     const s = this.s; if (!s || !this.shell) return;
     if (!legalTokens(s).includes(t)) return;
     const p = s.turn, old = cloneGame(s);
-    bgPlay(s, t);
+    bgPlay(s, t); this.save();
     this.sel = null; this.hint = []; this.busy = true; this.marks();
     if (t === 'r') {
       snd('whoosh'); this.view.setModel({ ...old, dice: null, left: [] }); this.view.setMarks({}); await this.view.rollDice(s.dice);
-      if (!this.shell) return;
+      if (!this.shell || this.s !== s) return; // closed, or taken back meanwhile
       this.view.setModel(s); snd('click');
-      if (s.passed) { this.shell.msg(`${this.nameOf(p)}: nessuna mossa possibile con ${s.passed.dice.join('-')}`, s.passed.p === this.me ? 'bad' : '', 2300); await wait(900); }
+      if (s.passed) { this.shell.msg(`${this.nameOf(p)}: nessuna mossa possibile con ${s.passed.dice.join('-')}`, s.passed.p === this.me ? 'bad' : '', 2300); await wait(900); if (this.s !== s) return; }
     } else if (t === 'd') { this.view.setModel(s); snd('ok'); this.shell.msg(`${this.nameOf(p)} raddoppia: posta ×${s.cube * 2}`, 'big', 2200); }
     else if (t === 't') { this.view.setModel(s); snd('ok'); this.shell.msg(`${this.nameOf(3 - p)} accetta il raddoppio: posta ×${s.cube}`, '', 2200); }
     else if (t === 'p') { this.view.setModel(s); }
     else {
       const st = parseStep(t); snd('whoosh');
       await this.view.moveStep(p, st.from === 25 ? 'bar' : abs(p, st.from), st.to === 0 ? 'off' : abs(p, st.to), s, old);
-      if (!this.shell) return;
+      if (!this.shell || this.s !== s) return; // closed, or taken back meanwhile
       snd(st.to === 0 ? 'ok' : 'click');
       if (st.to && (p === 1 ? old.b[st.to] === -1 : old.b[25 - st.to] === 1)) { snd('bad'); this.shell.msg(`${this.nameOf(p)} colpisce una dama!`, '', 1500); }
-      if (s.passed) { this.shell.msg(`${this.nameOf(s.passed.p)}: nessun'altra mossa possibile`, '', 1500); await wait(500); }
+      if (s.passed) { this.shell.msg(`${this.nameOf(s.passed.p)}: nessun'altra mossa possibile`, '', 1500); await wait(500); if (this.s !== s) return; }
     }
     this.busy = false; this.view.setModel(s);
     this.refresh(); this.marks(); this.overlay?.relabel();
@@ -158,7 +162,7 @@ export class BackgammonGame {
     this.shell.thinking(false); this.busy = false;
     const legal = legalTokens(s);
     if (!acts?.length || !legal.includes(acts[0])) acts = [legal[0]];
-    this.cpuRun = true;
+    this.cpuRun = gen;
     try {
       for (let i = 0; i < acts.length; i++) {
         if (gen !== this.gen || !this.shell || this.over) return;
@@ -167,7 +171,7 @@ export class BackgammonGame {
         if (this.over) return;
         if (i < acts.length - 1) await wait(120);
       }
-    } finally { this.cpuRun = false; }
+    } finally { if (this.cpuRun === gen) this.cpuRun = 0; }
     if (gen === this.gen && this.shell && !this.over) this.next();
   }
   // online: the host's token list (src/tavolo/play/netplay.js); end: { resign: colour }
@@ -199,10 +203,21 @@ export class BackgammonGame {
       this.marks();
     }
   }
+  // what Annulla goes back to: one step of the turn in progress, or the whole last turn once it is finished (vs the
+  // computer mine, also after its reply; in two only until the other player rolls)
+  undoTo() {
+    const s = this.s; if (!s || this.net || this.over) return null;
+    if (this.humans[s.turn] && s.phase === 'move' && s.hist.length) return 'step';
+    if (this.cfg.mode === '2p') return s.phase === 'pre' ? beforeTurn(s.moves, 3 - s.turn) : null;
+    return beforeTurn(s.moves, this.me);
+  }
   undo() {
-    const s = this.s; if (!s || this.net || this.over || !this.humans[s.turn] || s.phase !== 'move' || !s.hist.length) { this.shell.msg('Puoi annullare solo le mosse del turno in corso', 'bad'); return; }
-    cancelThinking(); this.gen++; this.busy = false; this.shell.thinking(false); this.sel = null; this.hint = [];
-    undoStep(s); this.view.flush(); this.view.setModel(s); this.refresh(); this.marks(); snd('back');
+    const to = this.undoTo();
+    if (!to) { this.shell.msg('Non c’è ancora niente da annullare', 'bad'); return; }
+    cancelThinking(); this.gen++; this.busy = false; this.shell.thinking(false); this.shell.closeDialog(); this.sel = null; this.hint = [];
+    if (to === 'step') undoStep(this.s); else this.s = replay(to);
+    this.cpuRun = 0;
+    const s = this.s; this.save(); this.view.flush(); this.view.setModel(s); this.refresh(); this.marks(); snd('back');
   }
   nameOf(p) {
     if (this.net) return this.net.name(p - 1);
@@ -234,10 +249,11 @@ export class BackgammonGame {
     this.sideF.innerHTML = `<p class="tv-note">${this.net ? this.net.note() : this.cfg.mode === '2p' ? 'Due giocatori' : `Contro il computer · ${BG_LEVELS[this.level].name}`}<br>${this.cube ? `Posta ×${s.cube}${s.owner ? ` · cubo al giocatore ${s.owner}` : ' · cubo al centro'}` : 'Senza cubo'} · punti ${pips(s, 1)} / ${pips(s, 2)}</p>`;
     const mine = this.turnHuman();
     S.enableTool('roll', mine && s.phase === 'pre'); S.enableTool('double', mine && canDouble(s));
-    S.enableTool('undo', mine && s.phase === 'move' && s.hist.length > 0);
+    S.enableTool('undo', !!this.undoTo());
   }
+  save() { keep('backgammon', this.cfg, this.over, this.s.moves.length > 1 ? this.s.moves : []); }
   finish(r) {
-    this.over = r; this.gen++; cancelThinking(); this.busy = false; this.sel = null; this.shell.thinking(false); this.shell.closeDialog();
+    this.over = r; this.save(); this.gen++; cancelThinking(); this.busy = false; this.sel = null; this.shell.thinking(false); this.shell.closeDialog();
     this.hint = []; this.marks(); this.refresh();
     let title, outcome;
     if (this.net) { outcome = this.net.outcome(r.winner - 1); title = r.kind === 'abbandono' ? (outcome === 'win' ? `${this.net.oppName} abbandona: hai vinto!` : 'Hai abbandonato') : this.net.title(outcome); }

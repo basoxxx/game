@@ -95,7 +95,7 @@
   html body .bh-mark { width: 40px; height: 40px; font-size: 28px; }
   html body .bh-word { font-size: 30px; }
   html body .bh-logo small, html body .bh-logo .lg-eyebrow { display: none; }
-  html body .bh-tabs { width: auto; flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+  html body .bh-tabs { width: auto; flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
   html body .bh-tab { flex: 0 1 170px; min-width: 0; padding: 6px 10px; min-height: 48px; }
   html body .bh-tab b { font-size: 17px; }
   html body .bh-tab small { font-size: 11px; }

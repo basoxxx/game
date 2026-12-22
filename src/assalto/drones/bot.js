@@ -48,7 +48,7 @@ export function botDrone(sys, p, inp) {
   inp.gad = false; inp.gnext = false; inp.my = 0;
   if (S.rules.droneBot) { S.rules.droneBot(S, p, inp); return; }
   if (!sys.gadgets || !p.alive) return;
-  const b = p.bd || (p.bd = { plan: '', t: 0, tgt: -1, wp: null });
+  const b = p.bd || (p.bd = { plan: '', t: 0, tgt: -1, wp: null, from: 18 + S.rng() * 30 });   // no FPV in the opening seconds
   if (p.pilot) {
     const e = sys.set.get(p.pilot);
     if (!e || !e.alive) { p.pilot = 0; return; }
@@ -79,7 +79,7 @@ export function botDrone(sys, p, inp) {
     }
   }
   // FPV on a known, not too close, enemy
-  if (p.gcd[1] <= 0 && known && !br.tgt && S.rng() < 0.4) {
+  if (p.gcd[1] <= 0 && S.t > b.from && known && !br.tgt && S.rng() < 0.4 && !sys.list.some((e) => e.alive && e.cfg.id === 'fpv' && (S.ffa || e.team === p.team))) {
     let q = null, bd = 7;
     for (const c of S.enemies(p)) { const d = Math.hypot(c.x - br.last.x, c.z - br.last.z); if (d < bd) { bd = d; q = c; } }
     const dist = q ? Math.hypot(q.x - p.x, q.z - p.z) : 0;

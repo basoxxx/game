@@ -11,7 +11,7 @@ import { AssaltoHud } from './hud.js';
 import { AssaltoInput } from './input.js';
 import { AssaltoSound } from './sound.js';
 import { AsHost, AsGuest } from './online.js';
-import { WEAPONS, TEAMS, SHOP, skinOf } from './meta.js';
+import { WEAPONS, TEAMS, SHOP, PRIMARIES, skinOf } from './meta.js';
 import { Bot } from './bots.js';
 import { navFor } from './nav.js';
 import { rideInput, rideCamera, rideStop } from './vehicles/client.js';
@@ -64,13 +64,13 @@ export class AssaltoGame {
     const names = this.online?.names || S.players.map((q) => q.name);
     this.hud = new AssaltoHud(root, S, {
       me, names, touchUI: o.touchUI, onPause: () => this.togglePause(), ping: (i) => this.ping(i),
-      onBuy: (id) => { this.pendingBuy = id; }, onCloseBuy: () => this.hud.showBuy(false),
+      onSwap: () => this.toggleBuy(true), onBuy: (id) => this.pick(id), onCloseBuy: () => this.hud.showBuy(false),
     });
     if (DroneHud) this.dhud = new DroneHud(root, S, { me, touchUI: o.touchUI });
     this.input = new AssaltoInput(root, {
       touchUI: o.touchUI, sens: o.sens, padSens: o.padSens, invertY: o.invertY, autoFire: o.autoFire, noLock: o.noLock, melee: !!S.def.melee,
       onPause: () => this.togglePause(), onScore: (on) => this.hud.showBoard(on),
-      onBuy: () => { if (S.rules.canBuy) this.hud.showBuy(!this.hud.buyOn); }, buyOpen: () => this.hud.buyOn,
+      onBuy: () => this.toggleBuy(), buyOpen: () => this.hud.buyOn,
       onUnlock: () => { if (!this.paused && !this.over && !this.hud.buyOn && !this.modal) this.togglePause(true); },
     });
     this.snd = new AssaltoSound(o.sound !== false);
@@ -92,6 +92,13 @@ export class AssaltoGame {
     this.loop = this.loop.bind(this);
     if (!o.manual) this.raf = requestAnimationFrame(this.loop);
     document.activeElement?.blur?.();
+  }
+  // the buy menu (Bomba) or the weapon change (deathmatch)
+  swaps() { const S = this.sim; return !!S.rules.canSwap?.(S); }
+  toggleBuy(on = !this.hud.buyOn) { if (this.sim.rules.canBuy || this.swaps()) this.hud.showBuy(on); }
+  pick(id) {
+    this.pendingBuy = id;
+    if (this.swaps()) { this.want = id; this.hud.want = id; this.hud.showBuy(false); }
   }
   // tests and demos: the local player played by a bot
   autopilot(on = true) {
@@ -148,8 +155,8 @@ export class AssaltoGame {
     this.input.enabled = !this.over && !(this.paused && !this.online);
     this.input.read(rec, dt, { fovK: zoom, cur: p.cur, drone: p.pilot ? (S.drones?.fpvLike(p) ? 'fpv' : 'level') : '', assist: this.o.aimAssist !== false && !p.pilot ? (a, b) => this.assist(a, b) : null });
     if (this.paused || this.over || this.orientBlock) Object.assign(rec, { mx: 0, mz: 0, fire: false, ads: false, jump: false, reload: false, nade: false, use: false, slot: -1, next: 0 });
-    if (this.hud.buyOn && rec.slot >= 0) { const it = SHOP[rec.slot]; if (it) this.pendingBuy = it.id; rec.slot = -1; }
-    if (this.hud.buyOn && !S.rules.canBuy?.(S, p)) this.hud.showBuy(false);
+    if (this.hud.buyOn && rec.slot >= 0) { const it = this.swaps() ? { id: PRIMARIES[rec.slot] } : SHOP[rec.slot]; if (it?.id) this.pick(it.id); rec.slot = -1; }
+    if (this.hud.buyOn && !this.swaps() && !S.rules.canBuy?.(S, p)) this.hud.showBuy(false);
     if (p.bot) { this.yaw = p.yaw; this.pitch = p.pitch; }
     else if (p.alive || p.down) {
       this.yaw = wrapA(this.yaw + this.input.look.dyaw);

@@ -59,7 +59,7 @@ export class Sim {
       ni: -1, surf: 'road', offT: 0, wrongT: 0, lavaT: 0, stuckT: 0, revT: 0, thrAt: -1,
       input: { steer: 0, thr: 0, brk: 0, drift: 0, item: 0, back: 0 }, prevDrift: 0, prevItem: 0,
       steerVis: 0, auto: (d.human ?? -1) < 0,
-      ai: { skill, lane: (this.rand() - 0.5) * 0.9, laneT: 0, itemWait: 0.8 + this.rand() * 2.5, driftWant: 0, cut: null, target: null, noise: this.rand() * 10 },
+      ai: { skill, side: 0, sideT: 0, trickGo: null, lane: (this.rand() - 0.5) * 0.9, laneT: 4 + i, itemWait: 0.8 + this.rand() * 2.5, driftWant: 0, cut: null, target: null, noise: this.rand() * 10 },
       rubber: 1, stats: { items: 0, hitsGiven: 0, hitsTaken: 0, drifts: 0, boosts: 0 },
       probe: {},
     };
@@ -384,6 +384,20 @@ export class Sim {
     for (const o of this.karts) { if (o === k || o.finished) continue; const d = o.dist - k.dist; if (d > 0.5 && d < bd && d < maxD) { bd = d; best = o; } }
     return best;
   }
+  // closest Ricciolo racing up behind kart k and pointed at it: distance in metres (0 = none). Only from
+  // positions and headings, so it also works on an online guest's mirror (HUD warning)
+  threat(k) {
+    let bd = 0;
+    if (k.out || k.finished || k.respawnT > 0) return 0;
+    for (const p of this.proj) {
+      if (p.type !== 'ricciolo' || (p.owner === k.i && !(p.age > 1.5))) continue;
+      const dx = k.x - p.x, dz = k.z - p.z, d = Math.hypot(dx, dz);
+      if (d > 45 || (bd && d > bd)) continue;
+      if (dx * Math.sin(k.h) + dz * Math.cos(k.h) < 0) continue; // in front of the kart: it can be seen
+      if (Math.abs(wrapA(Math.atan2(dx, dz) - p.h)) < (d < 15 ? 0.9 : 0.55)) bd = d;
+    }
+    return bd;
+  }
   magnet(k, dt) {
     const t = this.targetAhead(k, 70);
     if (!t) return;
@@ -598,12 +612,15 @@ export class Sim {
     const inp = k.input, A = k.ai;
     if (this.state === 'count') { inp.thr = k.thrAt >= 0 ? 1 : 0; return; }
     if (this.battle) return this.aiBattle(k, dt);
+    this.aiTraffic(k, dt);
     const W = this.world, main = W.main, skill = A.skill;
     const prog = k.lastP ?? 0, sp = Math.max(0, k.fwd);
-    // lane: own preference, item boxes when empty-handed, dodge oil and bumpers
+    // lane: own preference (it changes now and then), beside a slower kart ahead, item boxes when
+    // empty-handed, dodge oil and bumpers
     A.laneT -= dt;
-    let lane = A.lane;
-    if (!k.item && k.roul <= 0) {
+    if (A.laneT <= 0) { A.lane = (this.rand() - 0.5) * 0.9; A.laneT = 5 + this.rand() * 6; }
+    let lane = A.sideT > 0 ? A.side / (main.w[k.ni] / 2) : A.lane;
+    if (!k.item && k.roul <= 0 && !(A.sideT > 0)) {
       let bd = 45, bl = null;
       for (const b of this.F.boxes) { if (b.t > 0 || b.s == null) continue; let d = b.s - prog; if (d < 0) d += W.len; if (d > 6 && d < bd) { bd = d; bl = b.lat; } }
       if (bl != null) lane = bl / (main.w[k.ni] / 2);
@@ -642,14 +659,22 @@ export class Sim {
     if (Math.abs(ang) > 1.7 && sp < 12) { inp.brk = 1; inp.thr = 0; steer = -steer; }
     // drift through long bends
     const bend = W.bendAhead(prog, 4, 30), now = W.bendAhead(prog, 0, 14);
-    if (!k.drift && !k.air && Math.abs(bend) > 0.62 - skill * 0.15 && sp > 15 && A.driftCool <= 0 && Math.sign(-bend) === Math.sign(steer || -bend)) { inp.drift = 1; if (!k.prevDrift) steer = -Math.sign(bend); }
+    if (!k.drift && !k.air && A.cut == null && Math.abs(bend) > 0.62 - skill * 0.15 && sp > 15 && A.driftCool <= 0 && Math.sign(-bend) === Math.sign(steer || -bend)) { inp.drift = 1; if (!k.prevDrift) steer = -Math.sign(bend); }
     else if (k.drift) {
       const want = skill > 0.75 ? 2 : skill > 0.4 ? 1 : 1;
       inp.drift = (Math.abs(now) > 0.22 && (k.dTier < want || Math.abs(now) > 0.4)) ? 1 : 0;
       if (Math.sign(-now) !== k.drift && Math.abs(now) > 0.2) inp.drift = 0;
+      // turned in too early (counter-steering at the limit, or into a shortcut): let go before leaving the road
+      A.over = steer * k.drift < -0.75 ? (A.over || 0) + dt : 0;
+      if (A.over > 0.22 || A.cut != null) inp.drift = 0;
       if (!inp.drift) A.driftCool = 0.6;
     } else inp.drift = 0;
     A.driftCool = (A.driftCool || 0) - dt;
+    // off a ramp: skilled drivers do the trick (turbo on landing), a moment after take-off
+    if (k.air && k.rampAir && !k.trick) {
+      if (A.trickGo == null) A.trickGo = this.rand() < A.skill * 0.75;
+      if (A.trickGo && k.airT > 0.12 && k.airT < 0.45) inp.drift = k.prevDrift ? 0 : 1;
+    } else if (!k.air) A.trickGo = null;
     // mistakes on low skill
     if (this.rand() < (1 - skill) * 0.004) A.wobbleT = 0.4;
     if (A.wobbleT > 0) { A.wobbleT -= dt; steer += Math.sin(this.t * 13) * 0.6; }
@@ -660,6 +685,21 @@ export class Sim {
     // items
     if (k.item && k.roul <= 0) { A.itemWait -= dt; if (A.itemWait <= 0) this.aiItems(k); }
     inp.item = 0;
+  }
+  // overtaking: a slower kart close ahead in the same lane → pull out to the side with more road and hold
+  // it until past (rivals used to keep one fixed lane for the whole race and drive into the back of others)
+  aiTraffic(k, dt) {
+    const A = k.ai, lat = k.probe.mainLat ?? 0, hw = this.world.main.w[k.ni] / 2;
+    if (A.sideT > 0) { A.sideT -= dt; return; }
+    let best = null, bd = 4 + k.fwd * 0.45;
+    for (const o of this.karts) {
+      if (o === k || o.out || o.respawnT > 0) continue;
+      const d = o.dist - k.dist;
+      if (d > 1.5 && d < bd && Math.abs((o.probe.mainLat ?? 0) - lat) < 2.4 && k.fwd - o.fwd > 0.4) { bd = d; best = o; }
+    }
+    if (!best) return;
+    const ol = best.probe.mainLat ?? 0, dir = Math.abs(ol) > hw * 0.35 ? -Math.sign(ol) : Math.sign(lat - ol) || 1;
+    A.side = clamp(ol + dir * 3.4, -hw * 0.75, hw * 0.75); A.sideT = 0.9 + 0.5 * A.skill;
   }
   aiUse(k, back = false) { k.input.back = back ? 1 : 0; this.useItem(k); k.input.back = 0; k.ai.itemWait = 0.5 + this.rand() * (2.5 - k.ai.skill * 1.5); }
   aiItems(k) {

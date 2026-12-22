@@ -162,7 +162,7 @@
 2|Quale fatto diede il via alla Prima guerra mondiale, nel giugno 1914?|L'attentato di Sarajevo all'arciduca Francesco Ferdinando|L'invasione della Polonia|L'affondamento del Lusitania|La rivoluzione russa|L'Austria-Ungheria dichiarò guerra alla Serbia poco dopo.
 2|In quale anno affondò il Titanic?|1912|1905|1920|1898|Colpì un iceberg nella notte tra il 14 e il 15 aprile.
 3|Quale re di Babilonia è famoso per il suo codice di leggi scolpito su una stele?|Hammurabi|Nabucodonosor|Ciro|Dario|Il codice risale al XVIII secolo a.C.
-2|Di quale re macedone fu allievo il filosofo Aristotele, come precettore?|Alessandro Magno|Filippo II|Pericle|Leonida|Alessandro conquistò un impero che andava dalla Grecia all'India.
+2|Di quale re macedone fu precettore il filosofo Aristotele?|Alessandro Magno|Filippo II|Pericle|Leonida|Alessandro conquistò un impero che andava dalla Grecia all'India.
 3|In quale battaglia del 490 a.C. gli Ateniesi sconfissero i Persiani?|Maratona|Salamina|Platea|Termopili|Un messaggero, secondo la leggenda, corse fino ad Atene per annunciare la vittoria.
 2|Quale re spartano morì alle Termopili nel 480 a.C. con i suoi 300 uomini?|Leonida|Pausania|Agesilao|Licurgo|Gli Spartani rallentarono l'avanzata persiana guidata da Serse.
 3|Quale statista dominò Atene nel V secolo a.C., nell'età d'oro della città?|Pericle|Solone|Temistocle|Clistene|Sotto di lui fu costruito il Partenone.

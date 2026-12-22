@@ -108,13 +108,13 @@ for (const C of VPS) {
       }
       if (a.game === 'torre') {
         s.auto = false; const n0 = s.blocks.length; s.slab.x = s.top.x; key('Space', true); key('Space', false); h.step(1 / 60); out.key = s.blocks.length - n0; // the key drops the slab on the tower
-        if (a.touch) { s.slab.x = s.top.x; const n1 = s.blocks.length; touch('pointerdown', R.width / 2, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2, R.height / 2); out.tap = s.blocks.length - n1; }
+        if (a.touch) { s.slab.x = s.top.x; const n1 = s.blocks.length; touch('pointerdown', R.width / 2, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2, R.height / 2); h.step(1 / 60); out.tap = s.over ? -1 : s.blocks.length - n1; } // (lifting the finger is not a second drop)
         s.auto = true;
       }
       if (a.game === 'vola') {
-        s.auto = false; s.o.god = true; for (let i = 0; i < 25; i++) h.step(1 / 60); const v0 = s.hero.vy; key('Space', true); key('Space', false); h.step(1 / 60); out.key = s.hero.vy - v0;
-        if (a.touch) { for (let i = 0; i < 25; i++) h.step(1 / 60); const v1 = s.hero.vy; touch('pointerdown', R.width / 2, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2, R.height / 2); out.tap = s.hero.vy - v1; }
-        s.o.god = false; s.auto = true;
+        s.auto = false; s.o.god = true; s.pending = false; s.hero.y = s.H * 0.6; s.hero.vy = 0; /* (free fall: from low down it would bounce on the floor) */ for (let i = 0; i < 25; i++) h.step(1 / 60); const v0 = s.hero.vy; key('Space', true); key('Space', false); h.step(1 / 60); out.key = s.hero.vy - v0;
+        if (a.touch) { s.hero.y = s.H * 0.6; s.hero.vy = 0; for (let i = 0; i < 25; i++) h.step(1 / 60); const v1 = s.hero.vy; let flaps = 0; const f0 = s.flap; s.flap = () => { flaps++; f0.call(s); }; touch('pointerdown', R.width / 2, R.height / 2); h.step(1 / 60); touch('pointerup', R.width / 2, R.height / 2); out.tap = s.hero.vy - v1; h.step(1 / 60); delete s.flap; out.flaps = flaps; }
+        s.auto = true; // (god stays on until the pause check: this hand-flown stretch may end inside a gate)
       }
       return out;
     }, { game: g, touch: !!C.touch });
@@ -124,7 +124,7 @@ for (const C of VPS) {
     if (g === 'labirinto' && (inp.want !== '0,-1' || (C.touch && inp.swipe !== '-1,0'))) issues.push(`${C.name} labirinto input ${JSON.stringify(inp)}`);
     if (g === 'disco' && !(inp.key > 2 && inp.upAxis > 2 && (!C.touch || (inp.t0 && inp.t1 && inp.reach < 3)))) issues.push(`${C.name} disco input ${JSON.stringify(inp)}`);
     if (g === 'torre' && (inp.key !== 1 || (C.touch && inp.tap !== 1))) issues.push(`${C.name} torre input ${JSON.stringify(inp)}`);
-    if (g === 'vola' && (!(inp.key > 40) || (C.touch && !(inp.tap > 40)))) issues.push(`${C.name} vola input ${JSON.stringify(inp)}`);
+    if (g === 'vola' && (!(inp.key > 40) || (C.touch && (!(inp.tap > 40) || inp.flaps !== 1)))) issues.push(`${C.name} vola input ${JSON.stringify(inp)}`);
     await page.evaluate(() => { const h = window.__arcade; for (let i = 0; i < 30; i++) h.step(1 / 60); h.render(); });
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${OUT}/${C.name}-${g}-game.png` });
@@ -132,7 +132,7 @@ for (const C of VPS) {
     if (C.name === 'desktop') { await page.keyboard.press('Escape'); await page.waitForTimeout(100); } else await page.evaluate(() => window.__arcade.togglePause(true));
     await page.waitForSelector('.ar-pause', { timeout: 3000 }).catch(() => issues.push(`${C.name} ${g}: no pause`));
     if (g === 'astro') await page.screenshot({ path: `${OUT}/${C.name}-${g}-pause.png` });
-    await page.evaluate(() => window.__arcade.togglePause(false));
+    await page.evaluate(() => { window.__arcade.togglePause(false); window.__arcade.sim.o.god = false; });
     // end the game (both turns when two players alternate)
     const end = await page.evaluate(() => {
       const h = window.__arcade;

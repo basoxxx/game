@@ -49,6 +49,7 @@ const START_R = 3.2;      // radius of the starting land
 const RESPAWN = 3;        // seconds
 export const COMBO_WINDOW = 9; // seconds between two closes that still chain
 export const COMBO_MAX = 5;    // multiplier cap
+export const COMBO_MIN = 10;   // cells: a smaller bite is still land, but neither chains nor breaks the combo
 
 export class Sim {
   // opts: { w, h, seed, obstacles: Uint8Array|null, players: [{ name, human, persona, team, color }],
@@ -217,6 +218,8 @@ export class Sim {
         const L = p.trail.length;
         // brushing the last couple of cells of your own trail (a tight turn) is not a cut
         if (!(L && (p.trail[L - 1] === c || p.trail[L - 2] === c || p.trail[L - 3] === c))) {
+          // back on the very first cell, right at the door of its own land: the loop is closed, not cut
+          if (c === p.trail[0]) { this.capture(p); return; }
           if (p.shield <= 0) { this.kill(p, p, 'self'); return; }
         }
       } else {
@@ -278,7 +281,7 @@ export class Sim {
     p.captured += gained; p.loops++; p.bigLoop = Math.max(p.bigLoop, gained);
     // combo: closing again within COMBO_WINDOW seconds of the last close chains (x1, x2 ... x5); points = cells x multiplier
     let combo = 0, mult = 1, pts = 0;
-    if (gained > 0) {
+    if (gained > 0 && gained < COMBO_MIN) { pts = gained; p.points += pts; } else if (gained > 0) {
       combo = p.comboAt != null && this.t - p.comboAt <= COMBO_WINDOW ? p.combo + 1 : 1;
       mult = Math.min(COMBO_MAX, combo); pts = gained * mult;
       p.combo = combo; p.comboAt = this.t; p.points += pts; p.bestCombo = Math.max(p.bestCombo, combo);
@@ -362,26 +365,61 @@ export class Sim {
   }
 
   // ---------- AI
-  nearestOwn(p, maxR = 40) {
-    const ci = Math.floor(p.x), cj = Math.floor(p.y);
-    for (let r = 1; r <= maxR; r++) {
-      let best = null, bd = 1e9;
-      for (let k = -r; k <= r; k++) for (const [i, j] of [[ci + k, cj - r], [ci + k, cj + r], [ci - r, cj + k], [ci + r, cj + k]]) {
-        if (!this.inside(i, j) || this.own[this.idx(i, j)] !== p.land) continue;
-        const d = Math.hypot(i + 0.5 - p.x, j + 0.5 - p.y); if (d < bd) { bd = d; best = [i + 0.5, j + 0.5]; }
+  // Shortest walk from the head back to its own land that never steps on its own trail (nor through walls): returns
+  // { x, y, d } with a point to steer at (as far along the walk as a straight line can reach) and the walk's length,
+  // or null when the trail has sealed every way home.
+  homePath(p) {
+    const W = this.W, H = this.H, own = this.own, q = this.queue, seen = this.seen, m = ++this.mark, L = p.land, id = p.id, T = p.trail, n = T.length;
+    const prev = this.prev || (this.prev = new Int32Array(W * H));
+    const start = p.cell; if (own[start] === L) return { x: p.x, y: p.y, d: 0 };
+    let qh = 0, qt = 0, hit = -1; q[qt++] = start; seen[start] = m; prev[start] = -1;
+    while (qh < qt && hit < 0) {
+      const c = q[qh++], i = c % W, j = (c / W) | 0;
+      for (let k = 0; k < 4; k++) {
+        const x = i + (k === 0 ? 1 : k === 1 ? -1 : 0), y = j + (k === 2 ? 1 : k === 3 ? -1 : 0);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const e = y * W + x; if (seen[e] === m || own[e] === OBST) continue;
+        if (this.trail[e] === id && e !== T[n - 2] && e !== T[n - 3]) continue;
+        seen[e] = m; prev[e] = c; q[qt++] = e;
+        if (own[e] === L) { hit = e; break; }
       }
-      if (best) return { x: best[0], y: best[1], d: bd };
     }
-    return null;
+    if (hit < 0) return null;
+    let d = 0; const way = this._way || (this._way = []); way.length = 0;
+    for (let c = hit; c >= 0; c = prev[c]) { way.push(c); d++; }
+    // string pulling: the farthest point of the walk in plain sight
+    let g = way[Math.max(0, way.length - 2)];
+    for (let k = 0; k < way.length - 1; k += way.length > 40 ? 3 : 1) {
+      if (way.length - k > 26) continue;
+      const c = way[k]; if (this.sight(p, (c % W) + 0.5, ((c / W) | 0) + 0.5)) { g = c; break; }
+    }
+    return { x: (g % W) + 0.5, y: ((g / W) | 0) + 0.5, d: Math.max(1, d * 0.85) };
   }
-  // how many cells straight ahead are safe (no wall/obstacle, no own trail) up to n
-  clear(p, ang, n) {
-    const dx = Math.cos(ang), dy = Math.sin(ang);
+  // a straight line free of walls and of the player's own trail
+  sight(p, x, y) {
+    const dx = x - p.x, dy = y - p.y, n = Math.ceil(Math.hypot(dx, dy) / 0.45);
+    let i = Math.floor(p.x), j = Math.floor(p.y);
     for (let s = 1; s <= n; s++) {
-      const i = Math.floor(p.x + dx * s * 0.9), j = Math.floor(p.y + dy * s * 0.9);
-      if (this.solid(i, j)) return s - 1;
-      const c = this.idx(i, j);
-      if (this.trail[c] === p.id && !p.trail.slice(-3).includes(c)) return s - 1;
+      const u = Math.floor(p.x + (dx * s) / n), w = Math.floor(p.y + (dy * s) / n);
+      if (this.blocked(p, u, w) || (u !== i && w !== j && (this.blocked(p, u, j) || this.blocked(p, i, w)))) return false; // corners count: the vehicle really crosses one of the two cells
+      i = u; j = w;
+    }
+    return true;
+  }
+  // a wall, or a cell of the player's own trail that is not right behind the head
+  blocked(p, i, j) {
+    if (this.solid(i, j)) return true;
+    const c = this.idx(i, j); if (this.trail[c] !== p.id) return false;
+    const T = p.trail, n = T.length; return c !== T[n - 1] && c !== T[n - 2] && c !== T[n - 3];
+  }
+  // drives the real motion (same turn rate, same speed) toward a heading for n little steps: how many are safe
+  probe(p, want, n) {
+    const v = SPEED * (p.turbo > 0 ? 1.45 : 1) * this.lvl.speed, h = 0.45 / v, tr = TURN * h; let x = p.x, y = p.y, a = p.ang;
+    for (let s = 1; s <= n; s++) {
+      let d = want - a; d = Math.atan2(Math.sin(d), Math.cos(d)); a += d > tr ? tr : d < -tr ? -tr : d;
+      const i = Math.floor(x), j = Math.floor(y); x += Math.cos(a) * 0.45; y += Math.sin(a) * 0.45;
+      const u = Math.floor(x), w = Math.floor(y);
+      if (this.blocked(p, u, w) || (u !== i && w !== j && (this.blocked(p, u, j) || this.blocked(p, i, w)))) return s - 1;
     }
     return n;
   }
@@ -397,72 +435,86 @@ export class Sim {
   }
   think(p, dt) {
     const A = p.ai, L = this.lvl, per = PERSONAS[p.persona];
-    A.think -= dt; if (A.think > 0 && !(p.out && this.clear(p, p.ang, 2) < 2)) return; A.think = L.react * (0.7 + this.rand() * 0.6);
-    const own = this.own[p.cell] === p.land;
+    A.think -= dt;
+    // a wall or its own trail right ahead: the sharper ones look again at once instead of waiting for the next thought
+    if (A.think > 0 && !(p.out && A.think < L.react * L.aim && this.probe(p, p.want, 4) < 4)) return;
+    A.think = L.react * (0.7 + this.rand() * 0.6);
+    const own = this.own[p.cell] === p.land, n = p.trail.length;
     let goal = null;
+    const home = n ? this.homePath(p) || { x: p.x + Math.cos(p.ang) * 6, y: p.y + Math.sin(p.ang) * 6, d: 1 } : null;
     // threat: closest foe head to any of my trail cells, against my way home
-    if (p.trail.length) {
-      const home = this.nearestOwn(p, 90) || { x: p.x, y: p.y, d: 0 };
-      let threat = 1e9;
+    if (n) {
+      let threat = 1e9, rx = 0, ry = 0, rival = 1e9;
       for (const q of this.players) {
         if (!q.alive || !this.foe(p, q) || q.frozen > 0) continue;
-        for (let k = 0; k < p.trail.length; k += 3) { const c = p.trail[k]; threat = Math.min(threat, Math.hypot(q.x - (c % this.W) - 0.5, q.y - ((c / this.W) | 0) - 0.5)); }
-        threat = Math.min(threat, Math.hypot(q.x - p.x, q.y - p.y));
+        for (let k = 0; k < n; k += 3) { const c = p.trail[k]; threat = Math.min(threat, Math.hypot(q.x - (c % this.W) - 0.5, q.y - ((c / this.W) | 0) - 0.5)); }
+        const d = Math.hypot(q.x - p.x, q.y - p.y); threat = Math.min(threat, d);
+        // someone who wins a head-on with me (at home, or with a shorter trail)
+        if ((!q.out || q.trail.length <= n) && d < rival) { rival = d; rx = q.x; ry = q.y; }
       }
       const margin = 3 + (1 - per.risk) * 8;
       if (p.shield <= 0 && threat * L.sense < home.d * 1.05 + margin) A.plan = { ret: true };
-      if (p.trail.length > per.maxTrail) A.plan = { ret: true };
+      if (n > per.maxTrail || home.d > per.maxTrail * 0.6) A.plan = { ret: true };
       if (A.plan?.ret) goal = home;
+      // dodge the head-on it would lose, unless home is closer
+      if (p.shield <= 0 && rival < 4.5 && rival < home.d + 1 && this.rand() < L.aim) goal = { x: p.x * 2 - rx + (home.x - p.x) * 0.5, y: p.y * 2 - ry + (home.y - p.y) * 0.5 };
     }
     // hunting: a foe out of its land with a trail I can reach before it gets home
     if (!goal && this.rand() < per.hunt * L.aim) {
       let best = null, bd = 18 + per.hunt * 14;
       for (const q of this.players) {
         if (!q.alive || !this.foe(p, q) || !q.trail.length || q.shield > 0) continue;
+        const far = q.human ? 0.7 : 1.8; // rivals pick on the players: between themselves only the easy cuts tempt them, so some get to grow big
         for (let k = 0; k < q.trail.length; k += 2) {
-          const c = q.trail[k], x = (c % this.W) + 0.5, y = ((c / this.W) | 0) + 0.5, d = Math.hypot(x - p.x, y - p.y);
+          const c = q.trail[k], x = (c % this.W) + 0.5, y = ((c / this.W) | 0) + 0.5, d = Math.hypot(x - p.x, y - p.y) * far;
           if (d < bd) { bd = d; best = { x, y }; }
         }
       }
-      if (best && (!p.trail.length || p.trail.length < per.maxTrail * 0.5)) goal = best;
+      if (best && (!n || n < per.maxTrail * 0.5)) goal = best;
     }
     if (!goal) {
       if (!A.plan || A.plan.ret) {
-        if (A.plan?.ret && p.trail.length) goal = this.nearestOwn(p, 90);
+        if (A.plan?.ret && n) goal = home;
         else if (own) {
           // pick a direction toward open land and plan a rectangle: out, sideways, home
           let ba = p.ang, bs = -1;
           for (let k = 0; k < 12; k++) {
-            const a = (k / 12) * Math.PI * 2, s = this.openness(p, a, 16) + this.clear(p, a, 6) * 0.5 + this.rand() * 3;
+            const a = (k / 12) * Math.PI * 2, cx = Math.cos(a), cy = Math.sin(a);
+            let s = this.openness(p, a, 24) + this.probe(p, a, 12) * 0.25 + this.rand() * 3;
+            // not toward a rival's nose: a bite taken under its eyes ends in a cut trail
+            for (const q of this.players) {
+              if (!q.alive || !this.foe(p, q)) continue;
+              const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
+              if (d < 26) s -= Math.max(0, (dx * cx + dy * cy) / d + 0.35) * (1 - d / 26) * (q.human ? 3 : 6) * L.aim * (1.2 - per.risk * 0.7);
+            }
             if (s > bs) { bs = s; ba = a; }
           }
-          const len = per.loop[0] + this.rand() * (per.loop[1] - per.loop[0]);
+          // the more land it holds, the longer the sides of the next bite
+          const big = 1 + Math.min(1, this.share(p.land) * 5) * L.aim * 0.8;
+          const len = (per.loop[0] + this.rand() * (per.loop[1] - per.loop[0])) * big;
           const side = this.rand() < 0.5 ? 1 : -1;
-          A.plan = { legs: [[ba, len], [ba + side * Math.PI / 2, len * (0.6 + this.rand() * 0.6)], [ba + side * Math.PI, len * 0.8]], i: 0, sx: p.x, sy: p.y, home: true };
+          A.plan = { legs: [[ba, len * (0.6 + this.rand() * 0.4)], [ba + side * Math.PI / 2, len * (0.7 + this.rand() * 0.6)]], i: 0, sx: p.x, sy: p.y };
         } else A.plan = { ret: true };
       }
       if (A.plan && !A.plan.ret && A.plan.legs) {
-        const P = A.plan, leg = P.legs[P.i];
+        const P = A.plan;
         // inside our land the first leg only starts counting once we leave it
         if (own && P.i === 0) { P.sx = p.x; P.sy = p.y; }
-        const done = Math.hypot(p.x - P.sx, p.y - P.sy) >= leg[1];
-        if (done) { P.i++; P.sx = p.x; P.sy = p.y; if (P.i >= P.legs.length) A.plan = { ret: true }; }
+        if (Math.hypot(p.x - P.sx, p.y - P.sy) >= P.legs[P.i][1]) { P.i++; P.sx = p.x; P.sy = p.y; if (P.i >= P.legs.length) A.plan = { ret: true }; }
         if (A.plan.legs) { const a = A.plan.legs[A.plan.i][0]; goal = { x: p.x + Math.cos(a) * 10, y: p.y + Math.sin(a) * 10 }; }
-        else goal = this.nearestOwn(p);
-        if (!p.trail.length && !own) { /* lost: straight home */ goal = this.nearestOwn(p) || goal; }
+        else goal = home;
       }
-      if (A.plan?.ret && !p.trail.length && own) A.plan = null;
+      if (A.plan?.ret && !n && own) A.plan = null;
     }
     if (!goal) goal = { x: this.W / 2, y: this.H / 2 };
     let want = Math.atan2(goal.y - p.y, goal.x - p.x);
-    // local avoidance: the clear heading closest to the wanted one (and cheapest to turn to)
-    const look = 4 + Math.round(this.speedOf(p) * 0.35);
-    if (this.clear(p, want, look) < look) {
+    // local avoidance: the safe heading closest to the wanted one (and cheapest to turn to)
+    const look = 6 + Math.round(12 * L.aim);
+    if (this.probe(p, want, look) < look) {
       let bs = -1e9, best = want;
       for (let k = 0; k < 24; k++) {
-        const a = want + ((k < 12 ? k : k - 24) * Math.PI) / 12, c = this.clear(p, a, 12);
-        const turn = Math.abs(Math.atan2(Math.sin(a - p.ang), Math.cos(a - p.ang)));
-        const sc = Math.min(c, look + 2) * 3 + Math.cos(a - want) * 5 - turn * 2;
+        const a = want + ((k < 12 ? k : k - 24) * Math.PI) / 12, c = this.probe(p, a, look);
+        const sc = c * 1.6 + Math.cos(a - want) * 4 + Math.cos(a - p.ang) * 1.5;
         if (sc > bs) { bs = sc; best = a; }
       }
       want = best;

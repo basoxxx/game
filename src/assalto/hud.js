@@ -3,7 +3,7 @@
 // round, rotating radar (allies always, enemies when they make noise), banners, plant / defuse / revive
 // progress, context prompts, sniper scope, Tab scoreboard, the Bomba buy menu, ally markers, mode panel.
 // Writes to the DOM only when a value changes.
-import { WEAPONS, TEAMS, FFA_COLORS, SHOP, GRENADES, MODES } from './meta.js';
+import { WEAPONS, TEAMS, FFA_COLORS, SHOP, PRIMARIES, GRENADES, MODES } from './meta.js';
 import { esc } from '../ui/dom.js';
 
 const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -26,20 +26,22 @@ export class AssaltoHud {
       <div class="as-feed"></div>
       <div class="as-vit"><div class="as-hp"><i></i><b></b></div><div class="as-ar"><i></i><b></b></div><div class="as-money"></div></div>
       <div class="as-ammo"><div class="as-wn"></div><div class="as-mag"><b></b><span></span></div><div class="as-nades"></div></div>
+      <div class="as-kp"></div>
       <div class="as-prompt"></div>
       <div class="as-prog"><i></i><span></span></div>
       <div class="as-banner"><b></b><span></span></div>
-      <div class="as-dead"><b></b><span></span></div>
+      <div class="as-dead"><b></b><span></span><button class="as-swap" type="button" hidden></button></div>
       <div class="as-mpanel"></div>
       <div class="as-board" role="dialog" aria-label="Classifica"></div>
       <div class="as-buy" role="dialog" aria-label="Acquisti"></div>
       ${o.touchUI ? '<button class="as-pausebtn" aria-label="Pausa">II</button><button class="as-boardbtn" aria-label="Classifica">≡</button>' : ''}`;
     root.appendChild(el);
     const q = (s) => el.querySelector(s);
-    this.E = { xh: q('.as-xh'), hm: q('.as-hm'), dmg: q('.as-dmg'), scope: q('.as-scope'), top: q('.as-top'), scA: q('.as-sc.a'), scB: q('.as-sc.b'), clock: q('.as-clock'), radar: q('.as-radar'), feed: q('.as-feed'), hp: q('.as-hp'), ar: q('.as-ar'), money: q('.as-money'), wn: q('.as-wn'), mag: q('.as-mag'), nades: q('.as-nades'), prompt: q('.as-prompt'), prog: q('.as-prog'), banner: q('.as-banner'), dead: q('.as-dead'), board: q('.as-board'), buy: q('.as-buy'), tags: q('.as-tags'), mpanel: q('.as-mpanel') };
+    this.E = { xh: q('.as-xh'), hm: q('.as-hm'), dmg: q('.as-dmg'), scope: q('.as-scope'), top: q('.as-top'), scA: q('.as-sc.a'), scB: q('.as-sc.b'), clock: q('.as-clock'), radar: q('.as-radar'), feed: q('.as-feed'), hp: q('.as-hp'), ar: q('.as-ar'), money: q('.as-money'), wn: q('.as-wn'), mag: q('.as-mag'), nades: q('.as-nades'), prompt: q('.as-prompt'), prog: q('.as-prog'), banner: q('.as-banner'), dead: q('.as-dead'), swap: q('.as-swap'), kp: q('.as-kp'), board: q('.as-board'), buy: q('.as-buy'), tags: q('.as-tags'), mpanel: q('.as-mpanel') };
     this.rc = this.E.radar.getContext('2d');
     q('.as-pausebtn')?.addEventListener('click', () => o.onPause?.());
     q('.as-boardbtn')?.addEventListener('click', () => this.showBoard(!this.boardOn));
+    this.E.swap.addEventListener('click', () => o.onSwap?.());
     this.E.buy.addEventListener('click', (e) => { const b = e.target.closest('[data-buy]'); if (b) o.onBuy?.(b.dataset.buy); if (e.target.closest('[data-close]')) o.onCloseBuy?.(); });
     this.mapImg = this.radarMap();
   }
@@ -68,7 +70,14 @@ export class AssaltoHud {
     this.E.feed.prepend(row);
     while (this.E.feed.children.length > 5) this.E.feed.lastChild.remove();
     setTimeout(() => row.classList.add('old'), 5000); setTimeout(() => row.remove(), 6000);
-    void S;
+    if (e.p === this.me && e.v !== this.me) this.killPop(e);
+  }
+  // confirmation under the crosshair; eliminations within 4 s of each other are counted together
+  killPop(e) {
+    const now = this.sim.t, chain = this.chain = this.chain && now - this.chain.t < 4 ? { n: this.chain.n + 1, t: now } : { n: 1, t: now };
+    const el = this.E.kp, multi = ['', '', 'Doppietta', 'Tripletta', 'Poker', 'Cinquina'][Math.min(5, chain.n)];
+    el.innerHTML = `${multi ? `<em>${multi}!</em>` : ''}<span>${e.head ? '◉ ' : ''}Eliminato <b style="color:${this.color(e.v)}">${esc(this.name(e.v))}</b></span>`;
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   }
   banner(title, sub = '', cls = '', t = 2) {
     const b = this.E.banner; b.className = `as-banner on ${cls}`; b.querySelector('b').textContent = title; b.querySelector('span').textContent = sub;
@@ -123,6 +132,8 @@ export class AssaltoHud {
     this.set('dead', E.dead.querySelector('b'), !p.alive && !p.down ? 'Sei uscito di scena' : p.down ? 'A terra!' : '');
     this.set('dead2', E.dead.querySelector('span'), p.down ? 'Aspetta un compagno: ti rialza tenendo E vicino a te' : deadTxt);
     this.cls('dead', E.dead, 'on', !p.alive);
+    const sw = !p.alive && !p.down && S.rules.canSwap?.(S) ? `${this.o.touchUI ? '' : '[B] '}Cambia arma · ${WNAME(this.want || p.want)}` : '';
+    if (this.cache.sw !== sw) { this.cache.sw = sw; E.swap.hidden = !sw; E.swap.textContent = sw; }
     // radar
     this.radarT = (this.radarT || 0) - dt; if (this.radarT <= 0) { this.radarT = 0.066; this.radar(ctx); }
     // ally markers
@@ -209,12 +220,14 @@ export class AssaltoHud {
   tags(ctx) {
     const S = this.sim, V = ctx.view, p = S.players[this.me]; if (!V) return;
     let h = '';
-    const o = {};
-    for (const q of S.players) {
+    const o = {}, used = [];   // names that would cover another one are left out (the nearer mate keeps it)
+    const mates = S.ffa ? [] : [...S.players].sort((a, b) => Math.hypot(a.x - ctx.cam.x, a.z - ctx.cam.z) - Math.hypot(b.x - ctx.cam.x, b.z - ctx.cam.z));
+    for (const q of mates) {
       if (q === p || !q.alive || S.ffa || q.team !== p.team) continue;
       const pt = V.project(q.x, q.y + q.h + 0.45, q.z, o); if (!pt) continue;
       const d = Math.hypot(q.x - ctx.cam.x, q.z - ctx.cam.z);
-      h += `<i style="left:${pt.x.toFixed(0)}px;top:${pt.y.toFixed(0)}px;--c:${this.color(q.i)}"><b>${d < 25 ? esc(this.name(q.i)) : ''}</b></i>`;
+      const show = d < 25 && !used.some((u) => Math.abs(u[0] - pt.x) < 90 && Math.abs(u[1] - pt.y) < 16); if (show) used.push([pt.x, pt.y]);
+      h += `<i style="left:${pt.x.toFixed(0)}px;top:${pt.y.toFixed(0)}px;--c:${this.color(q.i)}"><b>${show ? esc(this.name(q.i)) : ''}</b></i>`;
     }
     for (const t of ctx.tagExtra || []) { const pt = V.project(t.x, t.y, t.z, o); if (pt) h += `<i class="${t.cls || ''}" style="left:${pt.x.toFixed(0)}px;top:${pt.y.toFixed(0)}px;--c:${t.c}"><b>${esc(t.label || '')}</b></i>`; }
     if (this.cache.tags !== h) { this.cache.tags = h; this.E.tags.innerHTML = h; }
@@ -231,6 +244,12 @@ export class AssaltoHud {
   }
   buyMenu(force) {
     const S = this.sim, p = S.players[this.me];
+    if (S.rules.canSwap) {
+      const cur = this.want || p.want, now = p.alive && (S.state === 'warm' || p.inv > 0);
+      const html = `<div class="as-buy-h"><b>Cambia arma</b><span>${now ? 'La prendi subito' : 'La avrai al prossimo rientro'}</span><button class="btn sm" data-close="1">Chiudi${this.o.touchUI ? '' : ' (B)'}</button></div><div class="as-buy-g">${PRIMARIES.map((id, k) => `<button data-buy="${id}" class="${cur === id ? 'own' : ''}"><kbd>${k + 1}</kbd><b>${esc(WEAPONS[id].name)}</b><span>${esc(WEAPONS[id].kind)}</span></button>`).join('')}</div>`;
+      if (force || this.cache.buy !== html) { this.cache.buy = html; this.E.buy.innerHTML = html; }
+      return;
+    }
     const can = S.rules.canBuy?.(S, p);
     const items = SHOP.map((it, k) => {
       const owned = (it.id === 'armour' && p.armour >= 100) || (it.id === 'frag' && p.frags >= 1) || (it.id === 'smoke' && p.smokes >= 1) || p.guns[0]?.id === it.id;

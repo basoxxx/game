@@ -13,6 +13,7 @@ import { hubOwnGL, hubMoods } from './hub/registry.js';
 import { applyAccessibility } from './ui/a11y.js';
 import { onScreen } from './platform/progress.js';
 import { setWakeLock } from './platform/wakelock.js';
+import { watchStart, unwatchStart } from './platform/startfab.js';
 
 const screens = {};
 const PHONE = window.matchMedia('(max-width: 760px)'); // same breakpoint as the phone shell in v5.css
@@ -229,6 +230,7 @@ export const App = {
     this.cur = id; this.params = params;
     // platform: XP for entering a game screen (once per entry), and no screen dimming inside a game
     const gid = onScreen(id);
+    this._menuFab = !!gid && gid !== 'apex';
     setWakeLock(!!gid && gid !== 'apex' || id === 'weekend' || id === 'rally');
     this.closeModal();
     document.querySelector('.coach')?.remove();
@@ -285,6 +287,7 @@ export const App = {
     // phone width: the sidebar is a sideways tab strip, keep the current section in view
     if (!s.full && PHONE.matches) this.root.querySelector('.sidebar .nav.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     try { s.mount?.(this.root, this.params); } catch (e) { console.warn('[apex] mount', this.cur, e); this.crash(e); }
+    if (this._menuFab) watchStart(this.root); else unwatchStart();
     if (!same) { try { maybeTour(this.cur); } catch (e) { console.warn(e); } }
     if (st?._toast) { this.toast(st._toast.title, st._toast.text, 'good'); sfx.win(); st._toast = null; }
     if (st?._levelUp) { this.toast(`Livello manager ${st._levelUp}!`, 'Hai ottenuto un punto abilità: spendilo in Carriera.', 'good'); sfx.levelup(); st._levelUp = null; }

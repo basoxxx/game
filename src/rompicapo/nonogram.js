@@ -120,3 +120,29 @@ export function satisfies(cur, n, rows, cols) {
 }
 // is one line of the player's board already matching its clue (for dimming the numbers)
 export const lineDone = (cells, clue) => { const a = lineClue(cells.map((v) => (v === 1 ? 1 : 0))); return a.length === clue.length && a.every((v, i) => v === clue[i]); };
+// The next step for a hint: a wrongly filled cell to clear, else a filled cell that one row or column proves
+// from what is already certain on the board. cur: 1 = filled, 2 = X, 0 = empty. Returns { i, wrong, line } where
+// line is { row } or { col } (null when no single line proves anything yet), or null on a finished board.
+export function nextHint(cur, puz) {
+  const { n, grid, rows, cols } = puz;
+  for (let i = 0; i < n * n; i++) if (cur[i] === 1 && !grid[i]) return { i, wrong: true, line: null };
+  // an X on a cell that must be filled counts as unknown
+  const at = (i) => (cur[i] === 1 ? 1 : cur[i] === 2 && !grid[i] ? 0 : -1);
+  let best = null;
+  for (let k = 0; k < 2 * n; k++) {
+    const row = k < n, idx = Array.from({ length: n }, (_, j) => (row ? k * n + j : j * n + (k - n)));
+    const o = solveLine(row ? rows[k] : cols[k - n], idx.map(at)); if (!o) continue;
+    const got = idx.filter((i, j) => o[j] === 1 && cur[i] !== 1);
+    if (got.length && (!best || got.length > best.got.length)) best = { got, line: row ? { row: k } : { col: k - n } };
+  }
+  if (best) return { i: best.got[0], wrong: false, line: best.line };
+  // nothing filled is proved without the X marks: go by the empties the logic finds first
+  const g = new Int8Array(n * n); for (let i = 0; i < n * n; i++) g[i] = at(i);
+  for (let pass = 0; pass < 2 * n; pass++) for (let k = 0; k < 2 * n; k++) {
+    const row = k < n, idx = Array.from({ length: n }, (_, j) => (row ? k * n + j : j * n + (k - n)));
+    const o = solveLine(row ? rows[k] : cols[k - n], idx.map((i) => g[i])); if (!o) continue;
+    for (let j = 0; j < n; j++) { if (o[j] === 1 && cur[idx[j]] !== 1) return { i: idx[j], wrong: false, line: row ? { row: k } : { col: k - n } }; if (o[j] !== -1) g[idx[j]] = o[j]; }
+  }
+  const i = grid.findIndex((v, k) => v && cur[k] !== 1);
+  return i < 0 ? null : { i, wrong: false, line: null };
+}

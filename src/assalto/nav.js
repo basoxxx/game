@@ -85,14 +85,25 @@ export class Nav {
     this.heap = new Int32Array(n * 8 + 16);
   }
   colOf(x, z) { const gx = Math.floor(x / SP), gz = Math.floor(z / SP); return gx < 0 || gz < 0 || gx >= this.cols || gz >= this.rows ? null : this.col[gz * this.cols + gx]; }
-  nearest(x, y, z, rad = 3) {
+  // the nodes a player can walk to from the spawns (gates count as open): desk tops and wall tops are nodes too, and
+  // a goal snapped onto one has no path
+  reach() {
+    if (this.main) return this.main;
+    const R = new Uint8Array(this.n), q = [];
+    for (const s of [...(this.map?.spawns || []).flat(), ...(this.map?.ffa || [])]) { const k = this.nearest(s[0], s[3] ?? 0, s[1]); if (k >= 0 && !R[k]) { R[k] = 1; q.push(k); } }
+    while (q.length) { const A = this.adj[q.pop()]; for (let j = 0; j < A.length; j += 4) if (!R[A[j]]) { R[A[j]] = 1; q.push(A[j]); } }
+    if (!R.includes(1)) R.fill(1);
+    return (this.main = R);
+  }
+  nearest(x, y, z, rad = 3, walk = false) {
+    const M = walk ? this.reach() : null;
     let best = -1, bd = 1e9;
     const gx = Math.floor(x / SP), gz = Math.floor(z / SP);
     for (let r = 0; r <= rad; r++) {
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
         const c = this.colOf((gx + dx + 0.5) * SP, (gz + dz + 0.5) * SP); if (!c) continue;
-        for (const k of c) { const dyv = this.y[k] - y; const d = Math.hypot(this.x[k] - x, this.z[k] - z) + (dyv > 0.6 ? dyv * 4 : Math.abs(dyv) * 1.5); if (d < bd) { bd = d; best = k; } }
+        for (const k of c) { if (M && !M[k]) continue; const dyv = this.y[k] - y; const d = Math.hypot(this.x[k] - x, this.z[k] - z) + (dyv > 0.6 ? dyv * 4 : Math.abs(dyv) * 1.5); if (d < bd) { bd = d; best = k; } }
       }
       if (best >= 0 && r >= 1) break;
     }

@@ -43,7 +43,7 @@ export default makeSolitaire(E, meta, {
 <li>Si possono spostare insieme più carte solo se formano una scala <b>dello stesso seme</b>.</li>
 <li>In una colonna vuota va qualsiasi carta o scala.</li>
 <li>Quando in cima a una colonna resta una carta coperta, si gira.</li>
-<li>Tocca il mazzo per distribuire una carta su ogni colonna: si può solo se nessuna colonna è vuota.</li></ul>
+<li>Tocca il mazzo per distribuire una carta su ogni colonna: si può solo se nessuna colonna è vuota (o se sul tavolo restano meno di dieci carte).</li></ul>
 <h3>Comandi</h3><p>Trascina le carte o <b>toccale</b>: vanno da sole sulla scala migliore (prima sullo stesso seme). <b>Suggerimento</b> esplora le mosse in avanti e propone la più promettente; <b>Annulla</b> non ha limiti.</p>
 <h3>Punteggio</h3><p>Si parte da 500: −1 per ogni mossa (anche le distribuzioni), +100 per ogni scala completata.</p>
 <h3>Partite</h3><p>Ogni partita ha un numero (sempre la stessa mescolata). <b>Del giorno</b>: la stessa partita per tutti, cambia a mezzanotte.</p>`,

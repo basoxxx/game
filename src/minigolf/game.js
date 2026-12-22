@@ -50,7 +50,7 @@ export class MinigolfGame {
     const loop = (now) => {
       if (this.dead) return;
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+      const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000)); this.last = Math.max(this.last, now); // the first frame can be stamped before start() ended
       if (!this.manual) { if (!this.paused || this.net) this.advance(dt); this.pollPad(dt); this.render(dt); this.guard.tick(); }
     };
     this.raf = requestAnimationFrame(loop);
@@ -260,7 +260,8 @@ export class MinigolfGame {
     for (const q of [...this.queue]) { q.t -= dt; if (q.t <= 0) { this.queue.splice(this.queue.indexOf(q), 1); q.f(); } }
     if (this.replay) { this.stepReplay(dt); return; }
     if (this.ghost) this.stepGhost(dt);
-    this.acc = (this.acc || 0) + dt;
+    // a long glide (ice, belts) runs at double speed after a while: same steps, less waiting
+    this.acc = (this.acc || 0) + dt * (this.phase === 'moving' && this.sim.shotT > 5 ? 2 : 1);
     while (this.acc >= DT) {
       this.acc -= DT;
       this.sim.step();
@@ -651,7 +652,7 @@ export class MinigolfGame {
         <div class="mg-btns"><button class="mg-ib ${this.cam.mode === 'overview' ? 'on' : ''}" data-mg="overview" aria-label="Panoramica (Tab)" title="Panoramica (Tab)"><svg viewBox="0 0 24 24"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button class="mg-ib" data-mg="pause" aria-label="Pausa (Esc)" title="Pausa (Esc)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3"/></svg></button></div>
       </div>
       ${this.phase === 'intro' ? '<button class="mg-skip" data-mg="skip">Salta il volo <kbd>Spazio</kbd></button>' : ''}
-      <div class="mg-bottom ${this.phase === 'aim' && this.mine() ? '' : 'idle'}"><div class="mg-pow"><i></i><span></span></div><div class="mg-hint">${this.hint()}</div><button class="mg-shoot" data-mg="shoot" aria-label="Tira (Spazio)">Tira</button></div>`;
+      <div class="mg-bottom ${this.phase === 'aim' && this.mine() ? '' : 'idle'} ${this.hi === 0 && !P.strokes ? 'first' : ''}"><div class="mg-pow"><i></i><span></span></div><div class="mg-hint">${this.hint()}</div><button class="mg-shoot" data-mg="shoot" aria-label="Tira (Spazio)">Tira</button></div>`;
     this.drawPower();
   }
   hint() {

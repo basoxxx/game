@@ -176,6 +176,8 @@ export class RafficaSim {
     if (this.A.round) { const R = this.A.round, b = x * dx + y * dy, c = x * x + y * y - R * R, disc = b * b - c; if (disc >= 0) { const t = -b + Math.sqrt(disc); if (t > 0 && t < best) best = t; } }
     return best;
   }
+  // no wall between (x, y) and something of radius r at (tx, ty)
+  sees(x, y, tx, ty, r = 0) { const dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy); return d < 1e-6 || this.ray(x, y, dx / d, dy / d, d) >= d - r; }
   // squared distance from a point to a segment (x, y) + (dx, dy) * [0, len]
   segD2(px, py, x, y, dx, dy, len) { let t = (px - x) * dx + (py - y) * dy; t = t < 0 ? 0 : t > len ? len : t; const ex = x + dx * t - px, ey = y + dy * t - py; return ex * ex + ey * ey; }
 
@@ -232,7 +234,8 @@ export class RafficaSim {
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) for (let i = this.head[r * this.hcols + c]; i >= 0; i = this.next[i]) this.nb[n++] = i;
     return n;
   }
-  nearestEnemy(x, y, max, cone = null) {
+  // the nearest Guasto (inside the cone, if any); see = only those no wall hides
+  nearestEnemy(x, y, max, cone = null, see = false) {
     let best = -1, bd = max * max;
     const n = this.near(x, y, max);
     for (let j = 0; j < n; j++) {
@@ -240,6 +243,7 @@ export class RafficaSim {
       const dx = e.x - x, dy = e.y - y, d2 = dx * dx + dy * dy;
       if (d2 >= bd) continue;
       if (cone && (dx * cone[0] + dy * cone[1]) < Math.sqrt(d2) * cone[2]) continue;
+      if (see && !this.sees(x, y, e.x, e.y, e.r)) continue;
       bd = d2; best = e.i;
     }
     return best;
@@ -568,9 +572,12 @@ export class RafficaSim {
     }
   }
   autoTarget(p, max, cone) {
-    const B = this.boss;
-    let best = this.nearestEnemy(p.x, p.y, max, cone), tx = 0, ty = 0;
+    // a target in the open comes first: only drones and the arc reach behind the walls
+    const B = this.boss, id = this.weapon(p).id, walls = id !== 'droni' && id !== 'arco';
+    let best = walls ? this.nearestEnemy(p.x, p.y, max, cone, true) : -1, tx = 0, ty = 0;
+    const open = best >= 0; if (!open) best = this.nearestEnemy(p.x, p.y, max, cone);
     if (best >= 0) { tx = this.E[best].x; ty = this.E[best].y; }
+    if (B && B.hp > 0 && B.vis && walls && !open && best >= 0 && Math.hypot(B.x - p.x, B.y - p.y) < max + B.r && this.sees(p.x, p.y, B.x, B.y, B.r)) best = -1; // the boss in sight beats a Guasto in hiding
     if (B && B.hp > 0 && B.vis) {
       const d = Math.hypot(B.x - p.x, B.y - p.y);
       if (d < max + B.r && (best < 0 || d - B.r < Math.hypot(tx - p.x, ty - p.y))) { if (!cone || ((B.x - p.x) * cone[0] + (B.y - p.y) * cone[1]) >= d * cone[2]) { best = 999; tx = B.x; ty = B.y; } }
@@ -769,7 +776,8 @@ export class RafficaSim {
   updateGadgets(dt) {
     for (let k = this.turrets.length - 1; k >= 0; k--) {
       const T = this.turrets[k]; T.t -= dt; if (T.t <= 0) { this.turrets.splice(k, 1); this.emit('turret-off', T.x, T.y, {}); continue; }
-      const p = this.players[T.owner]; const tgt = this.nearestEnemy(T.x, T.y, 11);
+      const p = this.players[T.owner]; let tgt = this.nearestEnemy(T.x, T.y, 11, null, true);
+      if (tgt < 0 && !(this.boss && this.boss.hp > 0)) tgt = this.nearestEnemy(T.x, T.y, 11);
       let tx, ty;
       if (tgt >= 0) { tx = this.E[tgt].x; ty = this.E[tgt].y; } else if (this.boss && this.boss.hp > 0 && this.boss.vis && Math.hypot(this.boss.x - T.x, this.boss.y - T.y) < 13) { tx = this.boss.x; ty = this.boss.y; } else continue;
       T.ang = Math.atan2(ty - T.y, tx - T.x);
@@ -791,7 +799,10 @@ export class RafficaSim {
       let best = null, bd = 1e9;
       for (const p of this.players) { if (!p.alive || p.down) continue; const d = (p.x - P.x[i]) ** 2 + (p.y - P.y[i]) ** 2; if (d < bd) { bd = d; best = p; } }
       if (!best) continue;
-      const d = Math.sqrt(bd), R = P.k[i] === 0 ? best.s.pick : 1.1;
+      const d = Math.sqrt(bd);
+      // wave cleared: the bolts left around fly to whoever is closest, no need to go and sweep them
+      if (this.between > 0 && P.k[i] === 0 && d > best.s.pick) { const k = Math.min(1, 24 * dt / d); P.x[i] += (best.x - P.x[i]) * k; P.y[i] += (best.y - P.y[i]) * k; continue; }
+      const R = P.k[i] === 0 ? best.s.pick : 1.1;
       if (d < R) { const k = (14 + (R - d) * 4) * dt / (d || 1); P.x[i] += (best.x - P.x[i]) * Math.min(1, k); P.y[i] += (best.y - P.y[i]) * Math.min(1, k); }
       if (d < 0.7) { this.collect(best, P.k[i], P.v[i], P.x[i], P.y[i]); this.removePU(i); i--; }
     }

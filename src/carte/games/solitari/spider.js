@@ -27,6 +27,8 @@ export function runStart(s, i) {
   while (j > s.d[i] && su(col[j - 1]) === su(col[j]) && rk(col[j - 1]) === rk(col[j]) + 1) j--;
   return j;
 }
+// no dealing over an empty column, unless fewer than ten cards are left: nobody could fill them all, and the stock would be lost
+const canDeal = (s) => s.st.length > 0 && (s.t.every((c) => c.length) || s.t.reduce((a, c) => a + c.length, 0) < 10);
 export function moves(s) {
   const out = [];
   s.t.forEach((col, i) => {
@@ -40,7 +42,7 @@ export function moves(s) {
       });
     }
   });
-  if (s.st.length && s.t.every((c) => c.length)) out.push({ card: top(s.st), act: 'row' });
+  if (canDeal(s)) out.push({ card: top(s.st), act: 'row' });
   return out;
 }
 function settle(s, i) {
@@ -110,7 +112,7 @@ function pmoves(s) {
 }
 class Heap { constructor() { this.a = []; } push(v) { const a = this.a; a.push(v); let i = a.length - 1; while (i) { const p = (i - 1) >> 1; if (a[p].f <= a[i].f) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } } pop() { const a = this.a, t = a[0], l = a.pop(); if (a.length) { a[0] = l; let i = 0; for (;;) { const L = 2 * i + 1, R = L + 1; let m = i; if (L < a.length && a[L].f < a[m].f) m = L; if (R < a.length && a[R].f < a[m].f) m = R; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return t; } get size() { return this.a.length; } }
 // -> { path: UI moves towards the best state found (a whole solution when it finds one), won }
-export function plan(s0, budget = 5000) {
+export function plan(s0, budget = 5000, deep = false) {
   const s = cpS(s0), seen = new Set([keyOf(s)]), heap = new Heap();
   const root = { s, m: null, p: null, h: evalS(s), g: 0 };
   heap.push({ f: root.h, n: root });
@@ -126,13 +128,22 @@ export function plan(s0, budget = 5000) {
       if (node.h < best.h - 0.5 || won(y)) best = node;
     }
   }
+  if (best === root && !s0.st.length && !deep && heap.size) return plan(s0, budget * 12, true); // nothing left to deal: look much further before giving up
   if (best === root) { // no progress in sight: deal, or fill an empty column so that dealing becomes legal
     const all = moves(s0), d = all.find((m) => m.act === 'row');
     if (d) return { path: [d], won: false };
-    if (s0.st.length && s0.t.some((c) => !c.length)) {
-      let bm = null, bv = Infinity;
-      for (const m of all) { if (s0.t[+m.to.slice(1)].length) continue; const v = evalS(apply(cpS(s0), m)); if (v < bv) { bv = v; bm = m; } }
-      if (bm) return { path: [bm], won: false };
+    // the whole way to the deal, not just the first filling move: planned alone, the next search would empty the column again, forever
+    if (s0.st.length) {
+      const path = []; let c = cpS(s0);
+      while (!canDeal(c)) {
+        let bm = null, bv = Infinity;
+        for (const m of moves(c)) { if (m.act || c.t[+m.to.slice(1)].length || c.t.some((x) => x.length === 1 && x[0] === m.card)) continue; const v = evalS(apply(cpS(c), m)); if (v < bv) { bv = v; bm = m; } }
+        if (!bm || path.length > 9) break;
+        path.push(bm); c = apply(c, bm);
+      }
+      const deal = moves(c).find((m) => m.act === 'row');
+      if (deal) path.push(deal);
+      if (path.length) return { path, won: false };
     }
     return { path: [], won: false };
   }
@@ -143,7 +154,7 @@ export function greedy(s) {
   const ms = pmoves(s); if (!ms.length) return null;
   let best = null, bv = Infinity;
   for (const m of ms) { const v = evalS(apply(cpS(s), m)) + (m.act ? 6 : 0); if (v < bv) { bv = v; best = m; } }
-  return best;
+  return bv < evalS(s) ? best : null; // a move that improves nothing would only be moved back by the next hint
 }
 
 // ------------------------------------------------------------------ layout
@@ -169,6 +180,6 @@ export function view(s, D) {
   const fc = s.f.flat();
   piles.push(pileAt(D, 'found', fc, foundP[0] + (side ? 0 : Math.max(0, s.f.length - 1) * cw * 0.12), foundP[1], cw, { layout: 'stack', outline: true, cls: 'sol-found', label: `${s.f.length}/8` }));
   const maxH = (H - pad - ch / 2 - tabY) / H;
-  s.t.forEach((col, i) => piles.push(pileAt(D, `t${i}`, col.map((c, j) => (j < s.d[i] ? { id: c, up: false } : c)), colX(i), tabY, cw, { layout: 'cascade', outline: true, upGap: D.portrait ? 0.34 : 0.26, downGap: 0.09, maxH })));
+  s.t.forEach((col, i) => piles.push(pileAt(D, `t${i}`, col.map((c, j) => (j < s.d[i] ? { id: c, up: false } : c)), colX(i), tabY, cw, { layout: 'cascade', outline: true, upGap: D.portrait ? 0.46 : 0.26, downGap: D.portrait ? 0.14 : 0.09, maxH })));
   return { piles };
 }

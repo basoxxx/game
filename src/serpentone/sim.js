@@ -9,7 +9,9 @@ import { rng, MODES, DIFFS, PERSONAS, AI_NAMES, SKINS, PATTERNS, HATS, POWERS, A
 export const HS = 0.25;              // path resolution (world units between recorded points)
 const CAP = 4096;                    // path points per snake (max length = CAP * HS)
 export const START_MASS = 10;
-const SPEED = 11, BOOST = 1.85, MIN_BOOST = 14;
+const SPEED = 11, BOOST = 1.85;
+export const MIN_BOOST = 14;         // below this length there is nothing to burn: no sprint
+const COMEBACK = 0.2, COMEBACK_MAX = 250; // share of the lost length a player starts again with
 export const radiusOf = (m) => Math.min(3.4, 0.55 + 0.07 * Math.sqrt(Math.max(0, m)));
 export const lengthOf = (m) => Math.min((CAP - 16) * HS, 5 + Math.max(0, m) * 0.18);
 export const turnOf = (r) => 4.6 / (0.55 + r * 0.45);
@@ -34,7 +36,7 @@ export class Snake {
     this.color = hexNum((SKINS.find((s) => s.id === this.skin) || SKINS[0]).c[0]);
   }
   spawn(x, z, a, m) {
-    this.x = x; this.z = z; this.a = a; this.ta = a; this.m = m; this.alive = true; this.boosting = false; this.power = null;
+    this.x = x; this.z = z; this.a = a; this.ta = a; this.turned = false; this.m = m; this.alive = true; this.boosting = false; this.power = null;
     this.r = radiusOf(m); this.L = lengthOf(m); this.dropAcc = 0; this.aliveT = 0; this.spawnT = 0;
     // a straight path behind the head, as long as the body
     const n = Math.min(CAP - 2, Math.ceil(this.L / HS) + 4);
@@ -300,7 +302,7 @@ export class Sim {
   waitRespawn(s, dt) {
     if (s.respawnT <= 0) return;
     s.respawnT -= dt;
-    if (s.respawnT <= 0) this.place(s, s.player >= 0 ? this.startMass : this.rivalMass(false));
+    if (s.respawnT <= 0) this.place(s, s.player >= 0 ? s.backM : this.rivalMass(false));
   }
   updateRing(dt) {
     if (!this.mode.ring) return;
@@ -315,6 +317,8 @@ export class Sim {
     if (!s.ai) {
       if (inp.ta != null) s.ta = inp.ta;
       else if (inp.turn) s.ta = s.a + inp.turn * 1.2;
+      else if (s.turned) s.ta = s.a; // steering released: straight on from here, not another 1.2 rad
+      s.turned = inp.ta == null && !!inp.turn;
     }
     const tr = turnOf(s.r) * (s.boosting ? 0.8 : 1) * (s.slip ? ICE_GRIP : 1);
     const d = wrap(s.ta - s.a), mx = tr * dt;
@@ -422,6 +426,7 @@ export class Sim {
     this.events.push({ t: 'die', s: s.id, by: by ? by.id : -1, why, x: s.x, z: s.z, m: s.m });
     if (this.modeId === 'battaglia') s.placed = this.snakes.filter((o) => o.alive).length + 1;
     const respawn = this.mode.respawn || (this.modeId === 'sopravvivenza' && s.player < 0);
+    s.backM = Math.round(Math.max(this.startMass, Math.min(COMEBACK_MAX, s.m * COMEBACK)));
     if (respawn) s.respawnT = s.player >= 0 ? 2.5 : 2 + this.rand() * 3;
   }
   // ---------- power-ups

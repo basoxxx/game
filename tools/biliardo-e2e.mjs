@@ -66,7 +66,16 @@ for (const C of VPS) {
   }
   await page.click('[data-a=bl-tab][data-id=gioca]');
   for (const o of ['2p', 'online', 'cpu']) { await page.click(`[data-a=bl-opp][data-v="${o}"]`); await page.waitForTimeout(80); check(await overflow(page) <= 2, `${C.name}: setup ${o} does not overflow`); }
-  if (C.menuOnly) { await ctx.close(); continue; }
+  if (C.menuOnly) {
+    // a phone on its side: the rule line, the aim buttons and the table must not cover each other
+    await page.click('.bl-go [data-a=bl-play]'); await waitGame(page); await steps(page, 2);
+    const clash = () => page.evaluate(() => { const r = (q) => document.querySelector(q)?.getBoundingClientRect(), n = r('.bl-need'), out = []; for (const q of ['.bl-placebtn', '.bl-fine', '.bl-spin', '.bl-power']) { const b = r(q); if (b && n && n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom) out.push(q); } return out.join(); });
+    check(await clash() === '', `${C.name}: rule line clear of the controls while placing (${await clash()})`);
+    await page.tap('.bl-placebtn'); await steps(page, 1);
+    check(await clash() === '', `${C.name}: rule line clear of the controls while aiming (${await clash()})`);
+    await shot(page, `${C.name}-aim`);
+    await ctx.close(); continue;
+  }
 
   if (C.name === 'desktop') {
     // ── Palla 8 vs CPU with mouse + keyboard
@@ -233,6 +242,10 @@ for (const C of VPS) {
     await shot(page, 'phone-p9-aim');
     const a0 = s.aimA; await page.tap('[data-bl=right]'); s = await steps(page, 0.1);
     check(s.aimA > a0, 'phone: fine aim buttons');
+    await page.evaluate(() => document.querySelector('[data-bl=right]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    const a1 = (await steps(page, 1)).aimA; await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup')));
+    const a2 = (await steps(page, 0.5)).aimA;
+    check(a1 - s.aimA > 0.02 && a2 === a1, `phone: holding a fine button keeps turning, releasing stops (${(a1 - s.aimA).toFixed(3)}, ${(a2 - a1).toFixed(3)})`);
     await page.evaluate(() => window.__biliardo.game.shoot(0.95));
     s = await until(page, () => { const s = window.__biliardo.state(); return s.shotN >= 1 && s.phase !== 'roll' && s.phase !== 'settle'; });
     await shot(page, 'phone-p9-after');

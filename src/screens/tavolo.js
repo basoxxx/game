@@ -49,7 +49,7 @@ function home(d) {
   const dl = daily(d), solved = ['chess', 'four', 'navale'].filter((k) => dl[k]?.done).length;
   return `<div class="full-screen tv-menu">
     ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Tavolo', title: 'Tavolo Baso', sub: 'Sette classici da tavolo su scacchiere 3D di legno e marmo: contro il computer o in due sullo stesso dispositivo, anche con il tablet appoggiato sul tavolo.', right: wallet(d) })}
-    <div class="tv-games">${Object.entries(GAMES).map(([id, g]) => { const s = d.stats[id]; return `<button class="tv-game" data-a="tv-game" data-id="${id}" style="--c:${g.color}">${gameArt(id, d)}<b>${g.name}</b><span>${s.played ? `${s.played} partite · ${s.won} vinte` : esc(g.desc.split(':')[0])}</span></button>`; }).join('')}</div>
+    <div class="tv-games">${Object.entries(GAMES).map(([id, g]) => { const s = d.stats[id]; return `<button class="tv-game" data-a="tv-game" data-id="${id}" style="--c:${g.color}">${gameArt(id, d)}<b>${g.name}</b><span>${d.saved?.[id] ? `<em class="tv-open">${icon('replay')} partita in corso</em>` : s.played ? `${s.played} partite · ${s.won} vinte` : esc(g.desc.split(':')[0])}</span></button>`; }).join('')}</div>
     <div class="tv-row">
       <button class="tv-wide" data-a="tv-page" data-id="daily" style="--c:#ffd23f">${icon('calendar')}<div><b>Puzzle del giorno</b><span>${solved}/3 risolti oggi · matto in 2, vinci in 3 mosse, flotta nascosta</span></div></button>
       <button class="tv-wide" data-a="tv-net-join" style="--c:#4fd18b">${icon('globe')}<div><b>Entra in una stanza</b><span>Hai un codice? Gioca online a uno dei sette giochi</span></div></button>
@@ -72,11 +72,11 @@ function setup(d, id) {
   if (id === 'reversi' && (cpu || online)) extra = `<div><h3>Chi inizia (Nero)</h3>${seg('tv-o-first', o.first, [[1, 'Tu'], [2, online ? 'L’altro giocatore' : 'Il computer'], [0, 'A caso']])}</div><div><h3>Mosse possibili</h3>${seg('tv-o-dots', o.dots === false ? 0 : 1, [[1, 'Mostra i puntini'], [0, 'Nascondi']])}</div>`;
   if (id === 'backgammon') extra = `<div><h3>Cubo del raddoppio</h3>${seg('tv-o-cube', o.cube === false ? 0 : 1, [[1, 'Sì: si può raddoppiare la posta'], [0, 'No: partita semplice']])}</div>`;
   if (id === 'navale') extra = `${online ? `<div><h3>Chi spara per primo</h3>${seg('tv-o-first', o.first ?? 0, [[1, 'Tu'], [2, 'L’altro giocatore'], [0, 'A caso']])}</div>` : ''}<div><h3>Navi</h3>${seg('tv-o-touch', o.noTouch ? 1 : 0, [[1, 'Non si toccano'], [0, 'Possono toccarsi']])}</div><div><h3>Dopo un colpo a segno</h3>${seg('tv-o-again', o.again ? 1 : 0, [[0, 'Tocca all’altro'], [1, 'Spari ancora']])}</div>`;
-  const two = id === 'navale' ? 'Due giocatori · schermo nascosto' : 'Due giocatori · stesso dispositivo';
+  const two = `Due giocatori<i class="tv-xs"> · ${id === 'navale' ? 'schermo nascosto' : 'stesso dispositivo'}</i>`;
   return `<div class="full-screen tv-menu">
     ${pageHead({ backAction: 'tv-home', eyebrow: 'Tavolo Baso', title: g.name, sub: g.desc, right: wallet(d) })}
     <section class="tv-sec tv-setup">
-      <div><h3>Avversario</h3>${seg('tv-mode', online ? 'online' : cpu ? 'cpu' : o.mode, [['cpu', 'Computer'], ['2p', two], ...(ONLINE[id] ? [['online', 'Online', 'Contro un amico su un altro dispositivo, con un codice']] : [])])}</div>
+      <div><h3>Avversario</h3>${seg('tv-mode', online ? 'online' : cpu ? 'cpu' : o.mode, [['cpu', 'Computer'], ['2p', two, id === 'navale' ? 'Schermo nascosto fra un turno e l’altro' : 'Sullo stesso dispositivo'], ...(ONLINE[id] ? [['online', 'Online', 'Contro un amico su un altro dispositivo, con un codice']] : [])])}</div>
       ${cpu ? `<div class="tv-full"><h3>Livello</h3><div class="tv-levels">${levels.map((l) => `<button class="tv-lv ${o.level === l.id ? 'on' : ''}" data-a="tv-level" data-v="${l.id}"><b>${esc(l.name)}</b><span>${esc(l.elo ? `Elo ${l.elo}` : l.sub || ['pochi calcoli, qualche distrazione', 'vede le minacce vicine', 'calcola in profondità', 'gioca quasi perfetto'][l.id] || '')}</span>${d.stats[id].best >= l.id ? `<em>${icon('check')} battuto</em>` : ''}</button>`).join('')}</div></div>` : ''}
       ${extra}
       ${online ? '<p class="tv-note tv-full">Online: crea una stanza e passa il codice (o il QR) all’altro giocatore, oppure entra con il suo codice. Annulla e suggerimenti sono disattivati.</p>' : ''}
@@ -84,7 +84,7 @@ function setup(d, id) {
       ${!cpu && !online && (id === 'chess' || id === 'dama') && !d.opts.flat ? `<div><h3>Ruota la scacchiera</h3>${seg('tv-o-rotate', o.rotate === false ? 0 : 1, [[1, 'A ogni turno'], [0, 'Mai']])}</div>` : ''}
       ${id === 'backgammon' ? '' : `<div><h3>Grafica</h3>${seg('tv-o-view', d.opts.view, [['3d', '3D'], ['2d', '2D']])}${gfxTier() === 'low' && d.opts.view === '3d' ? '<small class="tv-note">Qualità Bassa: si gioca in 2D.</small>' : ''}</div>`}
     </section>
-    <div class="tv-go">${online ? `<button class="btn" data-a="tv-net-join">${icon('right')} Entra con un codice</button><button class="btn primary big" data-a="tv-net-host">${icon('globe')} Crea una stanza</button>` : `${saved ? `<button class="btn" data-a="tv-resume">${icon('replay')} Riprendi la partita (${saved.moves?.length || 0} mosse)</button>` : ''}<button class="btn primary big" data-a="tv-start">${icon('play')} Gioca</button>`}</div>
+    <div class="tv-go">${online ? `<button class="btn" data-a="tv-net-join">${icon('right')} Entra con un codice</button><button class="btn primary big" data-a="tv-net-host">${icon('globe')} Crea una stanza</button>` : `${saved ? `<button class="btn" data-a="tv-resume">${icon('replay')} Riprendi la partita</button>` : ''}<button class="btn primary big" data-a="tv-start">${icon('play')} Gioca</button>`}</div>
   </div>`;
 }
 function dailyPage(d) {

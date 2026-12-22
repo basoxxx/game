@@ -9,7 +9,7 @@ const wrapA = (a) => { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.P
 
 export class DroneHud {
   constructor(root, S, o = {}) {
-    this.S = S; this.me = o.me ?? 0; this.cache = {};
+    this.S = S; this.me = o.me ?? 0; this.touch = !!o.touchUI; this.cache = {}; this.root = root;
     root.classList.add('as-drones');
     const el = this.el = document.createElement('div'); el.className = 'as-dhud';
     el.innerHTML = `
@@ -37,12 +37,17 @@ export class DroneHud {
         const cd = p.gcd[k], busy = cd >= LOCK / 2, st = busy ? (k === 2 ? 'attivo' : 'in volo') : cd > 0 ? `${Math.ceil(cd)} s` : 'pronto';
         return `<div class="dh-chip ${p.gad === k ? 'sel' : ''} ${cd > 0 && !busy ? 'cd' : ''} ${busy ? 'busy' : ''}"><b>${esc(g.short)}</b><span>${st}</span></div>`;
       }).join('');
-      this.set('gad', E.gad, `${chips}<div class="dh-keys"><kbd>F</kbd> ${p.pilot ? 'torna al corpo' : 'usa'} <kbd>T</kbd> cambia</div>`, 'innerHTML');
+      if (this.touch) {
+        // phones: one line next to its button, the list would sit under the stick
+        const g = GADGETS[p.gad], cd = p.gcd[p.gad], busy = cd >= LOCK / 2;
+        this.set('gad', E.gad, `<div class="dh-chip sel ${cd > 0 && !busy ? 'cd' : ''} ${busy ? 'busy' : ''}"><b>${esc(g.short)}</b><span>${busy ? 'attivo' : cd > 0 ? `${Math.ceil(cd)} s` : 'pronto'}</span></div>`, 'innerHTML');
+      } else this.set('gad', E.gad, `${chips}<div class="dh-keys"><kbd>F</kbd> ${p.pilot ? 'torna al corpo' : 'usa'} <kbd>T</kbd> cambia</div>`, 'innerHTML');
     } else this.set('gad', E.gad, '', 'innerHTML');
     this.cls('gadon', E.gad, 'on', D.gadgets && p.alive && !dcam);
     // piloting overlay
     this.cls('fly', E.fly, 'on', !!dcam);
     this.cls('noise', E.noise, 'on', !!dcam);
+    this.cls('pil', this.root, 'as-piloting', !!dcam);   // the soldier's ammo, feed and banners step aside
     if (dcam) {
       this.set('kind', E.kind, dcam.ent.cfg.name);
       const lost = dcam.ent.st === 1 || dcam.link < 0.05;
@@ -54,7 +59,7 @@ export class DroneHud {
       this.cls('lnklow', E.lnk.parentNode, 'low', dcam.link < 0.5);
       const alt = Math.max(0, dcam.y - S.world.ground(dcam.x, dcam.z));
       this.set('tele', E.tele, `${alt.toFixed(0)} m · ${(dcam.speed * 3.6).toFixed(0)} km/h`);
-      this.set('hint', E.hint, S.rules.droneHint?.(S, p) || (dcam.kind === 'fpv' ? 'Muovi · mouse orienta · click: detona · F: torna al corpo' : dcam.kind === 'recon' ? 'Muovi · Spazio/Ctrl su-giù · click: impulso · F: torna al corpo' : 'Muovi · Spazio/Ctrl su-giù · click: spara'));
+      this.set('hint', E.hint, this.touch ? (dcam.kind === 'fpv' ? 'Trascina: orienta · ● detona · ⌖ torna al corpo' : dcam.kind === 'recon' ? '⤒ ⤓ quota · ● impulso · ⌖ torna al corpo' : '⤒ ⤓ quota · ● spara') : S.rules.droneHint?.(S, p) || (dcam.kind === 'fpv' ? 'Muovi · mouse orienta · click: detona · F: torna al corpo' : dcam.kind === 'recon' ? 'Muovi · Spazio/Ctrl su-giù · click: impulso · F: torna al corpo' : 'Muovi · Spazio/Ctrl su-giù · click: spara'));
       const op = Math.max(0, Math.min(1, (1 - dcam.link) * 1.15 + (dcam.jt > 0 ? 0.25 : 0) + (dcam.bat < 0.1 ? 0.2 : 0)));
       const ov = op.toFixed(2); if (this.cache.nop !== ov) { this.cache.nop = ov; E.noise.style.setProperty('--n', ov); }
     }
@@ -70,5 +75,5 @@ export class DroneHud {
       this.set('arrt', E.arrowT, `${Math.hypot(r.x - cx, r.y - cy, r.z - cz).toFixed(0)} m`);
     }
   }
-  destroy() { this.el.remove(); }
+  destroy() { this.root.classList.remove('as-piloting'); this.el.remove(); }
 }

@@ -1,6 +1,9 @@
 // Tavolo Baso — the cell overlay: one real <button> per board cell laid over the canvas (3D or 2D), shaped to
 // the projected square with clip-path. Mouse, touch, keyboard (Tab / arrows / Enter / Space) and the hub's
 // controller navigation (spatial focus + A) all reach the game through these buttons; drags start on them.
+// the cursor is drawn only while the keyboard or a controller is in use: after a tap it would just be a stray frame
+let keys = false;
+const cursorOn = () => keys || document.documentElement.classList.contains('pad-nav');
 export class CellOverlay {
   constructor(host, { onActivate, onDragStart, onDragMove, onDrop, onFocus, canDrag, pick, label, cls = '' } = {}) {
     this.host = host; this.cb = { onActivate, onDragStart, onDragMove, onDrop, onFocus, canDrag, pick, label };
@@ -11,7 +14,9 @@ export class CellOverlay {
     el.addEventListener('pointerup', (e) => this.up(e));
     el.addEventListener('pointercancel', () => this.cancel());
     el.addEventListener('click', (e) => this.click(e));
-    el.addEventListener('focusin', (e) => { const b = e.target.closest('.tv-cell'); if (b) this.cb.onFocus?.(b.dataset.id); });
+    el.addEventListener('focusin', (e) => { const b = e.target.closest('.tv-cell'); if (b) this.cb.onFocus?.(cursorOn() ? b.dataset.id : null); });
+    this.onKey = () => { if (keys) return; keys = true; const id = this.focusedId(); if (id != null) this.cb.onFocus?.(id); };
+    window.addEventListener('keydown', this.onKey, true);
     el.addEventListener('focusout', (e) => { if (!el.contains(e.relatedTarget)) this.cb.onFocus?.(null); });
     el.addEventListener('keydown', (e) => this.key(e));
   }
@@ -39,6 +44,7 @@ export class CellOverlay {
     return hit ? hit.dataset.id : null;
   }
   down(e) {
+    if (keys) { keys = false; this.cb.onFocus?.(null); }
     const b = e.target.closest('.tv-cell'); if (!b || e.button > 0) return;
     let id = b.dataset.id; const p = this.cb.pick?.(e.clientX, e.clientY, id); if (p) id = p;
     this.press = { id, x: e.clientX, y: e.clientY, drag: false, pid: e.pointerId, can: !!this.cb.canDrag?.(id) };
@@ -80,5 +86,5 @@ export class CellOverlay {
     }
     if (best) this.focus(best.id);
   }
-  dispose() { this.el.remove(); }
+  dispose() { window.removeEventListener('keydown', this.onKey, true); this.el.remove(); }
 }

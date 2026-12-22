@@ -45,14 +45,15 @@ export class PartyInput {
     // touch zones, phones and tests write here; n (optional) counts presses, so a press and release that both
     // happened between two frames (a phone mashing over the network) still gives one edge
     this.virt = devs.map(() => ({ x: 0, y: 0, a: false }));
+    this.hits = devs.map(() => 0); // keyboard action presses not read yet: on a slow frame a quick tap must still count
     this.kd = (e) => {
       if (!e.isTrusted || e.target?.closest?.('input, textarea, select')) return; // the menu pad bridge sends synthetic keys
       if ((e.code === 'Escape' || e.code === 'KeyP') && e.isTrusted) { if (!e.repeat) this.onPause?.(); e.preventDefault(); e.stopPropagation(); return; }
       if (this.isPaused()) return;
-      if (GAME_KEYS.has(e.code)) { this.keys.add(e.code); e.preventDefault(); e.stopPropagation(); }
+      if (GAME_KEYS.has(e.code)) { if (!e.repeat) this.devs.forEach((d, i) => { if (KEYMAP[d]?.a.includes(e.code)) this.hits[i]++; }); this.keys.add(e.code); e.preventDefault(); e.stopPropagation(); }
     };
     this.ku = (e) => this.keys.delete(e.code);
-    this.blur = () => this.keys.clear();
+    this.blur = () => { this.keys.clear(); this.hits.fill(0); };
     window.addEventListener('keydown', this.kd, true); window.addEventListener('keyup', this.ku, true); window.addEventListener('blur', this.blur);
   }
   any(l) { for (const c of l) if (this.keys.has(c)) return true; return false; }
@@ -60,7 +61,7 @@ export class PartyInput {
   read(i, out) {
     const dev = this.devs[i]; let x = 0, y = 0, a = false;
     const K = KEYMAP[dev];
-    if (K) { x = (this.any(K.r) ? 1 : 0) - (this.any(K.l) ? 1 : 0); y = (this.any(K.d) ? 1 : 0) - (this.any(K.u) ? 1 : 0); a = this.any(K.a); }
+    if (K) { x = (this.any(K.r) ? 1 : 0) - (this.any(K.l) ? 1 : 0); y = (this.any(K.d) ? 1 : 0) - (this.any(K.u) ? 1 : 0); a = this.any(K.a); if (this.hits[i]) { if (!a || this.prevA[i]) { a = true; this.prevA[i] = false; } this.hits[i] = 0; } }
     else if (dev?.startsWith('pad')) {
       const n = +dev.slice(3), gp = this.pads().find((p) => p.index === n) || this.pads()[n];
       if (gp) {
@@ -88,6 +89,7 @@ export class TouchZones {
   constructor(root, seats, input, { flat = false } = {}) {
     // seats: [{ i, color, label }] only the touch players
     this.root = root; this.seats = seats; this.input = input; this.flat = flat;
+    for (const s of seats) input.virt[s.i].n = 0;
     const el = this.el = document.createElement('div'); el.className = `fz-touch n${seats.length}${flat ? ' flat' : ''}`;
     el.innerHTML = seats.map((s, k) => `<div class="fz-zone" data-k="${k}" style="--c:${s.color}"><div class="fz-zin"><div class="fz-stick"><i></i></div><div class="fz-abtn">${s.act || 'A'}</div><b class="fz-zlab">${s.label}</b></div></div>`).join('');
     root.appendChild(el);
@@ -99,7 +101,8 @@ export class TouchZones {
       e.preventDefault();
       const k = +z.dataset.k, r = z.getBoundingClientRect(), rot = z.classList.contains('rot') ;
       const lx = rot ? r.right - e.clientX : e.clientX - r.left, ly = rot ? r.bottom - e.clientY : e.clientY - r.top;
-      const isA = lx > r.width * 0.55;
+      const isA = this.only ? this.only === 'a' : lx > r.width * 0.55;
+      if (isA) { const v = this.input.virt[this.seats[k].i]; v.n = (v.n || 0) + 1; } // counted, so no quick tap is lost between two frames
       this.ptr.set(e.pointerId, { k, isA, ox: e.clientX, oy: e.clientY, rot });
       try { z.setPointerCapture(e.pointerId); } catch {}
       this.apply();
@@ -110,6 +113,11 @@ export class TouchZones {
     const up = (e) => { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); this.apply(); const z = this.zones[p.k]; if (p.isA) z.querySelector('.fz-abtn').classList.remove('on'); else z.querySelector('.fz-stick').classList.remove('on'); };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     this.onResize = () => this.layout(); window.addEventListener('resize', this.onResize);
+  }
+  // a minigame with only the button (or only the stick) gets the whole zone for it: tap anywhere, both thumbs
+  use(move = true, act = true) {
+    this.only = move && act ? null : move ? 'move' : act ? 'a' : null;
+    this.el.classList.toggle('only-a', this.only === 'a'); this.el.classList.toggle('only-move', this.only === 'move');
   }
   layout() {
     const n = this.seats.length, port = innerHeight > innerWidth;

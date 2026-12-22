@@ -44,7 +44,7 @@
 2|Cos'è un «algoritmo»?|Una sequenza di istruzioni per risolvere un problema|Un tipo di computer|Un virus informatico|Un cavo di rete|Il nome deriva dal matematico persiano al-Khwarizmi.
 2|Chi è considerata la prima programmatrice della storia?|Ada Lovelace|Grace Hopper|Marie Curie|Hedy Lamarr|Ada Lovelace scrisse un algoritmo per la macchina analitica di Babbage.
 2|Quale matematico britannico è considerato il padre dell'informatica e dell'intelligenza artificiale?|Alan Turing|Charles Babbage|John von Neumann|Claude Shannon|Turing propose anche il celebre «test di Turing».
-2|Quale macchina tedesca per cifrare messaggi fu decifrata durante la Seconda guerra mondiale?|Enigma|Colossus|Lorenz|Purple|Il lavoro di Alan Turing a Bletchley Park fu decisivo.
+2|Quale macchina tedesca per cifrare messaggi fu decifrata durante la Seconda guerra mondiale?|Enigma|Colossus|ENIAC|Purple|Il lavoro di Alan Turing a Bletchley Park fu decisivo.
 2|Quale azienda italiana di Ivrea produsse la Programma 101, uno dei primi computer da tavolo?|Olivetti|Fiat|Pirelli|Telecom|La Programma 101 fu presentata nel 1965.
 2|Quale italiano partecipò all'invenzione del microprocessore Intel 4004?|Federico Faggin|Pier Giorgio Perotto|Adriano Olivetti|Leonardo Chiariglione|Il 4004 fu presentato nel 1971.
 2|Quale italiano guidò il gruppo che creò lo standard MP3?|Leonardo Chiariglione|Federico Faggin|Guglielmo Marconi|Roberto Battiston|Chiariglione fondò il gruppo MPEG.
@@ -73,7 +73,7 @@
 2|Cosa si intende per «domotica»?|L'automazione della casa|Lo studio dei domini web|La robotica industriale|La programmazione dei giochi|Luci, termostati e tapparelle si comandano anche dal telefono.
 2|Quale motore inventò Rudolf Diesel?|Il motore ad accensione per compressione|Il motore elettrico|La turbina a gas|Il motore a vapore|Il motore Diesel non usa la candela.
 2|Chi inventò il motore a scoppio a quattro tempi, brevettato nel 1876?|Nikolaus Otto|Rudolf Diesel|Karl Benz|Gottlieb Daimler|Il ciclo Otto è usato nei motori a benzina.
-2|Quale italiano sviluppò un motore a scoppio prima di Otto, nel 1853?|Barsanti e Matteucci|Enrico Bernardi|Giovanni Agnelli|Ettore Bugatti|Eugenio Barsanti e Felice Matteucci depositarono un brevetto nel 1853.
+2|Quali italiani svilupparono un motore a scoppio prima di Otto, nel 1853?|Barsanti e Matteucci|Enrico Bernardi|Giovanni Agnelli|Ettore Bugatti|Eugenio Barsanti e Felice Matteucci depositarono un brevetto nel 1853.
 2|Chi costruì quella che è considerata la prima automobile moderna, nel 1886?|Karl Benz|Henry Ford|Enzo Ferrari|Louis Renault|La Benz Patent-Motorwagen aveva tre ruote.
 2|Quale modello Ford rese l'automobile accessibile a molti dal 1908?|Model T|Mustang|Model A|Thunderbird|La Model T fu costruita con la catena di montaggio.
 2|Come si chiama la tecnologia che ricarica i telefoni appoggiandoli su una base?|Ricarica a induzione|Ricarica solare|Ricarica a vapore|Ricarica magnetica a contatto|Lo standard più diffuso si chiama Qi.

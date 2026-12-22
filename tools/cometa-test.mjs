@@ -40,6 +40,10 @@ for (const m of MISSIONS) {
   ok(starRules(m).length === 3, `mission ${m.id} 3 star rules`);
 }
 ok(['escort', 'intercept', 'assault', 'boss'].every((t) => MISSIONS.some((m) => m.type === t)), 'escort, intercept, assault and boss missions present');
+{ // mission 8 lost convoys to anyone a bit slow: ten bombers, the heaviest wave last
+  const b = MISSIONS.find((m) => m.id === 8).waves.map((w) => w.e.find(([k]) => k === 'bombardiere')?.[1] || 0);
+  ok(b.every((x, i) => !i || x - b[i - 1] <= 2) && b.reduce((a, x) => a + x, 0) === 10, `mission 8 bombers ramp up (${b})`);
+}
 ok(MISSIONS.filter((m) => m.type === 'boss').length >= 2, 'two capital-ship bosses');
 for (const id of HULL_IDS) ok(HULLS[id].hp > 0 && HULLS[id].speed > 0 && HULLS[id].boost > HULLS[id].speed, `hull ${id} stats`);
 for (const k of Object.keys(CAPS)) for (const sub of CAPS[k].subs || []) ok(SUBS[sub[0]], `cap ${k} sub ${sub[0]}`);

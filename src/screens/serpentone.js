@@ -15,6 +15,9 @@ const NET_SKINS = ['lime', 'fragola', 'oceano', 'uva'];
 const fmt = (n) => Math.round(n || 0).toLocaleString('it-IT');
 const touchUI = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
+// first matches: the controls on screen for a few seconds
+const hintFor = (p) => `<b>${!touchUI() ? 'Guida con il mouse, WASD o frecce' : p.touch === 'steer' ? 'Sterza con ‹ e ›' : 'Trascina il dito per guidare'}</b><span>Mangia le palline · ${!touchUI() ? '<em>clic</em> o <em>Spazio</em>' : p.boost === 'double' && p.touch !== 'steer' ? 'doppio tocco' : p.boost === 'push' && p.touch !== 'steer' ? 'dito spinto a fondo' : '<em>Scatto</em>'} per accelerare · non toccare gli altri corpi con la testa</span>`;
+
 // ---- the snake preview (SVG): wavy body coloured with the real pattern code, eyes and hat
 const hatSvg = {
   nessuno: '',
@@ -196,7 +199,7 @@ registerScreen({
     if (NET && (!V.room || V.room.closed)) { V.playing = false; V.net = null; closeRoom(); App.toast('Stanza chiusa', 'La partita online non è più disponibile.', 'bad'); App.refresh(); return; }
     const mode = NET ? NET.cfg.mode : D ? D.mode : p.mode;
     const g = V.game = new SerpentoneGame(root, {
-      mode, arena: NET ? NET.cfg.arena : D ? D.arena : p.arena, diff: NET ? NET.cfg.diff : D ? D.diff : p.diff, daily: D, net: NET, seed: NET ? NET.cfg.seed : undefined, tier: gfxTier(), touch: p.touch, boost: p.boost, touchUI: touchUI(),
+      mode, arena: NET ? NET.cfg.arena : D ? D.arena : p.arena, diff: NET ? NET.cfg.diff : D ? D.diff : p.diff, daily: D, net: NET, seed: NET ? NET.cfg.seed : undefined, tier: gfxTier(), touch: p.touch, boost: p.boost, touchUI: touchUI(), hint: !NET && mode !== 'duo' && p.games < 3 ? hintFor(p) : '',
       volume: s.sound === false ? 0 : 0.6,
       looks: [{ skin: p.skin, pattern: p.pattern, hat: p.hat }, { skin: p.skin2 === p.skin ? SKINS.find((k) => k.id !== p.skin && p.owned.skin.includes(k.id))?.id || 'fragola' : p.skin2, pattern: p.pattern, hat: 'nessuno' }],
       onPause: (on) => {

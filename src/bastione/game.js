@@ -103,14 +103,14 @@ export class BastioneGame {
     this.sel = null; this.arm = null; this.menuKey = ''; this.keys = new Set(); this.ptrs = new Map(); this.sfxT = {}; this.pops = [];
     this.zaps = []; this.rings = []; this.dying = []; this.towerObjs = new Map(); this.shakeT = 0; this.hudKey = {};
     this.uTime = { value: 0 };
-    this.view = { tx: 0, tz: 0, zoom: 1 };
+    this.view = { tx: 0, tz: 0, zoom: 1 }; this.slide = { x: 0, y: 0, tx: 0, ty: 0 };
     this.pad = { on: false, x: 0, z: 0, prev: {}, rep: 0, fi: 0 };
   }
 
   async start() {
     const o = this.o, L = this.level, root = this.root;
     const tier = this.tier = o.tier || 'high';
-    this.sim = new Sim(L, { diff: o.diff, tree: o.tree, hero: o.hero, heroLvl: o.heroLvl, spells: o.spells, seed: o.seed, aid: o.aid, aidBoss: o.aidBoss });
+    this.sim = new Sim(L, { diff: o.diff, tree: o.tree, hero: o.hero, heroLvl: o.heroLvl, spells: o.spells, seed: o.seed, aid: o.aid, aidBoss: o.aidBoss, aidHp: o.aidHp });
     root.innerHTML = this.hudHtml();
     root.classList.add('dz-root'); // the pad bridge (src/ui/gamepad.js) stands aside: pollPad() drives the cursor and menus itself, paused or not
     this.cv = root.querySelector('.bs-cv');
@@ -136,7 +136,9 @@ export class BastioneGame {
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
     document.activeElement?.blur?.();
-    if (o.aid > 0) this.banner(`Aiuto del Re: +${o.aid} oro iniziale${o.aidBoss < 1 ? ' e capo indebolito' : ''}, finché i potenziamenti non ti mettono in pari`, 'note', 7);
+    const weak = o.aidHp < 1 ? `, nemici più deboli del ${Math.round((1 - o.aidHp) * 100)}%` : '';
+    if (weak && !(o.aid > 0)) this.banner(`Aiuto del Re${weak}`, 'note', 7);
+    else if (o.aid > 0) this.banner(`Aiuto del Re: +${o.aid} oro iniziale${o.aidBoss < 1 ? ' e capo indebolito' : ''}${weak || ', finché i potenziamenti non ti mettono in pari'}`, 'note', 7);
     else if (L.tip) this.banner(L.tip, 'note', 7);
     this._helpT = setTimeout(() => this.$('bs-help')?.classList.add('off'), 12000);
   }
@@ -550,7 +552,7 @@ export class BastioneGame {
   markAt(x, z) { this.marker.position.set(x, 0.07, z); this.marker.visible = true; this.markT = 1.2; }
   selectHero() { const h = this.sim.hero; if (!h || h.dead) return; this.closePop(); this.sel = { kind: 'hero' }; this.arm = 'hero'; this.syncHud(true); this.banner('Tocca la mappa dove mandare l’eroe', 'hint', 2.2); }
   deselect() { this.sel = null; this.arm = null; this.closePop(); this.range.visible = false; this.syncHud(true); }
-  closePop() { const p = this.$('bs-pop'); p.classList.remove('on'); p.innerHTML = ''; this.tapPick = null; this.menuKey = ''; this.preview(null); }
+  closePop() { const p = this.$('bs-pop'); p.classList.remove('on'); p.innerHTML = ''; this.tapPick = null; this.menuKey = ''; this.slideTo(0, 0); this.preview(null); }
   armSpell(i) {
     const s = this.sim.spells[i]; if (!s || this.over) return;
     if (s.cd > 0 || this.sim.state === 'ready') { this.nope(this.$('bs-sp-' + s.def.id)); if (this.sim.state === 'ready') this.banner('Gli incantesimi si usano durante le ondate', 'hint', 2); return; }
@@ -620,15 +622,29 @@ export class BastioneGame {
   }
   placePop() {
     const pop = this.$('bs-pop'), sel = this.sel; if (!pop.classList.contains('on') || sel?.kind !== 'slot') return;
-    const sl = this.sim.slots[sel.i], p = this.toScreen(sl.x, 1, sl.z);
+    const sl = this.sim.slots[sel.i], p = this.toScreen(sl.x, 1, sl.z), so = this.slide; p.x += so.x; p.y += so.y; // (where it is without the slide)
     const W = this.root.clientWidth, H = this.root.clientHeight;
-    if (W < 560) { pop.classList.add('sheet'); pop.classList.remove('wide'); pop.style.left = ''; pop.style.top = ''; return; }
+    if (W < 560) { pop.classList.add('sheet'); pop.classList.remove('wide'); pop.style.left = ''; pop.style.top = ''; this.slideTo(0, p.y - (H - 76 - pop.offsetHeight - 70)); return; }
     pop.classList.remove('sheet'); pop.classList.toggle('wide', H < 560);
     const pw = pop.offsetWidth, ph = pop.offsetHeight;
     let x = p.x + 46, y = p.y - ph / 2;
-    if (x + pw > W - 10) x = p.x - 46 - pw;
+    if (x + pw > W - 10 && (p.x > W / 2 || x + pw - 60 > W)) x = p.x - 46 - pw;
+    // no room on either side (phone held sideways): the menu takes the side with less map, the view slides out from under it
+    if (pop.classList.contains('wide')) { const right = p.x < W / 2; x = right ? Math.min(p.x + 60, W - pw - 10) : Math.max(p.x - 60 - pw, 10); this.slideTo(right ? p.x - (x - 60) : p.x - (x + pw + 60), 0, right); }
     x = Math.max(10, Math.min(W - pw - 10, x)); y = Math.max(H < 560 ? 52 : 64, Math.min(H - ph - 8, y));
     pop.style.left = `${x}px`; pop.style.top = `${y}px`;
+  }
+  // shift the picture (not the camera) so that the chosen spot stays in sight beside an open menu
+  slideTo(dx, dy, right = true) {
+    dx = right ? Math.max(0, dx) : Math.min(0, dx); dy = Math.max(0, dy);
+    this.slide.tx = dx; this.slide.ty = dy;
+  }
+  slideStep(dt) {
+    const s = this.slide; if (s.x === s.tx && s.y === s.ty) return;
+    const k = 1 - Math.exp(-14 * dt), go = (a, b) => (Math.abs(b - a) < 1 ? b : a + (b - a) * k);
+    s.x = go(s.x, s.tx); s.y = go(s.y, s.ty);
+    const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight;
+    if (s.x || s.y) this.cam.setViewOffset(w, h, s.x, s.y, w, h); else this.cam.clearViewOffset();
   }
   // refresh affordability in the open menu (gold changes) without rebuilding it
   syncPop(force) {
@@ -691,7 +707,7 @@ export class BastioneGame {
     this.portrait = w < h * 0.9;
     this.root.classList.toggle('bs-portrait', this.portrait);
     this.root.classList.toggle('bs-narrow', w < 700);
-    this.fitCamera(w, h);
+    this.slide = { x: 0, y: 0, tx: 0, ty: 0 }; this.cam.clearViewOffset(); this.fitCamera(w, h);
     this.fx.uScale.value = (h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.placePop();
   }
@@ -860,6 +876,7 @@ export class BastioneGame {
 
   render(dt) {
     const S = this.sim, t = this.clock;
+    this.slideStep(dt);
     if (this.shakeT > 0) { this.shakeT = Math.max(0, this.shakeT - dt * 2.5); this.placeCamera(); }
     // enemies
     const R = this.redC, L = this.lay; let k = 0;

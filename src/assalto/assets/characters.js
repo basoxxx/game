@@ -57,6 +57,7 @@ function figMaterial(team) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTeam = aTeam;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTeam;\nvarying float vTeam;')
       .replace('#include <color_fragment>', '#include <color_fragment>\nif (vTeam > 0.5 && vTeam < 2.5) diffuseColor.rgb = uTeam * (vTeam > 1.5 ? 0.38 : 0.9);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uTeam * (0.05 + 0.55 * pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2));')   // a rim in the team colour: figures stand out from the background
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (vTeam > 2.5) metalnessFactor = 0.35;');
   };
   m.customProgramCacheKey = () => 'assalto-fig';

@@ -18,7 +18,7 @@ const KEYMAP = {
 };
 export class Input {
   constructor() {
-    this.keys = new Set(); this.kdown = []; this.pads = []; this.padPrev = {}; this.swipes = []; this.taps = 0; this.drag = [0, 0];
+    this.keys = new Set(); this.kdown = []; this.pads = []; this.padPrev = {}; this.swipes = []; this.taps = 0; this.downs = 0; this.drag = [0, 0];
     this.ptrs = new Map(); this.mouse = { x: 0, y: 0, down: false, on: false, moved: false, click: 0 }; this.touch = null; this.vb = new Set(); this.vdown = [];
     this.coop = false; this.lastDir = [null, null];
   }
@@ -63,7 +63,7 @@ export class Input {
       this.padPrev[pad.index] = now;
     });
   }
-  endFrame() { this.kdown.length = 0; this.vdown.length = 0; this.swipes.length = 0; this.taps = 0; this.drag[0] = this.drag[1] = 0; this.mouse.click = 0; this.mouse.moved = false; }
+  endFrame() { this.kdown.length = 0; this.vdown.length = 0; this.swipes.length = 0; this.taps = 0; this.downs = 0; this.drag[0] = this.drag[1] = 0; this.mouse.click = 0; this.mouse.moved = false; }
 }
 
 class Snd {
@@ -137,6 +137,7 @@ export class ArcadeHost {
     this.onPD = (e) => {
       if (e.pointerType === 'mouse') { I.mouse.down = e.button === 0; I.mouse.on = true; I.mouse.x = e.clientX; I.mouse.y = e.clientY; I.mouse.click++; return; }
       I.ptrs.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t0: performance.now(), sw: false });
+      I.downs++; // one-button games act on the press only: `taps` (the release) would count the same finger twice
       if (!I.touch) I.touch = e.pointerId;
       try { cv.setPointerCapture?.(e.pointerId); } catch {}
     };

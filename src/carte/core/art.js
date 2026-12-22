@@ -166,6 +166,16 @@ function frenchFace(c) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" rx="11" fill="${CREAM}"/>${body}${corner(14, 22, 0)}${corner(W - 14, H - 22, 180)}</svg>`;
 }
 
+// the same card for small sizes (a phone's columns and fans): the index takes the visible strip, one big figure below
+function frenchSmall(c) {
+  const r = rank(c), s = suit(c), W = 140, H = 200, lbl = FR_LBL[r] || String(r), F = `font-family="'Arial Narrow',Arial,sans-serif" font-weight="700"`;
+  if (s === 'J') return frenchFace(c).replace(/<text[^>]*>JOLLY<\/text>/, `<text x="8" y="34" ${F} font-size="34" fill="${r === 1 ? '#c8202f' : '#15161c'}" textLength="30" lengthAdjust="spacingAndGlyphs">JO</text>`);
+  const body = r > 10
+    ? `<clipPath id="fs"><rect x="36" y="76" width="96" height="114"/></clipPath><rect x="36" y="76" width="96" height="114" rx="5" fill="#fff8e8" stroke="${frCol(s)}" stroke-width="1.6"/><g clip-path="url(#fs)"><g transform="translate(84 192) scale(1.95)">${frCourt(s, r)}</g></g>`
+    : frSym(s, 82, 138, r === 1 ? 4 : 3.6);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" rx="11" fill="${CREAM}"/>${body}<text x="${lbl === '10' ? 5 : 8}" y="42" ${F} font-size="48" fill="${frCol(s)}"${lbl === '10' ? ' textLength="42" lengthAdjust="spacingAndGlyphs"' : ''}>${lbl}</text>${frSym(s, 23, 64, 1.35)}${frSym(s, 112, 27, 1.75)}</svg>`;
+}
+
 // ------------------------------------------------------------------ backs (cosmetics)
 // Each back: id, name, cost (coins; 0 = owned from the start), svg(aspect)
 const backSvg = (bg, ink, deco, frame = '#ffffff') => (aspect) => {
@@ -204,12 +214,13 @@ export const TABLES = [
 // ------------------------------------------------------------------ cached URLs
 const cache = new Map();
 const url = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-// faceURL('7d', 'napoletane'), faceURL('12H') — copies ('7H~2') share the art of their base card
-export function faceURL(c, style) {
+// faceURL('7d', 'napoletane'), faceURL('12H') — copies ('7H~2') share the art of their base card; small = big index
+export function faceURL(c, style, small = false) {
   const b = base(c), d = deckOf(b), st = d === 'it40' ? (style === 'piacentine' ? 'piacentine' : 'napoletane') : 'francesi';
-  const k = `${st}:${b}`;
+  small = small && d !== 'it40';
+  const k = `${st}:${b}${small ? ':s' : ''}`;
   let u = cache.get(k);
-  if (!u) { u = url(d === 'it40' ? italianFace(b, st) : frenchFace(b)); cache.set(k, u); }
+  if (!u) { u = url(d === 'it40' ? italianFace(b, st) : small ? frenchSmall(b) : frenchFace(b)); cache.set(k, u); }
   return u;
 }
 export function faceSVG(c, style) { const b = base(c); return deckOf(b) === 'it40' ? italianFace(b, style === 'piacentine' ? 'piacentine' : 'napoletane') : frenchFace(b); }

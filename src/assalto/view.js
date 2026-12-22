@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { triMat, applyHDRI, stabilizeShadow, releaseGL } from '../ui/gfx.js';
 import { Pipeline } from './render/pipeline.js';
 import { figureParts, weaponModel, GUN_LEN, bombModel, targetGeometry, rbox } from './models.js';
+import { dressMap } from './dress.js';
 import { AL_MATS, AL_GROUND, AL_HDRI } from './modes/alieni-style.js';
 import { TEAMS, FFA_COLORS, WEAPONS } from './meta.js';
 
@@ -21,8 +22,8 @@ const reduceMotion = () => typeof document !== 'undefined' && document.documentE
 // material palette: colour tint, texture set, roughness, metalness, texture scale (repeats per metre)
 const MATS = {
   wall: ['#d8d2c4', 'concrete_wall_008', 0.95, 0, 0.3], brick: ['#c98d72', 'concrete_wall_008', 0.9, 0, 0.45], concrete: ['#cfcac0', 'concrete_floor_worn_001', 0.9, 0, 0.3],
-  cont1: ['#c4483a', 'corrugated_iron_02', 0.6, 0.55, 0.4], cont2: ['#3f78b8', 'corrugated_iron_02', 0.6, 0.55, 0.4], cont3: ['#4f9a5a', 'corrugated_iron_02', 0.6, 0.55, 0.4],
-  metal: ['#9aa1a8', 'metal_plate', 0.5, 0.75, 0.5], rail: ['#e0b23a', 'metal_plate', 0.45, 0.6, 0.6], crane: ['#e8a524', 'metal_plate', 0.5, 0.6, 0.4], stairs: ['#a7adb4', 'metal_plate', 0.55, 0.6, 0.6],
+  cont1: ['#c4483a', 'corrugated_iron_02', 0.6, 0.12, 0.4], cont2: ['#3f78b8', 'corrugated_iron_02', 0.6, 0.12, 0.4], cont3: ['#4f9a5a', 'corrugated_iron_02', 0.6, 0.12, 0.4],
+  metal: ['#9aa1a8', 'metal_plate', 0.5, 0.4, 0.5], rail: ['#e0b23a', 'metal_plate', 0.45, 0.25, 0.6], crane: ['#e8a524', 'metal_plate', 0.5, 0.2, 0.4], stairs: ['#a7adb4', 'metal_plate', 0.55, 0.3, 0.6],
   crate: ['#b98a52', null, 0.8, 0, 1], crate2: ['#8f6a3e', null, 0.8, 0, 1], wood: ['#9c7046', null, 0.8, 0, 1],
   adobe: ['#e9c79a', 'concrete_wall_008', 0.95, 0, 0.35], adobe2: ['#dcae7a', 'concrete_wall_008', 0.95, 0, 0.35], adobe3: ['#f1d9b4', 'concrete_wall_008', 0.95, 0, 0.35],
   stone: ['#b8ad9c', 'concrete_floor_worn_001', 0.9, 0, 0.5], canvas: ['#d65f3e', null, 0.85, 0, 1], palm: ['#7a5a3a', null, 0.9, 0, 1],
@@ -34,6 +35,11 @@ const MATS = {
   cup: ['#5ac8d8', null, 0.4, 0.2, 1], car: ['#e8503a', null, 0.35, 0.3, 1],
 };
 const GROUND = { asphalt: ['#b4b0aa', 'asphalt_02', 0.95, 0.18], sand: ['#e8cfa0', 'gravel_floor', 1, 0.25], carpet: ['#9aa4b4', 'concrete_floor_worn_001', 0.95, 0.3], grass: ['#a9c48a', 'aerial_grass_rock', 1, 0.1], tiles: ['#8a8098', 'concrete_floor_worn_001', 0.8, 0.3] };
+// mean linear albedo of the texture sets: on the day maps the palette colour is divided by it, so a wall has the
+// colour of the palette and only the detail of the photo (untouched, the photos made most of the arena near black)
+const TEX_AVG = { concrete_wall_008: [0.264, 0.238, 0.163], corrugated_iron_02: [0.099, 0.098, 0.082], metal_plate: [0.048, 0.033, 0.012], concrete_floor_worn_001: [0.092, 0.095, 0.088], gravel_floor: [0.362, 0.238, 0.129], asphalt_02: [0.104, 0.102, 0.091], aerial_grass_rock: [0.168, 0.122, 0.024] };
+const DAY_MAPS = new Set(['porto', 'borgo', 'uffici', 'poligono']);
+const texTint = (map, col, tex, k = 0.58) => { const c = new THREE.Color(col), a = TEX_AVG[tex]; if (a && DAY_MAPS.has(map.id)) { const g = (v) => Math.max(1, Math.min(14, k / v)); c.setRGB(c.r * g(a[0]), c.g * g(a[1]), c.b * g(a[2]), THREE.LinearSRGBColorSpace); } return c; };
 const HDRI = { porto: 'day', borgo: 'afternoon', uffici: 'overcast', poligono: 'day', lunapark: 'night' };
 Object.assign(MATS, AL_MATS); Object.assign(GROUND, AL_GROUND); Object.assign(HDRI, AL_HDRI);   // Alieni: its materials, ground and sky
 
@@ -132,7 +138,7 @@ export class AssaltoView {
     this.cam = new THREE.PerspectiveCamera(this.baseFov, 1, 0.05, map.far || 400); this.cam.rotation.order = 'YXZ';
     this.pipe = new Pipeline(r, { tier: this.tier, sr: o.sr, motionBlur: o.motionBlur, exposure: map.night ? 1.05 : 0.95 });
     // lights
-    const hemi = this.hemi = new THREE.HemisphereLight(map.sky[1], map.night ? '#2a2030' : '#6b5a48', this.tier === 'low' ? 1.5 : 0.55);
+    const hemi = this.hemi = new THREE.HemisphereLight(map.sky[1], map.night ? '#2a2030' : '#6b5a48', this.tier === 'low' ? 1.7 : 1.1);   // the shaded faces must stay readable: enemies stand in front of them
     scene.add(hemi);
     const sd = new THREE.Vector3(...map.sun).normalize();
     const sun = this.sun = new THREE.DirectionalLight(map.night ? '#b8c0ff' : '#fff1dc', map.night ? 0.9 : this.tier === 'low' ? 2.2 : 2.6);
@@ -152,8 +158,9 @@ export class AssaltoView {
       });
       bulbs.end();
     }
-    if (this.tier !== 'low') applyHDRI(r, scene, map.hdri || HDRI[map.id] || 'day', { background: true, intensity: map.night ? 0.35 : 0.75 }).then((ok) => { if (ok && map.night) scene.backgroundIntensity = 0.5; });
+    if (this.tier !== 'low') applyHDRI(r, scene, map.hdri || HDRI[map.id] || 'day', { background: true, intensity: map.night ? 0.35 : 0.8 }).then((ok) => { if (ok && map.night) scene.backgroundIntensity = 0.5; });
     this.buildWorld();
+    dressMap(this);
     // figures
     const P = figureParts();
     const fmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.08 });
@@ -164,6 +171,8 @@ export class AssaltoView {
       arm: new Inst(scene, P.arm, fmat, N * 2, { shadow: sh }), leg: new Inst(scene, P.leg, fmat, N * 2, { shadow: sh }), gun: new Inst(scene, P.gun, fmat, N, { shadow: sh }),
     };
     vmat.emissive = new THREE.Color(1, 1, 1);
+    // a soft blob under every figure where there are no shadow maps: it ties them to the ground and shows jumps
+    if (!sh) { const bg = new THREE.PlaneGeometry(1.15, 1.15); bg.rotateX(-Math.PI / 2); this.blobI = new Inst(scene, bg, new THREE.MeshBasicMaterial({ color: '#000000', map: softTex([[0, 'rgba(255,255,255,0.6)'], [0.45, 'rgba(255,255,255,0.4)'], [1, 'rgba(255,255,255,0)']]), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), N, { color: false, order: 1 }); }
     this.colors = sim.players.map((p, i) => new THREE.Color(o.colors?.[i] || (sim.ffa ? FFA_COLORS[i % FFA_COLORS.length] : TEAMS[p.team & 1].color)));
     this.anim = sim.players.map(() => ({ ph: Math.random() * 6, walk: 0, dieT: -1, flash: 0, kick: 0 }));
     // fx
@@ -239,7 +248,7 @@ export class AssaltoView {
       const D = map.mats?.[m] || MATS[m] || ['#bbbbbb', null, 0.8, 0, 1];   // a map may bring its own materials
       let mat;
       if (m === 'glass') mat = new THREE.MeshPhysicalMaterial({ color: D[0], roughness: 0.05, metalness: 0, transparent: true, opacity: 0.32, vertexColors: true, depthWrite: false });
-      else if (D[1] && !low) mat = triMat(D[1], { color: D[0], roughness: D[2], metalness: D[3], scale: D[4], vertexColors: true, key: 'as' + m });
+      else if (D[1] && !low) mat = triMat(D[1], { color: texTint(map, D[0], D[1]), roughness: D[2], metalness: D[3], scale: D[4], vertexColors: true, key: 'as' + m });
       else mat = new THREE.MeshStandardMaterial({ color: D[0], roughness: D[2], metalness: D[3], vertexColors: true });
       const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = this.tier === 'high' && m !== 'glass'; mesh.receiveShadow = this.tier === 'high';
       mesh.userData.m = m; this.scene.add(mesh); this.worldMeshes.push(mesh);
@@ -269,7 +278,7 @@ export class AssaltoView {
     else gg.translate(map.W / 2, 0, map.D / 2);
     const vc = !!T?.col;   // optional per-sample ground colours (linear rgb, w*d*3): biomes
     if (vc) gg.setAttribute('color', new THREE.Float32BufferAttribute(T.col, 3));
-    const gm = low ? new THREE.MeshStandardMaterial({ color: GD[0], roughness: GD[2], vertexColors: vc }) : triMat(GD[1], { color: GD[0], roughness: GD[2], scale: GD[3], vertexColors: vc, key: 'asg' + map.ground + (vc ? map.id : '') });
+    const gm = low ? new THREE.MeshStandardMaterial({ color: GD[0], roughness: GD[2], vertexColors: vc }) : triMat(GD[1], { color: texTint(map, GD[0], GD[1], 0.45), roughness: GD[2], scale: GD[3], vertexColors: vc, key: 'asg' + map.ground + (vc ? map.id : '') });
     const ground = this.ground = new THREE.Mesh(gg, gm); ground.receiveShadow = this.tier === 'high'; this.scene.add(ground);
     if (map.water) {
       const wg = new THREE.PlaneGeometry(map.W + pad * 2, 50); wg.rotateX(-Math.PI / 2); wg.translate(map.W / 2, -0.6, map.D + 25.5);
@@ -366,11 +375,13 @@ export class AssaltoView {
     if (this.sun.castShadow) stabilizeShadow(this.sun, V.set(cs.x, cs.y, cs.z), this.sunDir, 28, 70);
     // figures
     const F = this.fig; for (const k in F) F[k].begin();
+    this.blobI?.begin();
     this.figs?.begin(cs);   // assets/characters.js: animated GLB soldiers for the nearest players (else the instanced figure)
     S.players.forEach((p, i) => {
       const a = this.anim[i];
       if ((i === me && ((cs.fp && p.alive) || p.down)) || p.ride?.hidden) return;
       if (S.def.figures === false) return;   // the mode's view plugin draws the players (melee/view.js)
+      if (i === me && !p.alive && !p.down) return;   // the exit camera starts inside the player's own body and beam
       if (S.rules.hidden?.(S, p)) return;   // a mode may hide players (inside a vehicle...)
       if (S.rules.noFigure?.(S, p, me)) return;   // a mode draws this player itself (Alieni: the alien team, cloaked players)
       if (!p.alive && !p.down) { if (a.dieT < 0 || a.dieT > 0.6) return; a.dieT += dt; }
@@ -383,13 +394,15 @@ export class AssaltoView {
       if (!p.alive) { const k = a.dieT / 0.6; sy = 1 + k * 0.6; sxz = Math.max(0.02, 1 - k); cr = cg = cb = 1 + k * 3; }
       if (a.flash > 0) { cr = cg = cb = 1.6; }
       if (p.down) { sy = 0.55; }
+      if (p.ground && p.alive) this.blobI?.put(p.x, p.y + 0.02, p.z, 0, 1, 1, 1);
       if (!this.figs?.draw(p, i, a, dt, sxz, sy)) this.figure(p, a, cr, cg, cb, sxz, sy);
     });
     for (const k in F) F[k].end();
+    this.blobI?.end();
     this.figs?.end(dt);
     // beams of light for tagged-out players
     this.beamI.begin();
-    if (S.def.figures !== false) S.players.forEach((p, i) => { const a = this.anim[i]; if (!p.alive && a.dieT >= 0 && a.dieT < 0.6) { const k = a.dieT / 0.6, c = this.colors[i]; this.beamI.put(p.x, p.y, p.z, 0, 0.9 * (1 - k * 0.6), 6 * (0.3 + k), 0.9 * (1 - k * 0.6), c.r * (1 - k), c.g * (1 - k), c.b * (1 - k)); } });
+    if (S.def.figures !== false) S.players.forEach((p, i) => { const a = this.anim[i]; if (i !== me && !p.alive && a.dieT >= 0 && a.dieT < 0.6) { const k = a.dieT / 0.6, c = this.colors[i]; this.beamI.put(p.x, p.y, p.z, 0, 0.9 * (1 - k * 0.6), 6 * (0.3 + k), 0.9 * (1 - k * 0.6), c.r * (1 - k), c.g * (1 - k), c.b * (1 - k)); } });
     this.beamI.end();
     // tracers
     this.tracers.begin();
@@ -508,7 +521,7 @@ export class AssaltoView {
     vm.switchT = Math.max(0, vm.switchT - dt); vm.flashT = Math.max(0, vm.flashT - dt); vm.knifeT = Math.max(0, vm.knifeT - dt);
     // hip vs ADS pose
     const ads = cs.ads;
-    const hipX = 0.17, hipY = -0.17, hipZ = -0.34;
+    const hipX = 0.25, hipY = -0.235, hipZ = -0.56;   // low and to the side: the gun must not cover the arena
     const adsY = cs.weapon === 'airone' ? -0.1 : cs.weapon === 'grifone' ? -0.075 : cs.weapon === 'zanzara' ? -0.06 : -0.045;
     let x = hipX * (1 - ads), y = hipY * (1 - ads) + adsY * ads, z = hipZ * (1 - ads) + -0.26 * ads;
     x += Math.sin(vm.bob) * 0.012 * bobA + vm.sway[0] * (1 - ads * 0.7);

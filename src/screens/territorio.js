@@ -33,6 +33,8 @@ function vehArt(id, c = '#ff4d6d') {
 }
 const trailCss = (t, c) => ({ 0: c, 1: `radial-gradient(circle, ${c} 38%, transparent 42%) 0 0/14px 14px`, 2: `repeating-linear-gradient(90deg, ${c} 0 10px, #fff 10px 20px)`, 3: `linear-gradient(90deg, ${c}, #fff, ${c})`, 4: 'linear-gradient(90deg,#ff3d7f,#ffc928,#2ee6a6,#1e90ff,#8b5cff)' })[t.style];
 
+// first matches: how to steer and what to do, on screen until the first loop is closed
+const HINT = () => `<b>${typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'Trascina il dito per sterzare' : 'Sterza con WASD, frecce o mouse'}</b><span>Esci dal tuo colore e rientra: ciò che racchiudi è tuo</span>`;
 function wallet(p) {
   return `<div class="tr-wallet"><div class="w-k">Monete</div><b>${icon('coin')} ${fmt(p.coins)}</b><div class="w-s">${p.games} partite · ${p.wins} vittorie · ${fmt(p.kills)} eliminazioni</div></div>`;
 }
@@ -242,7 +244,7 @@ registerScreen({
       opts = { mode: D ? D.mode : p.mode, map: D ? D.map : p.map, diff: D ? D.diff : p.diff, daily: D, humans: [{ name: 'Tu', color: col, vehicle: p.vehicle, trail: p.trail, control: 'all' }] };
     }
     const g = T.game = new TerritorioGame(root, {
-      ...opts, tier: gfxTier(), volume: s.sound === false ? 0 : 0.6,
+      ...opts, hint: !T.mp && !NET && p.games < 3 ? HINT() : '', tier: gfxTier(), volume: s.sound === false ? 0 : 0.6,
       onPause: (on) => {
         const ov = document.getElementById('tr-over'); if (!ov) return;
         ov.innerHTML = on && NET ? `<div class="tr-pause" role="dialog" aria-label="Menu"><h2>Partita online</h2><p>La partita continua anche con questo menu aperto.</p><button class="btn primary" data-a="tr-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="tr-net-leave">${icon('left')} Esci dalla stanza</button></div>` : on ? `<div class="tr-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2>${g.missions ? `<ul class="tr-res-miss">${g.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.text)}</span><em>+${m.coins}</em></li>`).join('')}</ul>` : ''}<button class="btn primary" data-a="tr-resume">${icon('play')} Riprendi</button><button class="btn" data-a="tr-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="tr-quit">${icon('left')} Esci</button></div>` : '';

@@ -168,7 +168,7 @@ export class OrdaVersus {
     const setPR = (pr) => { if (Math.abs(r.getPixelRatio() - pr) < 0.01) return false; r.setPixelRatio(pr); this.resize(); };
     this.guard = new FrameGuard([{ fps: 40, run: () => setPR(1) }, { fps: 30, run: () => { if (!r.shadowMap.enabled) return false; r.shadowMap.enabled = false; this.scene.traverse((x) => { if (x.material) x.material.needsUpdate = true; }); } }, { fps: 24, run: () => setPR(0.75) }]);
     this.buildScene();
-    this.input = new VersusInput(root, { onPause: () => this.togglePause(), players: this.o.bots?.[1] && !this.coop ? 1 : 2 }); // vs the CPU: the whole screen is P1's
+    this.input = new VersusInput(root, { onPause: () => this.togglePause(), live: () => !this.paused && !(this.over && !this.later), players: this.o.bots?.[1] && !this.coop ? 1 : 2 }); // vs the CPU: the whole screen is P1's
     this.input.onTouch = (p, T) => this.drawTouch(p, T);
     for (const p of [0, 1]) this.$('ovs-ch' + p).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.champReq[p] = true; });
     this.$('ovs-pause').addEventListener('click', () => this.togglePause());
@@ -376,9 +376,10 @@ export class OrdaVersus {
     const el = this.$('ovs-help'); if (!el) return;
     if (this.helpShown > 0) {
       const touch = matchMedia?.('(pointer: coarse)').matches;
+      const people = [0, 1].filter((p) => !this.o.bots?.[p]); // the CPU needs no instructions
       el.innerHTML = touch
-        ? [0, 1].map((p) => `<div class="h${p + 1}"><b>${this.names[p]}</b>trascina per spostare il cannone · tieni premuto per sparare</div>`).join('')
-        : [0, 1].map((p) => { const k = this.input?.describe(p) || {}; return `<div class="h${p + 1}"><b>${this.names[p]}</b><kbd>${k.left}</kbd><kbd>${k.right}</kbd> muovi · <kbd>${k.fire}</kbd> spara · <kbd>${k.champ}</kbd> campione</div>`; }).join('');
+        ? people.map((p) => `<div class="h${p + 1}"><b>${this.names[p]}</b>trascina per spostare il cannone · tieni premuto per sparare</div>`).join('')
+        : people.map((p) => { const k = this.input?.describe(p) || {}; return `<div class="h${p + 1}"><b>${this.names[p]}</b><kbd>${k.left}</kbd><kbd>${k.right}</kbd> muovi · <kbd>${k.fire}</kbd> spara · <kbd>${k.champ}</kbd> campione</div>`; }).join('');
       el.classList.add('on');
     } else el.classList.remove('on');
   }

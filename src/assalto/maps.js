@@ -73,6 +73,7 @@ function porto() {
   crate(L, 24.2, 28.6, 1.1); crate(L, 25.3, 28.6, 1.8, 'crate2');      // steps up to the container roof
   container(L, 34, 23, 'x', 'cont1');
   container(L, 12, 20, 'z', 'cont1');
+  L.push(box(26.2, 17.2, 28.2, 19, 1.8, 'crate2'), box(43.4, 25.5, 45.2, 27.2, 1.8, 'crate'));   // close the last base-to-base sight lines
   crate(L, 7, 9); crate(L, 8, 33); crate(L, 15, 37, 1.3, 'crate2');
   // south yard + quay (site B) with the crane platform
   container(L, 41, 31.5, 'z', 'cont3');
@@ -128,7 +129,8 @@ function borgo() {
   crate(L, 50, 37, 1.3); L.push(box(53, 35, 55.5, 36, 1.0, 'wood')); crate(L, 52, 42, 1.2, 'crate2');
   // the east (defenders) houses
   house(53, 14, 7, 6, 4, 'adobe3'); house(53, 24, 7, 5, 3.0);
-  L.push(box(45, 20, 46, 25, 1.1, 'adobe2'));
+  // the two screens in front of the bases: without them each side was shot from the other base at the whistle
+  L.push(box(45, 19.6, 46, 26.6, 2.6, 'adobe2'), box(8.2, 26.3, 8.8, 30.6, 2.6, 'adobe2'));
   // carts and palms (trunks) for cover in the west
   L.push(box(5, 27, 7.5, 28.2, 1.2, 'wood'), box(17, 26, 19.5, 27.2, 1.2, 'wood'));
   for (const [x, z] of [[19, 10], [6, 13], [27, 26], [49, 29]]) L.push(box(x, z, x + 0.5, z + 0.5, 4.5, 'palm'));

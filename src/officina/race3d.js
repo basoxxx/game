@@ -43,11 +43,14 @@ export class RaceView {
     for (let i = 0; i < tr.n; i++) { minx = Math.min(minx, tr.x[i]); maxx = Math.max(maxx, tr.x[i]); minz = Math.min(minz, tr.z[i]); maxz = Math.max(maxz, tr.z[i]); }
     const cx = (minx + maxx) / 2, cz = (minz + maxz) / 2;
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({ color: '#5f9446', roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.03, cz); ground.receiveShadow = true; sc.add(ground);
+    ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.03, cz); ground.receiveShadow = true;
+    // ground, road and kerbs are a few centimetres apart: painted in order and without depth, the grass can never swallow the asphalt
+    const paint = (m, order) => { m.material.depthWrite = false; m.renderOrder = order; sc.add(m); };
+    paint(ground, -3);
     const W = drag ? 12 : 11;
-    sc.add(strip(tr, W, new THREE.MeshStandardMaterial({ color: '#34363b', roughness: 0.92 }), 0, 0.0));
+    paint(strip(tr, W, new THREE.MeshStandardMaterial({ color: '#34363b', roughness: 0.92 }), 0, 0.0), -2);
     const kt = kerbTex();
-    for (const off of [-(W / 2 + 0.5), W / 2 + 0.5]) { const m = new THREE.MeshStandardMaterial({ map: kt, roughness: 0.6 }); sc.add(strip(tr, 1, m, off, 0.01, true)); }
+    for (const off of [-(W / 2 + 0.5), W / 2 + 0.5]) { const m = new THREE.MeshStandardMaterial({ map: kt, roughness: 0.6 }); paint(strip(tr, 1, m, off, 0.01, true), -1); }
     if (drag) {
       const lineM = new THREE.MeshBasicMaterial({ color: 0xffffff });
       for (let x = 0; x < tr.len; x += 8) { const d = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.2), lineM); d.rotation.x = -Math.PI / 2; d.position.set(x + 2, 0.02, 0); sc.add(d); }
@@ -106,7 +109,7 @@ export class RaceView {
     if (this.run.state === 'done') return;
     const r = this.run.input('action');
     if (!r) return;
-    if (r === 'boost') { this.flash('BOOST!', 'boost'); try { sfx.go?.(); } catch {} }
+    if (r === 'boost' || r === 'exit') { this.flash(r === 'exit' ? 'Uscita perfetta!' : 'Boost', r === 'exit' ? 'perfect' : 'boost'); try { sfx.go?.(); } catch {} if (r === 'exit') { try { navigator.vibrate?.(14); } catch {} } }
     else {
       const st = this.run.me.streak;
       this.flash(r === 'perfect' && st > 1 ? `Cambio perfetto! ×${st}` : { perfect: 'Cambio perfetto!', good: 'Buon cambio', early: 'Troppo presto!' }[r] || '', r === 'perfect' && st >= 3 ? 'perfect hot' : r);
@@ -117,6 +120,7 @@ export class RaceView {
   skip() { if (this.run.state !== 'done') { this.run.runToEnd(); } }
   flash(text, cls) { const el = this.hud.querySelector('.ofr-flash'); if (!el) return; el.textContent = text; el.className = 'ofr-flash on ' + (cls || ''); clearTimeout(this._ft); this._ft = setTimeout(() => { el.className = 'ofr-flash'; }, 700); }
   drawHud() {
+    const KEY = matchMedia('(pointer: coarse)').matches ? 'tocca' : 'Spazio · clic';
     const ev = this.o.ev, T = RACE_TYPES[ev.type], G = GRADES[this.o.grade - 1], me = carDef(this.o.car.t), rv = carDef(this.run.rivalCar.t);
     this.hud.innerHTML = `<div class="ofr">
       <div class="ofr-top"><div class="ofr-ev"><b>${ev.name}</b><span>${T.name} · <i style="color:${G.color}">${G.name}</i> · ${this.run.tr.name}</span></div>
@@ -128,8 +132,8 @@ export class RaceView {
       <div class="ofr-bottom">
         <div class="ofr-speed"><b>0</b><span>km/h</span></div>
         ${ev.type === 'drag' ? `<div class="ofr-rpm"><div class="ofr-rpm-bar"><i></i><em></em></div><div class="ofr-gear">Marcia <b>1</b></div></div>
-          <button class="ofr-btn" data-rk="act" type="button"><b>CAMBIA</b><span>Spazio · tocca</span></button>`
-        : `<div class="ofr-ers"><span>Boost ibrido</span><div class="ofr-ers-c"></div></div><button class="ofr-btn boost" data-rk="act" type="button"><b>BOOST</b><span>Spazio · tocca</span></button>`}
+          <button class="ofr-btn" data-rk="act" type="button"><b>CAMBIA</b><span>${KEY}</span></button>`
+        : `<div class="ofr-ers"><span>Boost · premi nel verde, in uscita di curva</span><div class="ofr-ers-c"></div></div><button class="ofr-btn boost" data-rk="act" type="button"><b>BOOST</b><span>${KEY}</span></button>`}
       </div></div>`;
     this.hud.querySelector('[data-rk=act]')?.addEventListener('pointerdown', (e) => { e.preventDefault(); this.action(); });
     this.hud.querySelector('[data-rk=skip]')?.addEventListener('click', () => this.skip());
@@ -165,7 +169,8 @@ export class RaceView {
         if (key > 0) { E.streak.classList.remove('bump'); void E.streak.offsetWidth; E.streak.classList.add('bump'); }
       }
     }
-    if (E.ers) { E.ers.innerHTML = Array.from({ length: Math.max(me.ers, 0) + (me.boostT > 0 ? 1 : 0) }, (_, k) => `<i class="${k === 0 && me.boostT > 0 ? 'live' : ''}"></i>`).join('') || '<small>esaurito</small>'; E.btn.classList.toggle('ready', me.ers > 0 && me.boostT <= 0 && R.state === 'race'); }
+    if (E.ers) { E.ers.innerHTML = Array.from({ length: Math.max(me.ers, 0) + (me.boostT > 0 ? 1 : 0) }, (_, k) => `<i class="${k === 0 && me.boostT > 0 ? 'live' : ''}"></i>`).join('') || '<small>esaurito</small>'; const free = me.ers > 0 && me.boostT <= 0 && R.state === 'race', exit = free && me.exitZone;
+      E.btn.classList.toggle('ready', exit); E.btn.classList.toggle('off', !free); if (E._ex !== exit) { E._ex = exit; E.btn.firstElementChild.textContent = exit ? 'ORA!' : 'BOOST'; } }
   }
   loop(now) {
     if (this.dead) return;

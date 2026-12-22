@@ -46,7 +46,7 @@ function homeTab(p) {
   const ch = charById(p.sel.char);
   const gp = p.gp;
   return `<div class="kt-home">
-    <section class="kt-hero" style="--c:${ch.color}">
+    <section class="kt-hero${gfxTier() === 'low' ? ' noart' : ''}" style="--c:${ch.color}">
       <div class="kt-hero-art"><canvas class="kt-preview" aria-label="Il tuo kart"></canvas></div>
       <div class="kt-hero-body">
         <div class="kt-k">Il tuo pilota</div><h2>${esc(ch.name)}</h2><p>${esc(ch.tag)} · ${esc(BODIES.find((b) => b.id === p.sel.body).name)} · ruote ${esc(WHEELS.find((w) => w.id === p.sel.wheels).name.toLowerCase())}</p>
@@ -129,10 +129,10 @@ function cupsTab(p) {
 function controlsTab(p) {
   const k = (s) => s.split(' ').map((x) => `<span class="kbd">${x}</span>`).join(' ');
   return `<div class="kt-ctrl">
-    <section><h3 class="kt-h">Tastiera · 1 giocatore</h3><dl><dt>${k('W ↑')}</dt><dd>Accelera</dd><dt>${k('S ↓')}</dt><dd>Frena / retromarcia (e lancia all’indietro)</dd><dt>${k('A D ← →')}</dt><dd>Sterza</dd><dt>${k('Spazio Shift')}</dt><dd>Salto e derapata (tienilo premuto in curva)</dd><dt>${k('E F Q Invio')}</dt><dd>Usa l’oggetto</dd><dt>${k('Esc P')}</dt><dd>Pausa</dd></dl></section>
-    <section><h3 class="kt-h">Tastiera · 2 giocatori</h3><dl><dt>G1</dt><dd>${k('W A S D')} · derapata ${k('Spazio')} · oggetto ${k('E')}</dd><dt>G2</dt><dd>${k('← ↑ → ↓')} · derapata ${k('Shift')} destro / ${k('.')} · oggetto ${k('Invio')} / ${k('-')}</dd></dl></section>
-    <section><h3 class="kt-h">Controller</h3><dl><dt>Stick / croce</dt><dd>Sterza</dd><dt>A · RT</dt><dd>Accelera</dd><dt>B · LT</dt><dd>Frena</dd><dt>RB</dt><dd>Salto e derapata</dd><dt>LB · X</dt><dd>Oggetto (stick giù: all’indietro)</dd><dt>Start</dt><dd>Pausa</dd></dl></section>
-    <section><h3 class="kt-h">Touch</h3><p class="kt-note">A sinistra trascina per sterzare; a destra <b>Derapa</b>, <b>Oggetto</b> e <b>Freno</b>. Il gas è automatico; spegnendolo qui sotto compare il pulsante <b>Gas</b> da tenere premuto.</p>
+    <section><h3 class="kt-h">Tastiera · 1 giocatore</h3><dl><dt>${k('W ↑')}</dt><dd>Accelera</dd><dt>${k('S ↓')}</dt><dd>Frena / retromarcia (e lancia all’indietro)</dd><dt>${k('A D ← →')}</dt><dd>Sterza</dd><dt>${k('Spazio Shift')}</dt><dd>Salto e derapata (tienilo premuto in curva)</dd><dt>${k('E F Q Invio')}</dt><dd>Usa l’oggetto</dd><dt>${k('R')}</dt><dd>Guarda dietro (tieni premuto)</dd><dt>${k('Esc P')}</dt><dd>Pausa</dd></dl></section>
+    <section><h3 class="kt-h">Tastiera · 2 giocatori</h3><dl><dt>G1</dt><dd>${k('W A S D')} · derapata ${k('Spazio')} · oggetto ${k('E')} · guarda dietro ${k('R')}</dd><dt>G2</dt><dd>${k('← ↑ → ↓')} · derapata ${k('Shift')} destro / ${k('.')} · oggetto ${k('Invio')} / ${k('-')} · guarda dietro ${k('L')}</dd></dl></section>
+    <section><h3 class="kt-h">Controller</h3><dl><dt>Stick / croce</dt><dd>Sterza</dd><dt>A · RT</dt><dd>Accelera</dd><dt>B · LT</dt><dd>Frena</dd><dt>RB</dt><dd>Salto e derapata</dd><dt>LB · X</dt><dd>Oggetto (stick giù: all’indietro)</dd><dt>Y</dt><dd>Guarda dietro</dd><dt>Start</dt><dd>Pausa</dd></dl></section>
+    <section><h3 class="kt-h">Touch</h3><p class="kt-note">A sinistra appoggia il pollice dove ti è comodo e trascina per sterzare; a destra <b>Derapa</b>, <b>Oggetto</b> e <b>Freno</b>. Il gas è automatico; spegnendolo qui sotto compare il pulsante <b>Gas</b> da tenere premuto.</p>
       <h3 class="kt-h mt16">Opzioni</h3>${seg('kt-autogas', [[1, 'Gas automatico sul touch'], [0, 'Gas manuale']], p.opt.autoGas ? 1 : 0)}</section>
     <section><h3 class="kt-h">Trucchi da pilota</h3><ul class="kt-tips"><li><b>Mini-turbo</b>: tieni la derapata in curva finché le scintille diventano azzurre, poi arancioni e viola; rilascia per lo scatto.</li><li><b>Partenza a razzo</b>: premi il gas quando si accende la seconda luce.</li><li><b>Acrobazia</b>: premi derapata appena sali da un trampolino: turbo all’atterraggio.</li><li><b>Monete</b>: ognuna aumenta un poco la velocità massima (fino a 10). Un colpo te ne fa perdere.</li><li><b>Scorciatoie</b>: sterrate e più lente, ma con un peperoncino si vola.</li></ul></section>
   </div>`;
@@ -174,6 +174,8 @@ function nextGP(p) {
   const field = G.field.slice().sort((a, b) => (G.pts[a.fid] || 0) - (G.pts[b.fid] || 0) || b.fid - a.fid);
   playKart({ mode: 'race', track: race, laps: 3, cls: G.cls, players: G.players, field, gp: true, seed: seedNow() });
 }
+// a new page starts from its top (refresh keeps the scroll, so on a phone the setup opened halfway down)
+const toTop = () => { const m = document.querySelector('.kt-menu'); if (m) m.scrollTop = 0; };
 function stopGame() { V.game?.destroy(); V.game = null; window.__kart = null; }
 
 // ───────── online: host-authoritative rooms (src/net/lobby.js, src/kart/online.js)
@@ -409,9 +411,9 @@ registerScreen({
     const { KartGame } = await import('../kart/game.js');
     if (!V.playing || !root.isConnected) return;
     const s = getSettings(), p = kartLoad();
-    const ghost = run.mode === 'tt' && p.opt.ghost ? ghostLoad(run.track) : null;
+    const ghost = run.mode === 'tt' ? ghostLoad(run.track) : null; // the live gap needs it even when the ghost is hidden
     const g = V.game = new KartGame(root, {
-      ...run, tier: gfxTier(), ghost, autoGas: p.opt.autoGas, volume: s.sound === false ? 0 : 1,
+      ...run, tier: gfxTier(), ghost, showGhost: p.opt.ghost, tips: { seen: p.tips, save: (seen) => { const q = kartLoad(); q.tips = { ...seen }; kartSave(q); } }, autoGas: p.opt.autoGas, volume: s.sound === false ? 0 : 1,
       onPause: (on) => {
         const ov = document.getElementById('kt-over'); if (!ov || V.result) return;
         if (run.net) ov.innerHTML = on ? `<div class="kt-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>Online la gara non si ferma: intanto il tuo kart lo guida la CPU.</p><button class="btn primary" data-a="kt-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="kt-net-leave">${icon('left')} ${run.net.role === 'host' ? 'Chiudi la stanza' : 'Esci dalla stanza'}</button></div>` : '';
@@ -425,8 +427,8 @@ registerScreen({
   },
   unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.preview?.destroy(); V.preview = null; },
   actions: {
-    'kt-tab'(el) { V.tab = el.dataset.id; if (V.tab === 'gioca') V.page = 'home'; App.refresh(); },
-    'kt-page'(el) { V.tab = 'gioca'; V.page = el.dataset.id; App.refresh(); },
+    'kt-tab'(el) { V.tab = el.dataset.id; if (V.tab === 'gioca') V.page = 'home'; App.refresh(); toTop(); },
+    'kt-page'(el) { V.tab = 'gioca'; V.page = el.dataset.id; App.refresh(); toTop(); },
     'kt-cls'(el) { const p = kartLoad(); if (!clsOpen(p, el.dataset.id)) { sfx.bad?.(); App.toast('Classe bloccata', `${CLS_LOCK} per aprire Specchio.`, 'bad'); return; } p.cls = el.dataset.id; kartSave(p); App.refresh(); },
     'kt-laps'(el) { const p = kartLoad(); p.laps = +el.dataset.id; kartSave(p); App.refresh(); },
     'kt-rev'(el) { const p = kartLoad(); p.rev = el.dataset.id === '1'; kartSave(p); App.refresh(); },

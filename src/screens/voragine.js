@@ -11,7 +11,8 @@ import { CITIES } from '../voragine/city.js';
 import { MODES, DIFFS, CITY_UNLOCK, cityOpen, SKINS, TRAILS, TRACK_MAX, trackLevel, trackReward, matchXp, dailySpec } from '../voragine/meta.js';
 import '../voragine/voragine.css';
 
-const V = { playing: false, game: null, from: 'launcher', result: null, daily: null };
+const V = { playing: false, game: null, from: 'launcher', result: null, daily: null, room: null, roomOff: [], join: null, net: null };
+const NET_LOOKS = ['#8b5cff', '#ffc928', '#2ee6a6', '#ff5a1f', '#1e90ff', '#ff6ad5'], NET_MAX = NET_LOOKS.length;
 const fmt = (n) => Math.round(n).toLocaleString('it-IT');
 const skinCss = (s) => s.css || s.color;
 
@@ -38,6 +39,8 @@ function dailyCard(p) {
     <button class="btn primary" data-a="vg-daily">${icon('play')} ${st?.done ? 'Riprova' : 'Gioca la sfida'}</button></section>`;
 }
 
+const netMode = (p) => MODES[p.mode === 'solitaria' ? 'classica' : p.mode];
+
 function setup(p) {
   const key = `${p.mode}:${p.city}`;
   const T = trackLevel(p.xp);
@@ -47,6 +50,9 @@ function setup(p) {
       ${dailyCard(p)}
       <section><h3>Modalità</h3><div class="vg-opts">${Object.entries(MODES).map(([id, m]) => `<div class="vg-opt ${p.mode === id ? 'on' : ''}" data-a="vg-mode" data-id="${id}" tabindex="0">${icon(m.icon)}<b>${m.name}</b><span>${m.sub}</span>${p.best[`${id}:${p.city}`] ? `<em>Record ${fmt(p.best[`${id}:${p.city}`])}</em>` : ''}</div>`).join('')}</div></section>
       <section><h3>Città</h3><div class="vg-opts vg-cities">${Object.entries(CITIES).map(([id, c]) => `<div class="vg-opt vg-city ${p.city === id ? 'on' : ''} ${cityOpen(id, p.xp) ? '' : 'locked'}" data-a="vg-city" data-id="${id}" tabindex="0" style="--sky:${c.sky};--fog:${c.fog}"><i class="vg-sky"></i>${cityOpen(id, p.xp) ? (CITY_UNLOCK[id] ? '<em class="vg-new">Nuova</em>' : '') : `<em class="vg-new vg-lock">Livello ${CITY_UNLOCK[id]}</em>`}<b>${c.name}</b><span>${c.sub}</span></div>`).join('')}</div></section>
+      <section class="vg-online"><div><h3>Online</h3><b>Da 2 a ${NET_MAX} giocatori, ognuno sul suo dispositivo</b><span>${esc(netMode(p).name)} · ${esc(CITIES[p.city].name)}. ${p.onlineCpu !== false ? 'Le voragini libere le guida il computer.' : 'Solo voragini vere, niente computer.'}</span></div>
+        <div class="vg-seg">${[[1, 'Con il computer'], [0, 'Solo giocatori']].map(([v, n]) => `<button class="${(p.onlineCpu !== false) === !!v ? 'on' : ''}" data-a="vg-net-cpu" data-id="${v}">${n}</button>`).join('')}</div>
+        <div class="vg-online-b"><button class="btn" data-a="vg-net-join">${icon('right')} Entra con un codice</button><button class="btn" data-a="vg-net-host">${icon('globe')} Crea una stanza</button></div></section>
       <section class="vg-row2">
         <div><h3>Difficoltà rivali</h3><div class="vg-seg">${Object.entries(DIFFS).map(([id, d]) => `<button class="${p.diff === id ? 'on' : ''}" data-a="vg-diff" data-id="${id}">${d.name}</button>`).join('')}</div>
           <h3 class="mt16">Comandi</h3><div class="vg-keys"><span><span class="kbd">Mouse</span> la voragine segue il puntatore</span><span><span class="kbd">W A S D</span> / <span class="kbd">Frecce</span> muovi</span><span><span class="kbd">Touch</span> trascina per muovere</span><span><span class="kbd">Stick</span> controller</span><span><span class="kbd">Esc</span> / <span class="kbd">P</span> pausa</span></div>
@@ -69,7 +75,7 @@ function results(r, p) {
       <div class="vg-res-k">${r.daily ? 'Sfida del giorno · ' : ''}${esc(MODES[r.mode].name)} · ${esc(CITIES[r.city].name)}</div>
       <h2>${title}</h2>
       <div class="vg-stars">${[1, 2, 3].map((i) => `<i class="${i <= r.stars ? 'on' : ''}">★</i>`).join('')}</div>
-      <div class="vg-res-score"><span>${fmt(r.score)}</span> punti ${r.record ? '<em>Nuovo record!</em>' : `<small>record ${fmt(p.best[key] || 0)}</small>`}</div>
+      <div class="vg-res-score"><span>${fmt(r.score)}</span> punti ${r.online ? '' : r.record ? '<em>Nuovo record!</em>' : `<small>record ${fmt(p.best[key] || 0)}</small>`}</div>
       <div class="vg-res-stats">
         <div><b>${r.mode === 'solitaria' ? r.pct.toFixed(1) + '%' : `${r.pos}/${r.of}`}</b><span>${r.mode === 'solitaria' ? 'della città' : 'posizione'}</span></div>
         <div><b>${fmt(r.eaten)}</b><span>oggetti</span></div>
@@ -83,12 +89,47 @@ function results(r, p) {
         ${r.unlocks?.length ? `<div class="vg-res-unl">${r.unlocks.map((u) => `<span>${rewardChip(u)} Livello ${u.lvl}: <b>${esc(u.name)}</b></span>`).join('')}</div>` : ''}</div>
       ${r.big ? `<div class="vg-res-big">Boccone più grande: <b>${esc(r.big)}</b></div>` : ''}
       ${r.ranking.length > 1 ? `<ol class="vg-res-rank">${r.ranking.map((h, i) => `<li class="${h.player ? 'me' : ''}" style="--c:${h.color}"><span>${i + 1}</span><i></i><b>${esc(h.name)}</b><em>${h.out && r.mode === 'battaglia' ? 'fuori' : fmt(h.score)}</em></li>`).join('')}</ol>` : ''}
-      <div class="vg-res-btns"><button class="btn primary" data-a="vg-again">${icon('replay')} Rivincita</button><button class="btn" data-a="vg-back">${icon('left')} Menu Voragine</button><button class="btn ghost" data-a="vg-hall">${icon('gamepad')} Baso Hub</button></div>
+      <div class="vg-res-btns">${r.online ? `${V.room?.isHost ? `<button class="btn primary" data-a="vg-net-again">${icon('replay')} Rivincita</button>` : '<span class="vg-wait">Aspetta la rivincita dell’host…</span>'}<button class="btn ghost" data-a="vg-net-leave">${icon('left')} Esci dalla stanza</button>` : `<button class="btn primary" data-a="vg-again">${icon('replay')} Rivincita</button><button class="btn" data-a="vg-back">${icon('left')} Menu Voragine</button><button class="btn ghost" data-a="vg-hall">${icon('gamepad')} Baso Hub</button>`}</div>
     </div>
   </div>`;
 }
 
 function stopGame() { V.game?.destroy(); V.game = null; window.__voragine = null; }
+function closeRoom() { for (const f of V.roomOff) f(); V.roomOff = []; try { V.room?.close(); } catch (e) { console.warn(e); } V.room = null; }
+// ---- online: host-authoritative rooms (src/net/lobby.js, src/voragine/online.js)
+function onlineCfg(room) {
+  const p = vgLoad(), seats = room.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat).slice(0, NET_MAX);
+  return { game: 'voragine', order: seats.map((s) => s.seat), names: seats.map((s, i) => String(s.name || '').slice(0, 14) || `Giocatore ${i + 1}`), mode: p.mode === 'solitaria' ? 'classica' : p.mode, city: p.city, diff: p.diff, cpu: p.onlineCpu !== false, seed: (Date.now() & 0xffffff) + 7 };
+}
+function startOnline(room, cfg) {
+  const me = Array.isArray(cfg?.order) ? cfg.order.indexOf(room.mySeat) : -1;
+  if (me < 0 || cfg.game !== 'voragine' || cfg.order.length < 2 || cfg.order.length > NET_MAX || !MODES[cfg.mode] || cfg.mode === 'solitaria' || !CITIES[cfg.city]) { App.toast('Stanza non valida', 'Questa stanza non è una partita di Voragine.', 'bad'); closeRoom(); V.playing = false; V.net = null; App.refresh(); return; }
+  stopGame();
+  V.net = { room, host: room.isHost, me, order: cfg.order, names: cfg.names, looks: NET_LOOKS.slice(0, cfg.order.length), cpu: !!cfg.cpu, seed: cfg.seed, cfg };
+  V.daily = null; V.playing = true; V.result = null;
+  try { sfx.ok?.(); } catch {}
+  if (App.cur === 'voragine') App.refresh();
+}
+function playOnline(room, cfg) {
+  if (V.room !== room) {
+    closeRoom(); V.room = room;
+    V.roomOff.push(room.on('start', (c) => { if (V.room === room) startOnline(room, c); }));
+    V.roomOff.push(room.on('closed', (why) => {
+      if (V.room !== room) return;
+      V.room = null;
+      const ov = document.getElementById('vg-over');
+      if (V.playing && V.net && !V.result && ov) { stopGame(); ov.innerHTML = `<div class="vg-pause" role="dialog" aria-label="Stanza chiusa"><h2>Partita interrotta</h2><p>${esc(why === 'host-left' ? 'Chi ha creato la stanza l’ha chiusa.' : why === 'lost' ? 'Collegamento perso.' : 'La stanza è stata chiusa.')}</p><button class="btn primary" data-a="vg-net-leave">${icon('left')} Menu Voragine</button></div>`; } else App.toast('Stanza chiusa', 'La stanza online non è più aperta.', 'bad');
+    }));
+  }
+  startOnline(room, cfg);
+}
+async function lobby(mode, extra = {}) {
+  const { openLobby } = await import('../net/lobby.js');
+  const p = vgLoad(), m = netMode(p), c = CITIES[p.city];
+  openLobby({ game: 'voragine', title: 'Voragine online', sub: mode === 'host' ? `${m.name} · ${c.name} · da 2 a ${NET_MAX} giocatori${p.onlineCpu !== false ? ', le altre voragini le guida il computer' : ''}.` : `La stessa città per tutti, da 2 a ${NET_MAX} giocatori.`, max: NET_MAX, min: 2, fast: true, meta: { what: `${m.name} · ${c.name}` }, mode, ...extra,
+    startCfg: (room) => onlineCfg(room), onStart: (room, cfg) => playOnline(room, cfg) });
+}
+function leaveRoom() { stopGame(); closeRoom(); V.playing = false; V.net = null; V.result = null; App.refresh(); }
 
 registerScreen({
   id: 'voragine', full: true,
@@ -97,11 +138,14 @@ registerScreen({
     // the Baso Hub can preselect a mode/city, or start straight away
     // (once: App.refresh() renders with the same params, and must not undo the player's own pick)
     if (params?.mode || params?.city) { const p = vgLoad(); if (MODES[params.mode]) p.mode = params.mode; if (CITIES[params.city] && cityOpen(params.city, p.xp)) p.city = params.city; vgSave(p); delete params.mode; delete params.city; }
+    if (params?.join) { V.join = { code: params.join, local: !!params.local }; delete params.join; delete params.local; stopGame(); closeRoom(); V.playing = false; V.net = null; }
+    if (params?.daily && !V.playing) { delete params.daily; V.daily = dailySpec(); V.playing = true; }
     if (params?.quick && !V.playing && !V.quickDone) { V.quickDone = true; V.playing = true; V.daily = null; }
     if (V.playing) return `<div class="vg-stage"><div class="vg-root" id="vg-root"><div class="vg-loading">Si apre la terra…</div></div><div class="vg-over" id="vg-over"></div></div>`;
     return setup(vgLoad());
   },
   async mount() {
+    if (V.join && !V.playing) { const j = V.join; V.join = null; lobby('join', { code: j.code, local: j.local }); return; }
     if (!V.playing) { requestAnimationFrame(() => document.querySelector('.vg-go .btn')?.focus({ preventScroll: true })); return; }
     const root = document.getElementById('vg-root');
     const p = vgLoad();
@@ -109,18 +153,19 @@ registerScreen({
     const { VoragineGame } = await import('../voragine/game.js');
     if (!V.playing || !root.isConnected) return;
     const s = getSettings();
-    const D = V.daily;
+    const D = V.daily, NET = V.net, C = NET ? NET.cfg : D || p;
+    if (NET && (!V.room || V.room.closed)) { V.playing = false; V.net = null; closeRoom(); App.toast('Stanza chiusa', 'La partita online non è più disponibile.', 'bad'); App.refresh(); return; }
     const g = V.game = new VoragineGame(root, {
-      mode: D ? D.mode : p.mode, city: D ? D.city : p.city, diff: D ? D.diff : p.diff, daily: D, skin: p.skin, trail: p.trail, tier: gfxTier(), volume: s.sound === false ? 0 : 0.6 * (s.volume ?? 0.5) / 0.5,
+      mode: C.mode, city: C.city, diff: C.diff, daily: D, net: NET, hint: p.games < 3, skin: p.skin, trail: p.trail, tier: gfxTier(), volume: s.sound === false ? 0 : 0.6 * (s.volume ?? 0.5) / 0.5,
       onPause: (on) => {
         const ov = document.getElementById('vg-over'); if (!ov) return;
-        ov.innerHTML = on ? `<div class="vg-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2>${g.missions ? `<ul class="vg-res-miss">${g.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.text)}</span><em>+${m.coins}</em></li>`).join('')}</ul>` : ''}<button class="btn primary" data-a="vg-resume">${icon('play')} Riprendi</button><button class="btn" data-a="vg-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="vg-quit">${icon('left')} Esci</button></div>` : '';
+        ov.innerHTML = on && NET ? `<div class="vg-pause" role="dialog" aria-label="Menu"><h2>Partita online</h2><p>La partita continua anche con questo menu aperto.</p><button class="btn primary" data-a="vg-resume">${icon('play')} Riprendi</button><button class="btn ghost" data-a="vg-net-leave">${icon('left')} Esci dalla stanza</button></div>` : on ? `<div class="vg-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2>${g.missions ? `<ul class="vg-res-miss">${g.missions.map((m) => `<li class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.text)}</span><em>+${m.coins}</em></li>`).join('')}</ul>` : ''}<button class="btn primary" data-a="vg-resume">${icon('play')} Riprendi</button><button class="btn" data-a="vg-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="vg-quit">${icon('left')} Esci</button></div>` : '';
         if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
       },
       onEnd: (r) => {
         const st = vgLoad();
         const key = r.daily ? `daily:${r.daily}` : `${r.mode}:${r.city}`;
-        r.record = r.score > (st.best[key] || 0);
+        r.record = !r.online && r.score > (st.best[key] || 0); // the records are against the computer
         if (r.record) st.best[key] = r.score;
         if (r.daily) {
           const first = st.daily?.key !== r.daily || !st.daily.done;
@@ -153,7 +198,7 @@ registerScreen({
     window.__voragine = g;
     try { await g.start(); } catch (e) { console.error(e); root.innerHTML = `<div class="vg-loading">Impossibile avviare il gioco: ${esc(e.message || String(e))}<br><button class="btn mt16" data-a="vg-back">Indietro</button></div>`; }
   },
-  unmount() { stopGame(); V.playing = false; V.quickDone = false; },
+  unmount() { stopGame(); closeRoom(); V.playing = false; V.quickDone = false; V.net = null; V.result = null; },
   actions: {
     'vg-mode'(el) { const p = vgLoad(); p.mode = el.dataset.id; vgSave(p); App.refresh(); },
     'vg-city'(el) {
@@ -173,8 +218,13 @@ registerScreen({
       if (!p.trails.includes(t.id)) { sfx.bad?.(); App.toast('Scia bloccata', `«${t.name}» si sblocca al livello ${t.track} del Percorso Voragine.`, 'bad'); return; }
       p.trail = t.id; vgSave(p); App.refresh();
     },
-    'vg-play'() { V.daily = null; V.playing = true; App.refresh(); },
-    'vg-daily'() { V.daily = dailySpec(); V.playing = true; App.refresh(); },
+    'vg-play'() { V.daily = null; V.net = null; V.result = null; V.playing = true; App.refresh(); },
+    'vg-daily'() { V.net = null; V.result = null; V.daily = dailySpec(); V.playing = true; App.refresh(); },
+    'vg-net-cpu'(el) { const p = vgLoad(); p.onlineCpu = el.dataset.id === '1'; vgSave(p); App.refresh(); },
+    'vg-net-host'() { lobby('host'); },
+    'vg-net-join'() { lobby('choose', { canHost: false }); },
+    'vg-net-again'() { if (V.room?.isHost) V.room.start(onlineCfg(V.room)); },
+    'vg-net-leave'() { leaveRoom(); },
     'vg-resume'() { V.game?.togglePause(false); },
     'vg-restart'() { stopGame(); App.refresh(); },
     'vg-again'() { stopGame(); App.refresh(); },

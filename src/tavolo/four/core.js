@@ -1,6 +1,8 @@
 // Tavolo Baso · Quattro in fila — 7 columns x 6 rows, discs fall to the lowest free cell; four in a row
 // (across, up or diagonal) wins. Pure rules, negamax alpha-beta AI with a transposition table and the
 // "puzzle del giorno" generator (win in N moves). Cell index = col*6 + row, row 0 at the bottom.
+// The Esperto level and the hints use the bitboard solver of solver.js.
+import { solveFour } from './solver.js';
 export const COLS = 7, ROWS = 6;
 export const idx = (c, r) => c * ROWS + r;
 export function newFour() { return { cells: new Int8Array(COLS * ROWS), h: new Int8Array(COLS), turn: 1, moves: [] }; }
@@ -111,6 +113,8 @@ export function searchFour(s0, { depth = 6, ms = 1e9, noise = 0, rnd = Math.rand
   void me;
   return best;
 }
+// the strongest move found in `ms`; on the empty board the centre is known to be the winning start
+export function bestFour(s, ms = 1500) { return s.moves.length ? solveFour(s, { ms }).col : 3; }
 export function chooseFour(s, level = 1, rnd = Math.random) {
   const L = FOUR_LEVELS[Math.max(0, Math.min(3, level))];
   const free = ORDER.filter((c) => canPlay(s, c));
@@ -119,6 +123,7 @@ export function chooseFour(s, level = 1, rnd = Math.random) {
     const w = free.find((c) => wins(s, c)); if (w != null) return w;
     return free[Math.floor(rnd() * free.length)];
   }
+  if (L.id === 3) return bestFour(s, L.ms);
   return searchFour(s, { depth: L.depth, ms: L.ms || 1e9, noise: L.noise, rnd }).col;
 }
 // can the side to move force a win within n of its own moves? returns the winning column or -1

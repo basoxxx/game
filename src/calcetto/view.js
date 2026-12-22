@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const SKIN = ['#f1c27d', '#e0a370', '#c68642', '#8d5524', '#ffdbac', '#a9714b'];
-const HAIR = ['#2b1a10', '#6b3e1b', '#d8b45a', '#111111', '#a33a1a', '#4a4a4a'];
+const HAIR = ['#2b1a10', '#6b3e1b', '#d8b45a', '#111111', '#8a5a2b', '#4a4a4a'];
 const ADS = [['BASO HUB', '#ffd23f', '#1a2540'], ['PASTA & CO', '#ffffff', '#c1272d'], ['OLIO D’ORO', '#2b1a10', '#ffd23f'], ['RADIO BASO', '#ffffff', '#2563eb'], ['GELATI DEL CORSO', '#ffffff', '#ec4899'], ['TRATTORIA DA BASO', '#ffffff', '#15803d']];
 const PITCH_A = '#2f9e44', PITCH_B = '#37b24d';
 const tmp = new THREE.Vector3(), tq = new THREE.Quaternion(), tm = new THREE.Matrix4(), te = new THREE.Euler(), ts = new THREE.Vector3(1, 1, 1);
@@ -303,14 +303,18 @@ export class CalcettoView {
     const hair = add(new THREE.SphereGeometry(0.71, seg + 4, seg, 0, Math.PI * 2, 0, Math.PI * 0.52), mats.hair, 0, 3.64, -0.03);
     add(new THREE.SphereGeometry(0.1, 6, 5), mats.eye, -0.25, 3.62, 0.62); add(new THREE.SphereGeometry(0.1, 6, 5), mats.eye, 0.25, 3.62, 0.62);
     const sh = new THREE.Mesh(new THREE.CircleGeometry(1.5, 16), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.32, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.04; sh.renderOrder = 1; this.scene.add(sh);
+    // a disc in the shirt colour under everybody's feet: from above one sees more hair than shirt
+    let foot = null;
+    if (!this.puck) { foot = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.55, 24), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false })); foot.position.z = 0.01; foot.renderOrder = 1; sh.add(foot); }
     this.scene.add(g);
-    const o = { g, pivot, body, legs, arms, head, mats, sh, phase: i * 1.7, team: -1, role: '', kick: 0, kickLeg: 0, face: 0, lastV: 0 };
+    const o = { g, foot, pivot, body, legs, arms, head, mats, sh, phase: i * 1.7, team: -1, role: '', kick: 0, kickLeg: 0, face: 0, lastV: 0 };
     return o;
   }
   dress(o, p) {
     if (o.team === p.team && o.role === p.role) return;
     o.team = p.team; o.role = p.role;
     const k = this.kits[p.team], gk = p.role === 'gk', M = o.mats;
+    if (o.foot) { const hsl = {}; o.foot.material.color.set(k.c1).getHSL(hsl); if (hsl.h > 0.2 && hsl.h < 0.42 && hsl.s > 0.25) o.foot.material.color.set(k.c2); } // (green shirts: the other colour, it must show on the grass)
     M.shirt.color.set(gk ? k.gk : k.c1); M.trim.color.set(gk ? '#10151f' : k.c2); M.shorts.color.set(gk ? '#10151f' : k.c2); M.sock.color.set(gk ? k.gk : k.c1); M.glove.color.set(gk ? '#f8fafc' : '#' + M.skin.color.getHexString());
   }
   buildBall() {

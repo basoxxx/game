@@ -63,12 +63,12 @@ export class Bot {
     if (g && g.mag === 0) inp.reload = true;
     if (t) {
       this.react -= dt;
-      const ty = t.zombie ? t.y + t.h * (this.aimHead ? 0.88 : 0.6) : this.aimHead ? t.y + t.h - 0.2 : t.y + t.h * 0.6;
+      const ty = t.zombie ? t.y + t.h * (this.aimHead ? 0.88 : 0.6) : this.aimHead ? t.y + t.h - 0.2 : t.y + t.h * 0.55;
       const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz), ey = S.eye(p);
       // lead a little for moving targets (better bots)
       const lead = Math.min(0.15, d / 400) * (D === this.S && 0 ? 0 : 1);
       const ax = t.x + (t.vx || 0) * lead, az = t.z + (t.vz || 0) * lead;
-      const wy = Math.atan2(-(ax - p.x), -(az - p.z)), wp = Math.atan2(ty - ey, d) - p.recP * 0.85 * Math.min(1, D.track / 4);
+      const wy = Math.atan2(-(ax - p.x), -(az - p.z)), wp = Math.atan2(ty - ey, d) - p.recP * 0.85 * (this.aimHead ? Math.min(1, D.track / 4) : 0.95);   // body shots stay on the body: the climb is not a free headshot
       // aim error decays while tracking
       const k = Math.exp(-D.track * dt); this.err.y *= k; this.err.p *= k;
       const dyaw = wrapA(wy + this.err.y - p.yaw), dpit = wp + this.err.p - p.pitch, mt = D.turn * dt * (this.react > 0 ? 0.6 : 1);
@@ -93,6 +93,14 @@ export class Bot {
       // relative to the view
       mz = fwd; mx = this.strafe * sideW;
       if (p.reloadT > 0 && !t.zombie) { mz = -0.8; }
+      // the bomb carrier does not stop for a far enemy: it keeps going to the site while it shoots
+      if (p.bomb && d > 13 && S.botGoal) {
+        const G = S.botGoal(S, p, this), mv = G && !G.buyWait && !G.use ? this.follow(G) : null;
+        if (mv && !mv.stop) {
+          const sy = Math.sin(yaw), cy = Math.cos(yaw), l = Math.hypot(mv.x, mv.z) || 1;
+          mz = (-mv.x * sy - mv.z * cy) / l; mx = (mv.x * cy - mv.z * sy) / l; inp.jump = !!mv.jump;
+        }
+      }
       // obstacle: if blocked sideways flip strafe
       if (Math.hypot(p.vx, p.vz) < 0.3 && this.strafeT < 0.3) this.strafe = -this.strafe;
       this.stuckT = 0;
@@ -164,13 +172,15 @@ export class Bot {
     if (!N) return { x: G.x - p.x, z: G.z - p.z };
     this.repath -= 1 / 60;
     const gk = `${Math.round(G.x)},${Math.round(G.z)},${Math.round(G.y ?? 0)}`;
-    if (!this.path || this.repath <= 0 || this.goalKey !== gk) {
+    if (this.repath <= 0 || this.goalKey !== gk || (!this.path && !this.noPath)) {
       this.goalKey = gk; this.repath = 1.5 + this.rnd();
-      const a = N.nearest(p.x, p.y, p.z), b = N.nearest(G.x, G.y ?? p.y, G.z, 4);
+      const a = N.nearest(p.x, p.y, p.z), b = N.nearest(G.x, G.y ?? p.y, G.z, 4, true);
       this.path = N.path(a, b, S.doorClosed || null); this.pi = 1;
-      if (!this.path) { this.path = null; this.repath = 0.5; return { x: G.x - p.x, z: G.z - p.z }; }
+      this.noPath = !this.path;   // a failed search visits the whole graph: wait before the next one
+      if (!this.path) { this.repath = 0.5; return { x: G.x - p.x, z: G.z - p.z }; }
     }
     const P = this.path;
+    if (!P) return { x: G.x - p.x, z: G.z - p.z };
     // advance along the path
     while (this.pi < P.length) {
       const k = P[this.pi], d = Math.hypot(N.x[k] - p.x, N.z[k] - p.z);

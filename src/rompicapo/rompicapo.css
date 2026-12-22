@@ -285,6 +285,9 @@
 }
 .reduce-motion .rp-menu *, .reduce-motion .rp-play * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 .rp-play.port .rp-msg { top: calc(max(8px, env(safe-area-inset-top)) + 104px); }
+/* on wide screens in the side column, never over the board (the hint is about what it would cover) */
+.rp-play.land .rp-msg { left: auto; right: 12px; top: auto; bottom: 12px; max-width: min(280px, 34%); transform: translate(0, 20px); }
+.rp-play.land .rp-msg.on { transform: none; }
 
 /* ------------------------------------------------------------------ Campo minato */
 .rp-g-campo .rp-bwrap, .rp-g-nonogrammi .rp-bwrap { display: block; }
@@ -318,11 +321,12 @@
 .ng-corner { grid-area: 1 / 1; }
 .ng-cols { grid-area: 1 / 2; display: grid; grid-template-columns: repeat(var(--n), var(--cs)); align-items: end; }
 .ng-rows { grid-area: 2 / 1; display: grid; grid-template-rows: repeat(var(--n), var(--cs)); }
-.ng-cc, .ng-rc { font-family: var(--display); font-weight: 700; font-size: calc(var(--cs) * .5); line-height: 1.05; color: var(--rp-ink); transition: opacity .2s, color .2s; }
+.ng-cc, .ng-rc { font-family: var(--display); font-weight: 700; font-size: var(--cf, calc(var(--cs) * .5)); line-height: 1.05; color: var(--rp-ink); transition: opacity .2s, color .2s; }
 .ng-cc { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: calc(var(--cs) * .04); padding-bottom: calc(var(--cs) * .1); }
 .ng-rc { display: flex; justify-content: flex-end; align-items: center; gap: calc(var(--cs) * .28); padding-right: calc(var(--cs) * .2); }
 .ng-cc i, .ng-rc i { font-style: normal; }
 .ng-cc.ok, .ng-rc.ok { opacity: .32; }
+.ng-cc.why, .ng-rc.why { opacity: 1; color: var(--rp-acc2); background: color-mix(in srgb, var(--rp-acc2) 20%, transparent); border-radius: 6px; }
 .ng-grid { grid-area: 2 / 2; display: grid; grid-template-columns: repeat(var(--n), var(--cs)); grid-auto-rows: var(--cs); background: var(--rp-cell); outline: 2px solid var(--rp-ink2); border-radius: 2px; touch-action: none; cursor: pointer; }
 .ng-c { position: relative; box-sizing: border-box; border-right: 1px solid var(--rp-line); border-bottom: 1px solid var(--rp-line); transition: background .08s; }
 .ng-c.cg { border-right: 2px solid var(--rp-ink2); } .ng-c.rg { border-bottom: 2px solid var(--rp-ink2); }
@@ -347,13 +351,15 @@
 /* ------------------------------------------------------------------ Ponti */
 .rp-g-ponti .rp-bwrap { display: block; }
 .pt-wrap { position: absolute; inset: 0; display: grid; place-items: center; }
-.pt-board { display: block; max-width: 100%; max-height: 100%; background: var(--rp-cell); border: 2px solid var(--rp-line); border-radius: 14px; box-shadow: 0 10px 30px -14px #000; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.pt-board { display: block; max-width: 100%; max-height: 100%; background: var(--rp-cell); border: 2px solid var(--rp-line); border-radius: 14px; box-shadow: 0 10px 30px -14px #000; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pt-dot { fill: var(--rp-line); opacity: .55; }
 .pt-br { stroke: var(--rp-user); stroke-width: 9; stroke-linecap: round; pointer-events: none; }
 .pt-br.ghost { stroke: var(--rp-acc2); stroke-dasharray: 2 18; opacity: .9; stroke-width: 10; }
 .pt-br.hint { stroke: var(--rp-acc2); animation: ptHint 1s ease-in-out infinite; }
 .pt-br.bad { stroke: var(--rp-bad); }
 @keyframes ptHint { 50% { opacity: .35; } }
+.pt-aim { stroke: var(--rp-acc2); stroke-width: 10; stroke-linecap: round; opacity: 0; pointer-events: none; }
+.pt-aim.on { opacity: .55; }
 .pt-hit { stroke: transparent; stroke-width: 34; pointer-events: stroke; cursor: pointer; }
 .pt-isl { cursor: pointer; outline: none; }
 .pt-ic { fill: var(--rp-panel); stroke: var(--rp-ink2); stroke-width: 5; transition: fill .15s, stroke .15s; }

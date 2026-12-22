@@ -78,3 +78,24 @@
 .dz-school .ds-s { color: var(--text2); font-size: 13px; }
 .dz-school.done { background: rgba(255,255,255,.03); border-color: rgba(255,255,255,.1); } .dz-school.done .ds-k { color: #7be8a9; }
 .dz-ev-tw { display: inline-flex; gap: 4px; margin-left: 4px; } .dz-ev-tw u { text-decoration: none; font: 800 9px/1 'Exo 2', sans-serif; letter-spacing: .08em; text-transform: uppercase; padding: 2px 5px; border-radius: 3px; background: rgba(180,107,255,.22); color: #d9bcff; }
+
+/* v9: one thing at a time in the middle of the screen */
+.dz-school .ds-k { display: flex; align-items: center; gap: 6px; } .dz-school .ds-k svg, .dz-school .btn svg { width: 15px; height: 15px; flex: none; }
+.dzx-msgs { top: 13%; } .dzx-msg.sub span { display: none; }
+.dzx-keys { margin-top: 22px; max-width: 720px; font: 400 13px/1.5 var(--body, sans-serif); color: rgba(255,255,255,.75); text-align: center; } .dzx-keys p { margin: 6px 0; } .dzx-keys b { color: #ffd400; margin-right: 6px; }
+.dz-touch .dzx-keys { display: none; }
+@media (max-height: 500px) {
+  .dzx-res-grid > div { flex-shrink: 0; }
+  .dz-touch.dz-touch .dzx-count { top: 45%; } .dz-touch .dzx-count b { font-size: 88px; }
+  .dz-touch .dzx-lights { padding: 7px 12px; } .dz-touch .dzx-lights i { width: 26px; height: 26px; }
+  .dz-touch .dzx-msgs { top: 62px; } .dz-touch .dzx-msg { font-size: 22px; } .dz-touch .dzx-msg small { font-size: 12px; } .dz-touch .dzx-msg.big, .dz-touch .dzx-msg.wreck { font-size: 30px; } .dz-touch .dzx-msg.info { font-size: 17px; }
+  .dz-touch .dzx-callout { top: 46%; font-size: 50px; }
+  .dz-touch.dz-touch .dzx-obj { top: 158px; padding: 6px 10px; gap: 2px; transform: translateX(-20px); } .dz-touch.dz-touch .dzx-obj.on { transform: none; } .dz-touch .dzx-obj span { font-size: 11px; }
+  .dz-touch.dz-touch .dzx-map { display: block; width: 96px; height: 96px; top: 8px; right: 12px; left: auto; }
+}
+@media (max-width: 560px) and (orientation: portrait) { .dz-touch .dzx-msg { font-size: 22px; white-space: normal; } .dz-touch .dzx-msg.big, .dz-touch .dzx-msg.wreck { font-size: 32px; } .dz-touch .dzx-callout { font-size: 44px; } .dz-touch .dzx-count b { font-size: 88px; } .dz-touch .dzx-msgs { width: 92vw; } }
+@media (max-width: 560px) { .dz-school { flex-direction: column; align-items: stretch; gap: 10px; } }
+/* phones in portrait: every results button on screen (the main one was cut off the right edge) */
+@media (max-width: 560px) { .dzx-card .dzx-foot { flex-direction: column; align-items: stretch; gap: 10px; } .dzx-card .dzx-foot .dzx-btns { flex-wrap: wrap; } .dzx-card .dzx-foot .btn { flex: 1 1 auto; justify-content: center; padding: 10px 12px; font-size: 15px; } .dzx-card .dzx-foot .btn.primary { flex-basis: 100%; order: -1; } }
+.dz-menu .qr-go { bottom: -20px; }
+@media (max-width: 560px) { .dzx-card th:nth-child(5), .dzx-card td:nth-child(5) { display: none; } .dzx-card .tbl { font-size: 13px; } .dzx-card td, .dzx-card th { padding-left: 6px; padding-right: 6px; } }

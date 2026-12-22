@@ -74,7 +74,7 @@ export function view(s, D) {
   const { W, H } = D, pad = Math.max(12, Math.min(W, H) * 0.02), piles = [];
   const cw = Math.min((W - pad * 2) / (COLS * 1.12), (H * 0.2) * 0.7), ch = cw / 0.7, g = cw * 1.12, x0 = W / 2 - g * 3;
   const tabY = pad + ch / 2, maxH = (H - pad - ch / 2 - tabY - ch * 1.4) / H;
-  s.t.forEach((col, i) => piles.push(pileAt(D, `t${i}`, col, x0 + g * i, tabY, cw, { layout: 'cascade', outline: true, upGap: D.portrait ? 0.3 : 0.26, maxH })));
+  s.t.forEach((col, i) => piles.push(pileAt(D, `t${i}`, col, x0 + g * i, tabY, cw, { layout: 'cascade', outline: true, upGap: D.portrait ? 0.5 : 0.26, maxH })));
   const y = H - pad - ch / 2;
   piles.push(pileAt(D, 'stock', s.st.map((c) => ({ id: c, up: false })), W / 2 - g * 0.8, y, cw, { layout: 'stack', outline: true, source: true, label: s.st.length ? String(s.st.length) : '' }));
   piles.push(pileAt(D, 'waste', s.wa.slice(-8), W / 2 + g * 0.8, y, cw, { layout: 'stack', outline: true, z: 60, label: String(left(s)) }));

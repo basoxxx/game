@@ -339,3 +339,26 @@
 .kt-q4 .kt-map.q4 { position: relative; left: auto; top: auto; bottom: auto; right: auto; transform: none; }
 .kt-q4 .kt-board { position: relative; left: auto; top: auto; display: grid !important; }
 .kt-seg button.locked { opacity: .55; cursor: not-allowed; }
+/* place number: the outer text-shadow was painted over the transparent gradient text (muddy grey digits) */
+.kt-pos b { text-shadow: none; padding: .1em .06em 0 0; margin-top: -.1em; }
+/* countdown: only the start gauge matters */
+.kt-hud.counting .kt-item, .kt-hud.counting .kt-map.phone:not(.mid):not(.q4), .kt-hud.counting .kt-coins { opacity: 0; }
+/* a Ricciolo from behind */
+.kt-warn { position: absolute; left: 50%; bottom: calc(46px * var(--u) + 10px); transform: translateX(-50%); display: none; align-items: center; gap: 4px; padding: 4px 14px 4px 8px; border-radius: 14px; background: rgba(229,20,27,.82); border: 2px solid #fff; box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.kt-warn b { font-size: 30px; line-height: 1; font-style: italic; }
+.kt-warn.on { display: flex; animation: kt-blink .5s steps(2) infinite; } .kt-warn.near { animation-duration: .2s; }
+/* time trial: gap to the ghost */
+.kt-delta { position: absolute; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 2px 14px; border-radius: 12px; background: rgba(10,12,24,.55); font-size: calc(34px * var(--u)); font-style: italic; font-variant-numeric: tabular-nums; display: none; }
+.kt-delta.on { display: block; } .kt-delta.up { color: #5dffa0; } .kt-delta.down { color: #ff9a9a; }
+.kt-stage.tt .kt-item { left: auto; right: calc(14px + env(safe-area-inset-right)); top: calc(58px * var(--u) + 14px + env(safe-area-inset-top)); margin: 0; width: calc(64px * var(--u)); height: calc(64px * var(--u)); }
+.kt-stage.tt .kt-item-in svg { width: calc(46px * var(--u)); height: calc(46px * var(--u)); }
+.kt-stage.tt .kt-laps { margin-top: calc(74px * var(--u)); }
+/* first races: one hint at a time */
+.kt-tip { position: absolute; left: 50%; bottom: 15%; transform: translate(-50%, 12px); width: max-content; max-width: min(560px, 86%); padding: 10px 18px; border-radius: 14px; background: rgba(10,12,24,.82); border: 1px solid rgba(255,255,255,.28); font-family: var(--body, sans-serif); font-size: 16px; line-height: 1.35; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; }
+.kt-tip.on { opacity: 1; transform: translate(-50%, 0); }
+.kt-tip b { color: #ffd23f; } .kt-tip .kbd { font-size: 13px; }
+@media (max-width: 700px) { .kt-tip { bottom: 250px; font-size: 14.5px; } }
+@media (max-height: 520px) { .kt-tip { bottom: auto; top: 86px; font-size: 14px; padding: 7px 14px; max-width: 52%; } }
+/* low graphics tier: no 3D preview, so no empty panel in its place */
+.kt-hero.noart { grid-template-columns: 1fr !important; } .kt-hero.noart .kt-hero-art { display: none; }
+@media (pointer: coarse) and (orientation: portrait) { .kt-warn { bottom: 172px; left: 26%; } }

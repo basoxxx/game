@@ -2,7 +2,7 @@
 // X marks, undo, hints, timer. Every puzzle has one solution reachable by logic (see nonogram.js).
 // Input: tap/click/drag, right click for X, keyboard (arrows, Spazio riempi, X segna, Z annulla, H aiuto),
 // gamepad (croce, A riempi, X/B segna, LB annulla, Y aiuto). Menu and results: src/screens/rompicapo.js.
-import { puzzleOf, dailyPuzzle, randomPuzzle, SIZE, satisfies, lineDone } from './nonogram.js';
+import { puzzleOf, dailyPuzzle, randomPuzzle, SIZE, satisfies, lineDone, nextHint } from './nonogram.js';
 import { Shell, Clock } from './shell.js';
 import { snd } from './sound.js';
 import { padPoll } from './fx.js';
@@ -55,8 +55,9 @@ export class NonoGame {
     const r = this.sh.wrap.getBoundingClientRect(), n = this.n, { rows, cols } = this.puz;
     // clue areas in units of the cell size: widest row clue and tallest column clue
     const rowW = Math.max(...rows.map((c) => c.reduce((a, v) => a + String(v).length * 0.36 + 0.3, 0.3))), colH = Math.max(...cols.map((c) => c.length * 0.66 + 0.3));
-    const cs = Math.max(14, Math.min(48, Math.floor(Math.min((r.width - 8) / (n + rowW), (r.height - 8) / (n + colH)))));
-    this.ng.style.setProperty('--cs', `${cs}px`);
+    const size = (f) => Math.max(14, Math.min(48, Math.floor(Math.min((r.width - 8) / (n + rowW * f), (r.height - 8) / (n + colH * f)))));
+    let f = 1, cs = size(1); if (cs < 22) { f = 1.3; cs = size(f); } // small cells (15×15 on a phone): larger clues, or they cannot be read
+    this.ng.style.setProperty('--cs', `${cs}px`); this.ng.style.setProperty('--cf', `${(cs * f * 0.5).toFixed(1)}px`);
   }
   start() {
     this.clock.start();
@@ -138,15 +139,14 @@ export class NonoGame {
   }
   hint() {
     if (this.done || this.sh.paused) return;
-    const n = this.n, bad = [];
-    for (let i = 0; i < n * n; i++) { const want = this.puz.grid[i]; if (want && this.cur[i] !== 1) bad.push(i); else if (!want && this.cur[i] === 1) bad.push(i); }
-    if (!bad.length) return;
-    const i = bad[Math.floor(Math.random() * bad.length)];
+    const h = nextHint(this.cur, this.puz); if (!h) return;
     this.snapshot(); this.hints++;
-    const wrongFill = !this.puz.grid[i];
-    this.cur[i] = wrongFill ? 2 : 1; this.sel = i;
+    const i = h.i; this.cur[i] = h.wrong ? 2 : 1; this.sel = i;
     const c = this.cells[i]; c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('pulse');
-    this.sh.msg(wrongFill ? 'Quella casella andava lasciata vuota.' : 'Ecco una casella piena.', 'tip', 2200); snd.sparkle(2);
+    // show the line that proves it, so the hint teaches the next step
+    const ln = h.line, el = ln && (ln.row != null ? this.rc[ln.row] : this.cc[ln.col]);
+    if (el) { el.classList.add('why'); setTimeout(() => el.classList.remove('why'), 4000); }
+    this.sh.msg(h.wrong ? 'Quella casella andava lasciata vuota.' : ln ? `${ln.row != null ? `Riga ${ln.row + 1}` : `Colonna ${ln.col + 1}`}: qui la casella è piena per forza.` : 'Ecco una casella piena.', 'tip', 4000); snd.sparkle(2);
     this.after();
   }
   win() {

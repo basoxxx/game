@@ -4,7 +4,9 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { makeDeck, shuffle, rank, suit, deal, rng, nextRand, seedOf, cardName, base, copyOf, isJoker, deckOf, isRed } from '../src/carte/core/cards.js';
+import { availableParallelism } from 'node:os';
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { makeDeck, shuffle, rank, suit, deal, rng, nextRand, seedOf, cardName, base, copyOf, isJoker, deckOf, isRed, clone } from '../src/carte/core/cards.js';
 import { newMatch, play, legalFor, endRound, nextRound, simulate, aiMove, findLegal, moveKey } from '../src/carte/core/match.js';
 import { captures, primiera, napola, tally } from '../src/carte/games/scopa.js';
 import { trickWinner, pts, signalOf } from '../src/carte/games/briscola.js';
@@ -24,6 +26,41 @@ for (const f of readdirSync(join(ROOT, 'src/carte/games')).filter((x) => x.endsW
 }
 const G = Object.fromEntries(games.map((g) => [g.id, g]));
 
+// ---------------------------------------------------------------- AI soak: every plug-in
+const LV = ['facile', 'normale', 'difficile'];
+const configs = (g) => {
+  const out = [];
+  for (const v of g.variants?.length ? g.variants : [{ id: null, players: g.players }]) {
+    const [lo, hi] = v.players || g.players;
+    for (let n = lo; n <= hi; n++) out.push({ variant: v.id, n, options: Object.fromEntries((g.options || []).map((o) => [o.id, o.default])) });
+  }
+  return out;
+};
+function soak(g) {
+  const t0 = Date.now(); let matches = 0, rounds = 0, moves = 0;
+  const per = g.id === 'scopa' || g.id === 'briscola' || g.id === 'rubamazzo' ? (QUICK ? 60 : 250) : g.id === 'tressette' ? (QUICK ? 10 : 40) : (QUICK ? 30 : 150); // tressette: the Difficile CPU searches; tools/carte-tressette-test.mjs does the rest
+  const name = `${g.id}: ${per} partite IA contro IA per configurazione senza mosse illegali`; let err = '';
+  try {
+    for (const cfg of configs(g)) {
+      for (let i = 0; i < per; i++) {
+        // difficile is expensive: one seat in a few matches
+        const levels = Array.from({ length: cfg.n }, (_, p) => (i % 10 === 0 && p === 0 ? 'difficile' : LV[(i + p) % 2]));
+        const { M, steps } = simulate(g, { ...cfg, seed: i * 97 + cfg.n, target: g.defaultTarget ?? 11, seats: levels.map((l) => ({ kind: 'cpu', level: l })) }, levels);
+        yes(M.over, `${g.id} ${JSON.stringify(cfg)} seed ${i}: partita non finita`);
+        matches++; rounds += M.rounds.length; moves += steps;
+        // JSON round-trip of the state (it is saved to localStorage)
+        eq(JSON.parse(JSON.stringify(M.state)), M.state);
+      }
+    }
+  } catch (e) { err = e.stack || e.message; }
+  const line = (`  ${g.id}: ${matches} partite, ${rounds} smazzate, ${moves} mosse in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return { name, err, line };
+}
+// one game per worker thread: the same matches in a fraction of the time on a machine with free cores
+if (!isMainThread) { parentPort.on('message', (id) => parentPort.postMessage(soak(G[id]))); }
+
+
+if (isMainThread) {
 // ---------------------------------------------------------------- core
 t('mazzi', () => {
   eq(makeDeck('it40').length, 40); eq(makeDeck('fr52').length, 52); eq(makeDeck('fr52', { copies: 2, jokers: 4 }).length, 108);
@@ -37,6 +74,11 @@ t('rng e mescolata deterministici', () => {
   eq(a, b); yes(JSON.stringify(a) !== JSON.stringify(makeDeck('it40')));
   eq(new Set(a).size, 40); const r = rng('x'); const v = r(); yes(v >= 0 && v < 1); eq(nextRand(seedOf(5))[1], nextRand(5)[1]);
   const d = deal(makeDeck('it40'), 4, 10); eq(d.hands.map((h) => h.length), [10, 10, 10, 10]); eq(d.rest.length, 0);
+});
+t('clone: come JSON, senza legami con l’originale', () => {
+  const s = { a: [1, 'x', null, { b: [2] }], c: { d: true, e: undefined }, n: -0.5 }, k = clone(s);
+  eq(k, s); k.a[3].b.push(9); k.c.d = false; eq(s.a[3].b, [2]); yes(s.c.d);
+  for (const g of games) { const st = g.setup(3, { n: (g.variants?.[0]?.players || g.players)[0], variant: g.variants?.[0]?.id }); eq(clone(st), JSON.parse(JSON.stringify(st)), g.id); }
 });
 t('mosse: chiave canonica', () => { eq(moveKey({ card: 'a', label: 'x', take: [] }), moveKey({ take: [], card: 'a' })); yes(findLegal([{ card: '1d', take: ['1c'] }], { take: ['1c'], card: '1d', label: 'z' })); });
 
@@ -118,35 +160,6 @@ t('briscola: distribuzione e pescata', () => {
   eq(drawnLast, tr); eq(y.won.flat().length, 40); eq(g.scores(y).rows[0].values.reduce((a, b) => a + b, 0), 120);
 });
 
-// ---------------------------------------------------------------- AI soak: every plug-in
-const LV = ['facile', 'normale', 'difficile'];
-const configs = (g) => {
-  const out = [];
-  for (const v of g.variants?.length ? g.variants : [{ id: null, players: g.players }]) {
-    const [lo, hi] = v.players || g.players;
-    for (let n = lo; n <= hi; n++) out.push({ variant: v.id, n, options: Object.fromEntries((g.options || []).map((o) => [o.id, o.default])) });
-  }
-  return out;
-};
-for (const g of games) {
-  const t0 = Date.now(); let matches = 0, rounds = 0, moves = 0;
-  const per = g.id === 'scopa' || g.id === 'briscola' || g.id === 'rubamazzo' ? (QUICK ? 60 : 250) : g.id === 'tressette' ? (QUICK ? 10 : 40) : (QUICK ? 30 : 150); // tressette: the Difficile CPU searches; tools/carte-tressette-test.mjs does the rest
-  t(`${g.id}: ${per} partite IA contro IA per configurazione senza mosse illegali`, () => {
-    for (const cfg of configs(g)) {
-      for (let i = 0; i < per; i++) {
-        // difficile is expensive: one seat in a few matches
-        const levels = Array.from({ length: cfg.n }, (_, p) => (i % 10 === 0 && p === 0 ? 'difficile' : LV[(i + p) % 2]));
-        const { M, steps } = simulate(g, { ...cfg, seed: i * 97 + cfg.n, target: g.defaultTarget ?? 11, seats: levels.map((l) => ({ kind: 'cpu', level: l })) }, levels);
-        yes(M.over, `${g.id} ${JSON.stringify(cfg)} seed ${i}: partita non finita`);
-        matches++; rounds += M.rounds.length; moves += steps;
-        // JSON round-trip of the state (it is saved to localStorage)
-        eq(JSON.parse(JSON.stringify(M.state)), M.state);
-      }
-    }
-  });
-  console.log(`  ${g.id}: ${matches} partite, ${rounds} smazzate, ${moves} mosse in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-}
-
 // AI strength: the levels must be ordered
 const duel = (g, cfg, a, b, N) => {
   let wa = 0, wb = 0;
@@ -163,5 +176,18 @@ t('scopa: Difficile batte Normale', () => { const [a, b] = duel(G.scopa, { varia
 t('briscola: Normale batte Facile', () => { const [a, b] = duel(G.briscola, { variant: 'due', n: 2, target: 1 }, 'normale', 'facile', QUICK ? 100 : 300); console.log(`  briscola normale-facile ${a}-${b}`); yes(a > b * 1.3); });
 t('briscola: Difficile batte Normale', () => { const [a, b] = duel(G.briscola, { variant: 'due', n: 2, target: 1 }, 'difficile', 'normale', QUICK ? 40 : 100); console.log(`  briscola difficile-normale ${a}-${b}`); yes(a > b); });
 
+// the soak: games handed out to the workers, the slowest first
+{
+  const order = ['poker', 'scala40', 'scopa', 'burraco', 'briscola'], queue = games.map((g) => g.id).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  const N = Math.max(1, Math.min(4, availableParallelism() - 1));
+  await Promise.all(Array.from({ length: N }, () => new Promise((res, rej) => {
+    const w = new Worker(fileURLToPath(import.meta.url));
+    const next = () => { const id = queue.shift(); if (id) w.postMessage(id); else { w.terminate(); res(); } };
+    w.on('error', rej); w.on('message', ({ name, err, line }) => { console.log(line); if (err) { fail++; console.error(`✗ ${name}\n   ${err}`); } else ok++; next(); });
+    next();
+  })));
+}
+
 console.log(`${ok} ok, ${fail} falliti`);
 process.exit(fail ? 1 : 0);
+}

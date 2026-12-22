@@ -153,6 +153,19 @@ export function undoStep(s) {
   if (s.phase !== 'move' || !s.hist.length) return false;
   const h = s.hist.pop(); s.b = h.b; s.bar = h.bar; s.off = h.off; s.left = h.left; s.passed = h.passed; s.moves.pop(); return true;
 }
+// the token list as it was right after the last roll with which player p moved (null when there is none): taking
+// back a finished turn. The dice come from the seed, so rolling again gives the same ones.
+export function beforeTurn(moves, p) {
+  const s = newGame(moves[0]); if (!s) return null;
+  let roll = s.turn === p ? 1 : 0, cut = 0;
+  for (let i = 1; i < moves.length; i++) {
+    const t = moves[i], who = s.turn;
+    if (t === 'r') roll = who === p ? i + 1 : 0;
+    else if (who === p && roll && parseStep(t)) cut = roll;
+    play(s, t);
+  }
+  return cut ? moves.slice(0, cut) : null;
+}
 let memo = null; // the last replay: the next one (one token longer, online validation) continues from it
 export function replay(tokens) {
   let s, from = 1;

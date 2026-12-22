@@ -276,7 +276,7 @@ for (const C of VPS) {
     await page.click('[data-a=rf-go-surv]');
     await waitGame(page);
     const r = await steps(page, 12, 'heal');
-    check(r.state === 'play' && r.wave >= 0, `landscape: survival runs (${r.state}, wave ${r.wave})`);
+    check((r.state === 'play' || r.state === 'choose') && r.wave >= 0, `landscape: survival runs (${r.state}, wave ${r.wave})`); // clearing a wave may open the cards
     await page.screenshot({ path: `${OUT}/phone-landscape-play.png` });
     await forceEnd(page, false);
     await page.screenshot({ path: `${OUT}/phone-landscape-results.png` });

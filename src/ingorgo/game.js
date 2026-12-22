@@ -20,6 +20,7 @@ import { snd, setVolume } from './sound.js';
 import { PAINTS, THEMES, MECH_RULE } from './meta.js';
 import { job } from './jobs.js';
 
+const HINT_SECS = 10; // what a hint costs in Corsa (elsewhere it costs the third star)
 const CAR_COLORS = ['#3aa0ff', '#ff9f1c', '#3fe0b0', '#ff6b4a', '#9b5cff', '#ff7ac8', '#7ad14a', '#c9a0ff', '#4a5bff', '#22c3c3'];
 const VAN_COLORS = ['#f2f2f2', '#ff8a3d', '#3aa0ff', '#7ad14a', '#ffc928'];
 const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -56,7 +57,7 @@ export class IngorgoGame {
     const root = this.root, L = this.L;
     const [a3, b2] = starLimits(L.opt);
     root.innerHTML = `<canvas class="ig-cv" aria-label="Parcheggio: trascina i veicoli"></canvas>
-    <div class="ig-hud ${this.o.mode === 'zen' ? 'ig-zenhud' : ''}">
+    <div class="ig-hud ${this.o.mode === 'zen' ? 'ig-zenhud' : this.o.corsa ? 'ig-corsahud' : ''}">
       <div class="ig-top">
         <button class="ig-b" data-k="pause" aria-label="Pausa (Esc)">${icon('pause')}</button>
         <div class="ig-title"><b>${this.o.title || 'Ingorgo'}</b><span>${this.o.sub || ''}</span></div>
@@ -99,7 +100,8 @@ export class IngorgoGame {
     this.last = performance.now();
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
-    setTimeout(() => this.$('ig-rule')?.classList.add('off'), 6500);
+    setTimeout(() => this.hideRule(), 6500);
+    if (this.o.guide) this.guide();
   }
   ruleText() {
     const L = this.L;
@@ -110,6 +112,16 @@ export class IngorgoGame {
     if (L.lights?.length && L.mech !== 'semafori') extra.push('Semafori: cambiano a ogni mossa.');
     if (L.time) extra.push(`Hai ${fmtT(L.time)}.`);
     return `${base} ${extra.join(' ')}`;
+  }
+
+  hideRule() { this.$('ig-rule')?.classList.add('off'); }
+  // the very first level shows each move (car outlined, target cell lit) without counting as a hint
+  async guide() {
+    let res = null; const n = this.moves;
+    try { res = await job('solve', { level: this.L, state: Array.from(this.s) }); } catch { return; }
+    if (this.done || !this.root.isConnected || n !== this.moves || this.hintMove || this.drag || !res?.moves.length) return;
+    this.showGhost(res.moves[0]);
+    if (!n) this.msg('Trascina l’auto evidenziata sulla casella gialla', 4500);
   }
 
   // ---------------------------------------------------------------- scene
@@ -531,6 +543,7 @@ export class IngorgoGame {
   }
   msg(text, ms = 2200, cls = '') {
     const m = this.$('ig-msg'); if (!m) return;
+    this.hideRule(); // one line of text at a time
     m.textContent = text; m.className = `ig-msg on ${cls}`;
     clearTimeout(this._msgT); this._msgT = setTimeout(() => { m.className = 'ig-msg'; }, ms);
   }
@@ -781,10 +794,10 @@ export class IngorgoGame {
     }
     if (B.hasLights) this.syncLights();
     // hint followed?
-    if (this.hintMove && this.hintMove[0] === m[0] && this.hintMove[1] === m[1]) this.clearHint(); else if (this.hintMove) this.clearHint();
-    this.syncHud();
+    this.clearHint();
+    this.syncHud(); this.hideRule();
     if (isGoal(B, this.s)) { if (this.demo) this.demoEnd(); else this.win(); }
-    else if (!this.demo) { this.evalPath(); if (B.hasArrows) this.checkDead(); }
+    else if (!this.demo) { this.evalPath(); if (B.hasArrows) this.checkDead(); if (this.o.guide) this.guide(); }
     return true;
   }
   // One-way streets (Centro Storico, some rush hours) can trap the red car for good: after each move the
@@ -818,7 +831,7 @@ export class IngorgoGame {
     this.deadSeq = (this.deadSeq || 0) + 1; this.root.classList.remove('ig-dead');
     if (this.B.hasArrows && this.deadAt) this.checkDead();
     if (this.B.hasLights) this.syncLights();
-    this.clearHint(); snd.undo(); this.syncHud(); this.evalPath();
+    this.clearHint(); snd.undo(); this.syncHud(); this.evalPath(); if (this.o.guide) this.guide();
   }
   reenter(i, p) {
     const v = this.vs[i], c = v.c, B = this.B, size = c.ax === 0 ? B.w : B.h;
@@ -834,7 +847,7 @@ export class IngorgoGame {
     for (let i = 0; i < this.B.n; i++) if (this.s[i] === EXITED) this.reenter(i, this.s0[i]);
     this.s = this.s0.slice(); this.hist = []; this.moves = 0; this.restarts++; this.deadSeq = (this.deadSeq || 0) + 1; this.deadAt = 0; this.root.classList.remove('ig-dead');
     if (this.L.time && !this.o.corsa) { this.time = 0; this.started = false; }
-    this.syncLights(); this.clearHint(); snd.undo(); this.syncHud(); this.evalPath();
+    this.syncLights(); this.clearHint(); snd.undo(); this.syncHud(); this.evalPath(); if (this.o.guide) this.guide();
     this.msg('Si ricomincia!', 1200);
   }
   // ---------------------------------------------------------------- optimal path tracking
@@ -854,7 +867,7 @@ export class IngorgoGame {
     const box = this.$('ig-mv')?.parentElement;
     if (box) { box.classList.toggle('gold', lvl === 'gold'); box.classList.toggle('lost3', lvl === 'lost3'); box.classList.toggle('lost2', lvl === 'lost2'); box.title = lvl === 'gold' ? 'Sei sul percorso ottimale' : lvl === 'ok' ? 'Fuori dal percorso ottimale, ma la terza stella è ancora tua' : lvl === 'lost3' ? 'Terza stella persa' : 'Seconda stella persa'; }
     const prev = this._lvl || 'gold'; this._lvl = lvl;
-    if (this.o.mode === 'zen' || n === Infinity) return;
+    if (this.o.mode === 'zen' || this.o.corsa || n === Infinity) return; // no stars to lose there
     const rank = { gold: 0, ok: 1, lost3: 2, lost2: 3 };
     if (rank[lvl] > rank[prev]) {
       if (lvl === 'lost3') this.msg(`Terza stella persa: da qui servono almeno ${total} mosse (limite ${a3})`, 3200, 'warn');
@@ -902,6 +915,7 @@ export class IngorgoGame {
     if (!this.canPlay()) return;
     this.commitPending();
     if (this.hintMove) { this.msg('Segui il suggerimento evidenziato'); return; }
+    if (this.o.corsa && this.L.time - this.time <= HINT_SECS + 2) { this.msg('Troppo tardi per un aiuto: ce la fai da solo!'); return; }
     this.busy = true; this.root.querySelector('.ig-hintb')?.classList.add('wait');
     this.msg('Ci penso…', 4000);
     let res = null;
@@ -916,10 +930,12 @@ export class IngorgoGame {
       this.root.querySelector('[data-k=undo]')?.classList.add('pulse'); setTimeout(() => this.root.querySelector('[data-k=undo]')?.classList.remove('pulse'), 3000);
       return;
     }
-    this.hints++; this.hinted = true; this.syncHud();
+    this.hints++; this.hinted = true;
+    if (this.o.corsa) { this.time += HINT_SECS; this.root.querySelector('#ig-tmw')?.classList.add('low'); } // the race sells its hints for time
+    this.syncHud();
     const m = this.hintMove = res.moves[0];
     snd.hint();
-    this.msg(`Suggerimento: ${m[0] < 0 ? 'sposta il traghetto' : m[1] === EXITED ? 'fai uscire il veicolo evidenziato' : 'sposta il veicolo evidenziato'} · ancora ${res.n} mosse`, 3500);
+    this.msg(`${this.o.corsa ? `Aiuto (−${HINT_SECS} s)` : 'Suggerimento'}: ${m[0] < 0 ? 'sposta il traghetto' : m[1] === EXITED ? 'fai uscire il veicolo evidenziato' : 'sposta il veicolo evidenziato'} · ancora ${res.n} mosse`, 3500);
     this.showGhost(m);
   }
   showGhost(m) {

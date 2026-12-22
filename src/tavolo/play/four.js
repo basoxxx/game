@@ -1,9 +1,9 @@
 // Tavolo Baso · Quattro in fila — vs the computer (negamax in the worker), two players, or the puzzle of the
 // day (win in three moves whatever the defence). Tap/click a column, or move with arrows / 1-7 / controller.
-import { newFour, drop, undoDrop, status, canPlay, cloneFour, winIn, fourPuzzle, searchFour, FOUR_LEVELS, COLS } from '../four/core.js';
+import { newFour, drop, undoDrop, status, canPlay, cloneFour, winIn, fourPuzzle, FOUR_LEVELS, COLS } from '../four/core.js';
 import { think, cancelThinking } from '../ai-client.js';
 import { Shell, snd } from './shell.js';
-import { makeView, award, resultCard, pauseCard, wait } from './common.js';
+import { makeView, award, resultCard, pauseCard, wait, keep, resumed } from './common.js';
 import { CellOverlay } from '../view/overlay.js';
 import { tvLoad, tvSave, addCoins, daily, dayNumber, notePuzzleDay } from '../store.js';
 import { NetPlay } from './netplay.js';
@@ -11,6 +11,7 @@ import { NetPlay } from './netplay.js';
 export class FourGame {
   constructor(root, cfg, { onExit, room }) {
     this.cfg = cfg; this.onExit = onExit;
+    const res = resumed(cfg);
     if (cfg.mode === 'online' && !room) throw new Error('Stanza online non disponibile');
     this.s = newFour(); this.over = null; this.busy = false; this.hint = -1;
     this.level = cfg.level ?? 1;
@@ -26,6 +27,7 @@ export class FourGame {
       this.humans = cfg.mode === '2p' ? { 1: true, 2: true } : { [this.me]: true, [3 - this.me]: false };
       if (cfg.mode === 'online') { this.net = new NetPlay(this, room, cfg); this.me = this.net.myC + 1; this.humans = { [this.me]: true, [3 - this.me]: false }; }
       this.start0 = [];
+      if (res && !this.net) { if (res.me && cfg.mode === 'cpu') { this.me = res.me; this.humans = { [res.me]: true, [3 - res.me]: false }; } for (const c of res.moves) drop(this.s, c); if (status(this.s).over) this.s = newFour(); }
     }
     const tools = this.pz ? [{ id: 'pause', ic: 'pause', label: 'Menu' }, { id: 'retry', ic: 'replay', label: 'Riprova', key: 'r' }, { id: 'hint', ic: 'bulb', label: 'Aiuto', key: 'h' }]
       : this.net ? [{ id: 'pause', ic: 'pause', label: 'Menu' }]
@@ -75,7 +77,7 @@ export class FourGame {
   }
   async play(c, cpu = false, fromNet = false) {
     void fromNet;
-    drop(this.s, c); this.hint = -1; this.busy = true; this.ghost(); this.refresh();
+    drop(this.s, c); this.save(); this.hint = -1; this.busy = true; this.ghost(); this.refresh();
     snd('whoosh');
     await this.sync(false); if (!this.shell) return;
     snd('click');
@@ -91,7 +93,7 @@ export class FourGame {
     this.busy = true; this.shell.thinking(true); this.refresh();
     const gen = this.gen = (this.gen || 0) + 1;
     let col = -1;
-    if (this.pz) { col = searchFour(this.s, { depth: 10, ms: 600 }).col; await wait(500); }
+    if (this.pz) { try { col = await think({ kind: 'four', cells: Array.from(this.s.cells), h: Array.from(this.s.h), turn: this.s.turn, moves: this.s.moves, hint: true }, 600); } catch (e) { console.error(e); } }
     else { try { col = await think({ kind: 'four', cells: Array.from(this.s.cells), h: Array.from(this.s.h), turn: this.s.turn, moves: this.s.moves, level: this.level }, 450); } catch (e) { console.error(e); } }
     if (gen !== this.gen || !this.shell) return;
     this.shell.thinking(false); this.busy = false;
@@ -135,7 +137,7 @@ export class FourGame {
     cancelThinking(); this.gen = (this.gen || 0) + 1; this.busy = false; this.shell.thinking(false); this.shell.closeDialog();
     if (this.cfg.mode === '2p') undoDrop(this.s);
     else while (this.s.moves.length > this.start0.length) { const mover = 3 - this.s.turn; undoDrop(this.s); if (this.humans[mover]) break; }
-    this.over = null; this.view.setWin(null); this.sync(true); this.refresh(); this.ghost(); snd('back');
+    this.over = null; this.save(); this.view.setWin(null); this.sync(true); this.refresh(); this.ghost(); snd('back');
     this.maybeCPU();
   }
   refresh() {
@@ -153,8 +155,9 @@ export class FourGame {
     this.sideF.innerHTML = `<p class="tv-note">${this.pz ? 'Puzzle del giorno · vinci in 3' : this.net ? this.net.note() : this.cfg.mode === '2p' ? 'Due giocatori' : `Contro il computer · ${FOUR_LEVELS[this.level].name}`} · tasti <kbd>1</kbd>–<kbd>7</kbd></p>`;
     S.enableTool('undo', this.s.moves.length > this.start0.length);
   }
+  save() { keep('four', this.cfg, this.over, this.s.moves, { me: this.me }); }
   finish(st) {
-    this.over = st; this.gen = (this.gen || 0) + 1; cancelThinking(); this.busy = false; this.shell.thinking(false);
+    this.over = st; this.save(); this.gen = (this.gen || 0) + 1; cancelThinking(); this.busy = false; this.shell.thinking(false);
     this.view.setWin(st.line || null); this.ghost(); this.refresh();
     if (this.pz) {
       if (st.winner === this.me) return this.puzzleSolved();

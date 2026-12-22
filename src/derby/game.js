@@ -362,7 +362,7 @@ export class DerbyGame {
     if (getSettings().dzMarker !== false) {
       const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(-0.55, 0.7); sh.lineTo(-0.2, 0.7); sh.lineTo(-0.2, 1.3); sh.lineTo(0.2, 1.3); sh.lineTo(0.2, 0.7); sh.lineTo(0.55, 0.7); sh.closePath();
       const arrow = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xffd400, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }));
-      arrow.renderOrder = 10; this.marker = arrow; this.scene.add(arrow);
+      arrow.renderOrder = 10; if (!this.track.arena) arrow.scale.setScalar(0.55); this.marker = arrow; this.scene.add(arrow);
     }
     if (this.lepre) {
       // floating golden diamond over the Lepre, visible from afar
@@ -827,7 +827,12 @@ export class DerbyGame {
     if (car.isPlayer && airT > 1.1 && this.mode !== 'stunt' && car.takeoff) { const d = Math.hypot(p.x - car.takeoff[0], p.z - car.takeoff[1]); this.crashCandidate(10 + airT * 5 + (clean ? 0 : 6), [car], `Volo di ${Math.round(d)} m${clean ? '' : ', atterraggio duro'}`); }
     if (car.isPlayer) { this.shake = Math.min(1, this.shake + airT * (clean ? 0.22 : 0.4)); this.camDip = Math.min(0.9, Math.max(this.camDip || 0, -vel.y * 0.07)); this.rumble(airT * 0.5, airT * 0.6, 160); }
   }
-  callout(text, kind = '') { const el = this.hud?.callout; if (!el) return; el.textContent = text; el.className = 'dzx-callout ' + kind; void el.offsetWidth; el.classList.add('on'); clearTimeout(this._coT); this._coT = setTimeout(() => el.classList.remove('on'), 1700); }
+  callout(text, kind = '') {
+    const el = this.hud?.callout; if (!el) return;
+    // the slam repeats the newest message: keep only its points line
+    const m = this.hud.msgs?.firstElementChild, bare = (s) => s.replace(/!/g, '').trim().toUpperCase(); if (m?.dataset.t && bare(m.dataset.t) === bare(text)) m.classList.add('sub');
+    el.textContent = text; el.className = 'dzx-callout ' + kind; void el.offsetWidth; el.classList.add('on'); clearTimeout(this._coT); this._coT = setTimeout(() => el.classList.remove('on'), 1700);
+  }
   feed(html) { const box = this.hud?.feed; if (!box) return; const el = document.createElement('div'); el.innerHTML = html; box.prepend(el); setTimeout(() => el.classList.add('out'), 4200); setTimeout(() => el.remove(), 4700); while (box.children.length > 5) box.lastChild.remove(); }
 
   aiInput(car, dt) { return aiInput(this, car, dt); }
@@ -1477,7 +1482,7 @@ export class DerbyGame {
     if (this.state === 'countdown') {
       this.countdown -= dt; const n = Math.ceil(this.countdown - 0.6);
       if (n !== this._lastCount) { this._lastCount = n; try { n > 0 ? sfx.beep() : sfx.go(); } catch {} }
-      if (this.countdown <= 0) { this.state = 'race'; this.time = 0; this.message('VIA!', 'go'); this.startPos = this.standings().indexOf(this.player) + 1; this.showObjectives?.(); for (const c of this.cars) c.lapStart = 0; if (this.rival) { this.rival.ai.grudge = this.player; this.rival.ai.grudgeT = 1e9; this.feed(`<i style="background:${this.rival.color}"></i><b>${this.rival.name}</b><u>⚔</u><em>il tuo rivale</em>`); } }
+      if (this.countdown <= 0) { this.state = 'race'; this.time = 0; this.startPos = this.standings().indexOf(this.player) + 1; this.showObjectives?.(); for (const c of this.cars) c.lapStart = 0; if (this.rival) { this.rival.ai.grudge = this.player; this.rival.ai.grudgeT = 1e9; this.feed(`<i style="background:${this.rival.color}"></i><b>${this.rival.name}</b><u>⚔</u><em>il tuo rivale</em>`); } }
     }
     this.finishOrder ||= [];
     const racing = this.state === 'race' || this.state === 'finished';
@@ -1639,6 +1644,7 @@ export class DerbyGame {
   fxFrame(dt, driving) {
     const cam = this.camera, P = this.spectate || this.player, pu = this.post?.uniforms;
     cam.updateMatrixWorld(); FXENV.sunV.value.copy(this.sunDir).transformDirection(cam.matrixWorldInverse);
+    FXENV.near.value = this.state !== 'finished' && this.camMode < 2 && !this.lookBack ? cam.position.distanceTo(P.mesh.position) : 0;
     this.chunks.update(dt, this.terrain); this.shock.update(dt);
     this.rain?.update(dt, cam.position, driving ? P.body.linvel() : null);
     this.hurt = Math.max(0, (this.hurt || 0) - dt * 1.6);

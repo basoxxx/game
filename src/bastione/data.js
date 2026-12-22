@@ -210,11 +210,13 @@ export const TREE = [
 // Gentle catch-up for campaign levels: a player whose upgrade tree (plus captain levels) lags behind
 // the campaign pace (about one node per level cleared) gets some extra starting gold and a slightly
 // weaker boss. A player on pace gets nothing; it never makes up for more than a third of the gold.
-export function catchUp(L, tree = {}, heroLvl = 0) {
-  if (!L || typeof L.id !== 'number' || L.endless) return { short: 0, gold: 0, boss: 1 };
+// `fails` = defeats in a row on this level: from the second one the enemies get 8% weaker each time (at most
+// a quarter), so nobody stays stuck on a level for good.
+export function catchUp(L, tree = {}, heroLvl = 0, fails = 0) {
+  if (!L || typeof L.id !== 'number' || L.endless) return { short: 0, gold: 0, boss: 1, hp: 1 };
   const owned = Object.values(tree || {}).reduce((a, b) => a + (+b || 0), 0) + (+heroLvl || 0);
   const short = Math.max(0, L.id - 2 - owned);
-  return { short, gold: Math.min(Math.round((L.gold || 0) * 0.35), short * 8), boss: L.boss ? 1 - Math.min(0.35, short * 0.016) : 1 };
+  return { short, gold: Math.min(Math.round((L.gold || 0) * 0.35), short * 8), boss: L.boss ? 1 - Math.min(0.35, short * 0.016) : 1, hp: 1 - Math.min(0.24, Math.max(0, fails - 1) * 0.08) };
 }
 export const BRANCHES = ['Tiratori', 'Artiglieria', 'Magia', 'Fortezza', 'Incantesimi'];
 export const treeCost = (n, l) => Math.round(n.base * (1 + l * 0.9));

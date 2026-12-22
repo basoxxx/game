@@ -42,7 +42,7 @@ function answer(v) {
     G.streak = 0; G.extra -= PENALTY; G.wrong.push(c); play('bad'); vibrate(40);
   }
   cardEl.classList.remove('good', 'bad'); void cardEl.offsetWidth; cardEl.classList.add(ok ? 'good' : 'bad');
-  const fb = root.querySelector('.qz-lp-fb'); if (fb) { fb.textContent = ok ? '' : `−${PENALTY} s · ${c[2]}`; fb.classList.toggle('on', !ok); }
+  const fb = root.querySelector('.qz-lp-fb'); if (fb) { fb.textContent = ok ? '' : `−${PENALTY} s · «${c[0].replace(/\.$/, '')}» era ${c[1] ? 'VERO' : 'FALSO'}. ${c[2]}`; fb.classList.toggle('on', !ok); }
   draw();
   if (left() <= 0) end();
 }

@@ -5,7 +5,7 @@
 1|Ogni quanti anni si disputano i Giochi olimpici estivi?|4|2|3|5|Tra un'Olimpiade e l'altra passano quattro anni.
 1|Quanti cerchi ci sono nel simbolo olimpico?|5|4|6|7|I cinque cerchi rappresentano l'unione dei continenti.
 1|Con quale colore di maglia è nota la nazionale italiana di calcio?|Azzurro|Rosso|Verde|Bianco|L'azzurro richiama il colore di Casa Savoia.
-1|Come si chiama il trofeo del vincitore del Giro d'Italia?|Maglia rosa|Maglia gialla|Maglia verde|Maglia azzurra|La maglia rosa richiama il colore della Gazzetta dello Sport.
+1|Quale maglia indossa il leader della classifica del Giro d'Italia?|Maglia rosa|Maglia gialla|Maglia verde|Maglia azzurra|La maglia rosa richiama il colore della Gazzetta dello Sport.
 1|Di che colore è la maglia del leader del Tour de France?|Gialla|Rosa|Verde|A pois|Il giallo richiama la carta del giornale «L'Auto».
 1|In quale sport si usa la racchetta e si gioca su terra rossa o erba?|Tennis|Badminton|Squash|Ping pong|Wimbledon si gioca sull'erba, il Roland Garros sulla terra rossa.
 1|Quanto dura una partita di calcio regolamentare?|90 minuti|80 minuti|100 minuti|60 minuti|Due tempi da 45 minuti, più eventuale recupero.
@@ -39,7 +39,7 @@
 1|Come si chiama il cartellino che espelle un calciatore?|Rosso|Giallo|Verde|Blu|Due gialli nella stessa partita equivalgono a un rosso.
 2|In quale città si sono disputate le Olimpiadi estive del 1960?|Roma|Milano|Torino|Napoli|A Roma 1960 Abebe Bikila vinse la maratona a piedi nudi.
 2|Quale città ospitò le Olimpiadi invernali del 2006?|Torino|Cortina d'Ampezzo|Milano|Bormio|Torino 2006 fu la seconda Olimpiade invernale in Italia.
-2|Quali città ospitano le Olimpiadi invernali del 2026?|Milano e Cortina d'Ampezzo|Torino e Sestriere|Roma e L'Aquila|Bolzano e Trento|Milano Cortina 2026 è la terza Olimpiade invernale italiana.
+2|Quali città hanno ospitato le Olimpiadi invernali del 2026?|Milano e Cortina d'Ampezzo|Torino e Sestriere|Roma e L'Aquila|Bolzano e Trento|Milano Cortina 2026 è la terza Olimpiade invernale italiana.
 2|In quale anno Cortina d'Ampezzo ospitò le sue prime Olimpiadi invernali?|1956|1948|1964|1972|Le Olimpiadi di Cortina 1956 furono le prime Olimpiadi invernali trasmesse in televisione.
 2|Chi ha vinto l'oro olimpico nei 100 metri a Tokyo 2020?|Marcell Jacobs|Fred Kerley|Andre De Grasse|Christian Coleman|Jacobs fu il primo italiano a vincere i 100 metri olimpici.
 2|Quale atleta italiano vinse l'oro nel salto in alto a Tokyo 2020, a pari merito?|Gianmarco Tamberi|Marco Fassinotti|Stefano Sottile|Alessandro Talotti|Tamberi condivise l'oro con il qatariota Barshim.
@@ -83,7 +83,7 @@
 2|Quale sciatrice italiana ha vinto la Coppa del Mondo generale nel 2020 e nel 2025?|Federica Brignone|Sofia Goggia|Marta Bassino|Deborah Compagnoni|Brignone ha vinto la Coppa generale nel 2020 e nel 2025.
 2|Quale sciatrice italiana vinse l'oro olimpico in discesa a PyeongChang 2018?|Sofia Goggia|Federica Brignone|Isolde Kostner|Elena Curtoni|Goggia fu la prima italiana a vincere l'oro olimpico in discesa.
 2|Quanti ori olimpici vinse Deborah Compagnoni?|3|1|2|4|Compagnoni vinse ori ad Albertville 1992, Lillehammer 1994 e Nagano 1998.
-2|Quale fratelli italiani del canottaggio vinsero molti titoli negli anni Ottanta e Novanta?|Abbagnale|Rossi|Di Centa|Tamberi|Giuseppe e Carmine Abbagnale vinsero due ori olimpici nel due con.
+2|Quali fratelli italiani del canottaggio vinsero molti titoli negli anni Ottanta e Novanta?|Abbagnale|Rossi|Di Centa|Tamberi|Giuseppe e Carmine Abbagnale vinsero due ori olimpici nel due con.
 2|Quale nuotatore americano ha vinto 23 ori olimpici?|Michael Phelps|Mark Spitz|Ryan Lochte|Caeleb Dressel|Phelps è l'atleta più medagliato della storia olimpica.
 2|Quale ginnasta romena ottenne il primo «10» della storia olimpica nel 1976?|Nadia Comăneci|Olga Korbut|Simone Biles|Larisa Latynina|Comăneci aveva 14 anni ai Giochi di Montréal.
 3|Quale nazione ha vinto più ori olimpici estivi nella storia?|Stati Uniti|Unione Sovietica|Cina|Gran Bretagna|Gli Stati Uniti guidano il medagliere storico.
@@ -125,7 +125,7 @@
 3|Quale pugile si faceva chiamare «il più grande»?|Muhammad Ali|Mike Tyson|Joe Frazier|George Foreman|Ali vinse l'oro olimpico nel 1960 a Roma con il nome Cassius Clay.
 3|Quale pugile italiano vinse il titolo mondiale dei pesi massimi nel 1933?|Primo Carnera|Nino Benvenuti|Rocky Marciano|Duilio Loi|Carnera era soprannominato «la montagna che cammina».
 3|Quale campione del mondo di scacchi fu il primo a perdere contro un computer in un match, nel 1997?|Garri Kasparov|Anatolij Karpov|Bobby Fischer|Magnus Carlsen|Il computer era Deep Blue dell'IBM.
-3|In quale sport invernale si gareggia lanciando «stone» di granito verso un bersaglio?|Curling|Biathlon|Skeleton|Bob|Italia ha vinto l'oro nel doppio misto a Pechino 2022.
+3|In quale sport invernale si gareggia lanciando «stone» di granito verso un bersaglio?|Curling|Biathlon|Skeleton|Bob|L'Italia ha vinto l'oro nel doppio misto a Pechino 2022.
 3|Quale coppia italiana vinse l'oro nel curling doppio misto a Pechino 2022?|Constantini e Mosaner|Goggia e Paris|Fontana e Sighel|Brignone e Innerhofer|Stefania Constantini e Amos Mosaner vinsero tutte le partite.
 3|Quale pattinatrice italiana ha vinto più medaglie olimpiche nello short track?|Arianna Fontana|Martina Valcepina|Cecilia Maffei|Carolina Kostner|Arianna Fontana è l'atleta italiana più medagliata ai Giochi invernali.
 
@@ -133,7 +133,7 @@
 1|Quanti giocatori per squadra stanno in campo in una partita di pallavolo?|6|5|7|9|Tre sono in prima linea a rete e tre in seconda linea.
 1|Quanti giocatori per squadra stanno in campo in una partita di basket?|5|6|7|11|Nel basket si gioca a canestro in quattro quarti di gioco.
 2|Quanti set bisogna vincere per aggiudicarsi una partita di pallavolo al meglio dei cinque?|3|2|4|5|Il quinto set, se serve, si gioca fino a 15 punti.
-3|Chi è il miglior marcatore di sempre nella storia dei Mondiali di calcio maschili?|Miroslav Klose|Pelé|Ronaldo il Fenomeno|Gerd Müller|Klose ha segnato 16 gol in quattro edizioni, tra il 2002 e il 2014.
+3|Quale attaccante tedesco ha segnato 16 gol ai Mondiali di calcio?|Miroslav Klose|Gerd Müller|Jürgen Klinsmann|Thomas Müller|Klose ha segnato 16 gol in quattro edizioni, tra il 2002 e il 2014.
 1|Quale nazionale ha vinto i Mondiali di calcio del 2018?|Francia|Croazia|Belgio|Germania|La Francia batté la Croazia per 4-2 nella finale di Mosca.
 2|Quante volte l'Italia ha vinto i Mondiali di calcio maschili?|Quattro|Tre|Cinque|Due|Li ha vinti nel 1934, 1938, 1982 e 2006.
 1|In quale città si sono svolte le Olimpiadi estive del 2020, rinviate al 2021?|Tokyo|Rio de Janeiro|Londra|Pechino|I Giochi si sono svolti senza pubblico a causa della pandemia.

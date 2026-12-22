@@ -123,32 +123,70 @@ export function evalDama(b, side) {
   // trading down helps the side ahead
   const tot = wm + bm;
   if (tot < 16) s = s * (1 + (16 - tot) * 0.02);
+  // few pieces left: the side ahead must close in on the enemy kings, or it only shuffles about
+  if (tot <= 4 && Math.abs(s) > 60) s -= Math.sign(s) * chase(b, Math.sign(s)) * 4;
   return side * s;
+}
+// sum over the kings of the losing side of the distance from the two nearest winning kings
+function chase(b, win) {
+  let t = 0;
+  for (let i = 0; i < 64; i++) {
+    if (b[i] !== -2 * win) continue;
+    let d1 = 14, d2 = 14;
+    for (let j = 0; j < 64; j++) { if (b[j] !== 2 * win) continue; const d = Math.max(Math.abs((i & 7) - (j & 7)), Math.abs((i >> 3) - (j >> 3))); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    t += d1 + Math.min(d2, 7);
+  }
+  return t;
 }
 const undo = (b, m, p, capVals) => { b[m.to] = 0; b[m.from] = p; m.caps.forEach((c, i) => { b[c] = capVals[i]; }); };
 const doMove = (b, m) => { const p = b[m.from], cv = m.caps.map((c) => b[c]); b[m.from] = 0; for (const c of m.caps) b[c] = 0; b[m.to] = m.crown ? 2 * Math.sign(p) : p; return [p, cv]; };
+// position hashes (two 32-bit halves) and a fixed-size transposition table
+const Z1 = new Int32Array(64 * 5), Z2 = new Int32Array(64 * 5);
+{ let x = 0x1d872b41; const r = () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return x | 0; }; for (let i = 0; i < Z1.length; i++) { Z1[i] = r(); Z2[i] = r(); } }
+let H1 = 0, H2 = 0;
+function hash(b, side) { let a = side > 0 ? 0x5bd1e995 : 0, c = side > 0 ? 0x2f0b4c47 : 0; for (let i = 0; i < 64; i++) { const p = b[i]; if (p) { const k = i * 5 + p + 2; a ^= Z1[k]; c ^= Z2[k]; } } H1 = a; H2 = c; }
+const boardOfKey = (k) => { const i = k.indexOf(':'); return { side: +k.slice(0, i), b: (k.slice(i + 1).match(/-?\d/g) || []).map(Number) }; };
+const TT = 1 << 18;
+let T = null;
+const mvKey = (m) => m.from * 64 + m.to;
 export function searchDama(st, { depth = 4, ms = 1e9, rnd = Math.random, noise = 0 } = {}) {
   const b = st.b.slice(), deadline = Date.now() + ms;
+  if (!T) T = { k1: new Int32Array(TT), k2: new Int32Array(TT), v: new Float32Array(TT), d: new Int8Array(TT), f: new Int8Array(TT), m: new Int16Array(TT) }; else T.f.fill(0);
+  // positions already seen in the game: going back to one is worth a draw, so the side ahead looks for something new
+  const seen = new Set();
+  for (const k of st.hist || []) { const q = boardOfKey(k); hash(q.b, q.side); seen.add(H1 * 4294967296 + (H2 >>> 0)); }
+  const hist = new Int32Array(64 * 64 * 2);
   let nodes = 0, stop = false;
   const neg = (side, d, a, be, ply) => {
     if ((++nodes & 511) === 0 && Date.now() > deadline) stop = true;
     if (stop) return 0;
+    hash(b, side); const h1 = H1, h2 = H2, ti = (h1 ^ (h2 >>> 7)) & (TT - 1);
+    if (seen.size && seen.has(h1 * 4294967296 + (h2 >>> 0))) return 0;
+    let ttm = -1;
+    if (d > 0 && T.f[ti] && T.k1[ti] === h1 && T.k2[ti] === h2) {
+      ttm = T.m[ti];
+      const v = T.v[ti], f = T.f[ti];
+      if (T.d[ti] >= d && Math.abs(v) < 9000 && (f === 1 || (f === 2 && v >= be) || (f === 3 && v <= a))) return v;
+    }
     const ms_ = legalMoves({ b, side });
     if (!ms_.length) return -10000 + ply;
     // keep going while captures are forced (quiescence)
     if (d <= 0 && !ms_[0].caps.length) return evalDama(b, side);
     if (d <= -8) return evalDama(b, side);
-    ms_.sort((x, y) => y.caps.length - x.caps.length || (y.crown ? 1 : 0) - (x.crown ? 1 : 0));
-    let best = -1e9;
+    const hs = side > 0 ? 0 : 4096;
+    if (ms_.length > 1) { for (const m of ms_) { const k = mvKey(m); m.o = k === ttm ? 1e9 : m.caps.length * 1e7 + (m.crown ? 1e6 : 0) + Math.min(9e5, hist[hs + k]); } ms_.sort((x, y) => y.o - x.o); }
+    const a0 = a; let best = -1e9, bm = ms_[0];
     for (const m of ms_) {
       const [p, cv] = doMove(b, m);
-      const v = -neg(-side, d - 1, -be, -a, ply + 1);
+      // a forced reply costs no depth
+      const v = -neg(-side, ms_.length === 1 && d > 0 && ply < 40 ? d - 0.5 : d - 1, -be, -a, ply + 1);
       undo(b, m, p, cv);
       if (stop) return 0;
-      if (v > best) best = v;
+      if (v > best) { best = v; bm = m; }
       if (v > a) a = v;
-      if (a >= be) break;
+      if (a >= be) { if (!m.caps.length && d > 0) hist[hs + mvKey(m)] += d * d; break; }
     }
+    if (d > 0) { T.k1[ti] = h1; T.k2[ti] = h2; T.v[ti] = best; T.d[ti] = d; T.f[ti] = best <= a0 ? 3 : best >= be ? 2 : 1; T.m[ti] = mvKey(bm); }
     return best;
   };
   const root = legalMoves({ b, side: st.side });
@@ -159,16 +197,16 @@ export function searchDama(st, { depth = 4, ms = 1e9, rnd = Math.random, noise =
     for (const m of root) {
       const [p, cv] = doMove(b, m);
       const v = -neg(-st.side, d - 1, -1e9, noise ? 1e9 : -ra, 1);
-      if (v > ra) ra = v;
       undo(b, m, p, cv);
       if (stop) break;
+      if (v > ra) { ra = v; if (!noise) bestM = m; } // the previous best is searched first: a better one found late counts
       sc.push({ m, v });
     }
     if (stop) break;
     scores = sc;
     sc.sort((x, y) => y.v - x.v);
     root.sort((x, y) => sc.findIndex((s) => s.m === x) - sc.findIndex((s) => s.m === y));
-    bestM = sc[0].m;
+    bestM = sc[0].m; searchDama.depth = d;
     if (Math.abs(sc[0].v) > 9000) break;
   }
   if (noise && scores) { let bv = -1e9; for (const { m, v } of scores) { const z = v + (rnd() * 2 - 1) * noise; if (z > bv) { bv = z; bestM = m; } } }

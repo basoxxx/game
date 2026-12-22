@@ -213,6 +213,21 @@ if (!ONLY || ONLY === 'dead') {
     await page.close();
   }
 }
+// ---- 6. the first level shows its moves for free; in Corsa a hint costs 10 seconds and there are no stars
+{
+  const page = await newPage(390, 844, {});
+  await page.goto(BASE + '?game=ingorgo'); await page.waitForSelector('.ig-menu', { timeout: 60000 });
+  await page.click('[data-a=ig-next]'); await game(page);
+  await page.waitForFunction(() => window.__ingorgo.ghost.visible, null, { timeout: 30000 });
+  ok(await page.evaluate(() => !window.__ingorgo.hinted && window.__ingorgo.hints === 0), '1-1: guided move shown, no hint spent');
+  await page.goto(BASE + '?game=ingorgo'); await page.waitForSelector('.ig-menu', { timeout: 60000 });
+  await page.click('[data-a=ig-tab][data-v=corsa]');
+  ok(await page.evaluate(() => { const t = document.querySelector('.ig-tabs .on').getBoundingClientRect(); return t.left >= 0 && t.right <= innerWidth; }), 'phone: the selected tab is on screen');
+  await page.click('[data-a=ig-corsa]'); await game(page);
+  const r = await page.evaluate(async () => { const g = window.__ingorgo, t0 = g.time; await g.hint(); const cost = g.time - t0; g.clearHint(); g.time = g.L.time - 6; const h = g.hints; await g.hint(); return { cost, late: g.hints - h, stars: getComputedStyle(document.querySelector('.ig-stars')).display }; });
+  ok(r.cost >= 10 && r.cost < 14 && r.late === 0 && r.stars === 'none', `Corsa: a hint costs ${r.cost.toFixed(1)} s, none in the last seconds`);
+  await page.close();
+}
 await browser.close();
 console.log(errors.length ? `console errors:\n${errors.join('\n')}` : 'no console errors');
 console.log(fails ? `${fails} FAILURES` : 'ALL OK');

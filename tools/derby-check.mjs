@@ -73,6 +73,20 @@ await runToEnd(m); await result(m); await m.waitForTimeout(900);
 { const r = await m.evaluate(() => { const c = document.querySelector('.dzx-results .dzx-card'), cr = c.getBoundingClientRect(), me = c.querySelector('tr.me')?.getBoundingClientRect(), b = [...c.querySelectorAll('.dzx-btns .btn')].map((x) => x.getBoundingClientRect()); return { over: c.scrollHeight - c.clientHeight, me: me && me.bottom <= cr.bottom && me.top >= cr.top, btns: b.every((x) => x.bottom <= innerHeight && x.top >= 0), touch: getComputedStyle(document.querySelector('.dzt')).display }; });
   ok(r.over <= 12 && r.me && r.btns, `risultati 844x390: classifica e pulsanti visibili senza scorrere (eccesso ${r.over}px)`);
   ok(r.touch === 'none', 'comandi touch nascosti sotto i risultati'); }
+await m.context().close();
+// phone in portrait: the menu icons keep their size, the results buttons are all on screen; a medal offers the next event
+{ const q = await open(390, 844, true);
+  const ico = await q.evaluate(() => Math.max(...[...document.querySelectorAll('.dz-school svg')].map((s) => s.getBoundingClientRect().width)));
+  ok(ico <= 24, `menu: icone della scuola guida di ${Math.round(ico)} px`);
+  await click(q, '[data-a="dz-ev"][data-id="f1"]'); await click(q, '[data-a="dz-go-ev"]');
+  await q.waitForFunction(() => ['countdown', 'race'].includes(window.__derby?.state), null, { timeout: 180000 });
+  await q.evaluate(() => { const g = window.__derby; cancelAnimationFrame(g.raf); g.renderer.render = () => {}; if (g.composer) g.composer.render = () => {}; g.o.autoReplay = false; g.autopilot(true); });
+  await runToEnd(q, 'const cs = g.cars; for (const c of cs) if (!c.isPlayer) c.paceMul = 0.6;'); const r = await result(q); await q.waitForTimeout(900);
+  const b = await q.evaluate(() => { const c = document.querySelector('.dzx-results .dzx-card').getBoundingClientRect(); return [...document.querySelectorAll('.dzx-results .dzx-btns .btn')].map((x) => { const r = x.getBoundingClientRect(); return r.left >= c.left && r.right <= c.right && r.bottom <= innerHeight; }); });
+  ok(b.length >= 2 && b.every(Boolean), `risultati 390x844: ${b.length} pulsanti tutti nello schermo`);
+  ok(r.medal > 0, `gara facile: medaglia (${r.medal})`);
+  await click(q, '[data-a="dz-next-race"]'); await q.waitForFunction(() => window.__derby?.o.event?.id === 'f2' && ['countdown', 'race'].includes(window.__derby.state), null, { timeout: 180000 });
+  ok(true, 'dai risultati si passa direttamente all’evento successivo'); }
 await browser.close();
 ok(!errors.length, `nessun errore in console${errors.length ? ': ' + errors.slice(0, 4).join(' | ') : ''}`);
 process.exit(fails ? 1 : 0);

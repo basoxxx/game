@@ -247,3 +247,9 @@ export function careerGoals(p = prog()) {
   if (buy) res.push({ kind: 'money', text: `${buy.name} in garage`, have: Math.min(p.money, PRICES[buy.id]), need: PRICES[buy.id], icon: 'coin', money: true });
   return res;
 }
+
+// the event to offer straight from the results: the next one without a medal after this one (then from the top)
+export function nextEventAfter(id, p = prog()) {
+  const list = CUPS.filter((c) => cupUnlocked(c, p)).flatMap((c) => c.events), i = list.findIndex((e) => e.id === id);
+  return [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find((e) => !(p.career.res[e.id]?.medal > 0)) || null;
+}

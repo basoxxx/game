@@ -22,15 +22,15 @@ function tile(id, name, desc, stat, color) {
 export default {
   render() {
     const d = qzLoad(), today = dateKey(), q = d.quiz, p = d.parola, h = d.hang, a = d.ana, v = d.vf, pa = d.par;
-    const dailyDone = d.daily.key === today;
+    const dailyDone = d.daily.key === today, half = !dailyDone && d.daily.cur?.key === today ? d.daily.cur.log.length : 0;
     const parolaDone = p.day?.key === today && p.day.done;
     return `<div class="qz-page">
       ${head({ title: 'Quiz e Parole', sub: 'Sei giochi in italiano: il quiz con oltre 1.700 domande in nove categorie, la Parolina del giorno, l’Impiccato con la mongolfiera, gli Anagrammi a tempo, il Vero o falso lampo e il Paroliere 4×4.', back: 'launcher', eyebrow: 'Baso Hub · Quiz' })}
       <button class="qz-daily ${dailyDone ? 'done' : ''}" data-a="qz" data-do="go" data-v="quizplay" data-mode="daily">
         <div class="qz-daily-ic" aria-hidden="true"><small>${MONTHS[new Date().getMonth()]}</small><b>${new Date().getDate()}</b></div>
-        <div class="qz-daily-b"><small>Quiz del giorno · n° ${dayNumber()}</small><b>${dailyDone ? `Fatto! ${d.daily.res.filter(Boolean).length}/10 · ${fmt(d.daily.score)} punti` : '10 domande, uguali per tutti, una volta al giorno'}</b>
+        <div class="qz-daily-b"><small>Quiz del giorno · n° ${dayNumber()}</small><b>${dailyDone ? `Fatto! ${d.daily.res.filter(Boolean).length}/10 · ${fmt(d.daily.score)} punti` : half ? `In corso: ${half} risposte su 10` : '10 domande, uguali per tutti, una volta al giorno'}</b>
         <span>${dailyDone ? 'Torna domani per un nuovo quiz, intanto condividi il risultato.' : 'Dalla più facile alla più difficile, da tutte le categorie.'}${d.daily.streak > 1 ? ` · serie di ${d.daily.streak} giorni` : ''}</span></div>
-        <div class="qz-daily-go">${dailyDone ? 'Risultato' : 'Gioca'}</div>
+        <div class="qz-daily-go">${dailyDone ? 'Risultato' : half ? 'Riprendi' : 'Gioca'}</div>
       </button>
       <div class="qz-tiles">
         ${tile('quiz', 'Quiz', 'Partita a tempo, Sopravvivenza e Sfida per 2-4 giocatori con i pulsanti.', q.games ? `${fmt(q.correct)} risposte giuste · record ${fmt(q.best)}` : `${CATS.length} categorie · 3 livelli`, '#4f7cff')}

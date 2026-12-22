@@ -64,7 +64,7 @@ function modeCards(p) {
   const d = dailySpec(), dn = p.daily?.key === d.key && p.daily.done;
   const info = { conquista: 'Bandiere, biglietti e mezzi', squadre: `${p.wins} vittorie`, tutti: `${p.kills} eliminazioni`, bomba: `${p.plants} ordigni piazzati`, allenamento: p.range.best ? `Record ${p.range.best} punti` : 'Nessun record', droni: 'Droni dalla base · ripetitori', pilota: (() => { const m = Object.values(droneOf(p).medals).filter(Boolean).length; return m ? `${m} medaglie` : '4 percorsi'; })(), alieni: alState(p).best ? `Record: ondata ${alState(p).best} · ${alState(p).done}/${MISSIONS.length} missioni` : `Ondate, missioni e Umani contro alieni`, zombi: p.zombi.best ? `Record: ondata ${p.zombi.best}` : 'Nessun record', sfida: dn ? `Fatta oggi · ${p.daily.kills} eliminazioni` : d.twist.name, online: 'Crea una stanza o entra con un codice' };
   for (const x of Object.values(MENU_EXT)) info[x.id] = x.info(p);
-  return `<div class="as-modes">${MENU.map((m) => { const M = MODES[m.id] || m; return `<div class="as-mode ${p.mode === m.id || (m.id === 'alieni' && isAl(p.mode)) ? 'on' : ''}" data-a="as-mode" data-id="${m.id}" tabindex="0" role="button">${icon(m.icon)}<b>${esc(M.short || M.name)}</b><span>${esc(M.sub)}</span><em>${esc(info[m.id] || m.pack?.info?.(p) || '')}</em></div>`; }).join('')}</div>`;
+  return `<div class="as-modes">${MENU.map((m) => { const M = MODES[m.id] || m; return `<div class="as-mode ${p.mode === m.id || (m.id === 'alieni' && isAl(p.mode)) ? 'on' : ''}" data-a="as-mode" data-id="${m.id}" tabindex="0" role="button">${icon(m.icon)}<b>${esc(M.short || M.name)}</b><em>${esc(info[m.id] || m.pack?.info?.(p) || '')}</em></div>`; }).join('')}</div><p class="as-mode-sub">${esc((MENU.map((m) => MODES[m.id] || m).find((M) => M.id === p.mode || (M.id === 'alieni' && isAl(p.mode))) || {}).sub || '')}</p>`;
 }
 function mapPick(p) {
   return `<h3>Mappa</h3><div class="as-maps">${MAPS.map((m) => `<button class="as-map ${p.map === m.id ? 'on' : ''}" data-a="as-map" data-id="${m.id}" style="--c:${m.color}"><i></i><b>${esc(m.name)}</b><span>${esc(m.sub)}</span></button>`).join('')}</div>`;
@@ -85,7 +85,7 @@ function matchPanel(p) {
     ${seg(p.mode === 'bomba' ? 'Round per vincere' : teams ? 'Eliminazioni di squadra per vincere' : 'Eliminazioni per vincere', 'as-target', tg, tgCur)}
     ${diffSeg(p)}${team}
   </div><div class="as-pr">${weaponPick(p)}
-    <p class="as-hint">${icon('info')} ${p.mode === 'bomba' ? 'Nella Bomba l’arma si compra a ogni round con i crediti (B): si parte con la Vespa 9.' : 'Rientri dopo 3 secondi con l’arma scelta, la Vespa 9, una granata e un fumogeno.'}</p>
+    <p class="as-hint">${icon('info')} ${p.mode === 'bomba' ? 'Nella Bomba l’arma si compra a ogni round con i crediti (B): si parte con la Vespa 9.' : 'Rientri dopo 3 secondi con l’arma scelta, la Vespa 9, una granata e un fumogeno. Quando esci di scena puoi cambiarla (B).'}</p>
     <div class="as-go"><button class="btn primary big" data-a="as-play">${icon('play')} Via!</button></div>
   </div></section>`;
 }
@@ -142,7 +142,7 @@ function options(p) {
 }
 function guide() {
   return `<section class="as-sec as-guide"><h3>Comandi</h3><div class="as-keys">
-    <div><b>Mouse e tastiera</b><span>WASD muovi · Mouse mira · Sinistro spara · Destro mirino · Spazio salta · Ctrl/C accucciati · Maiusc corri · R ricarica · G granata · 1-4 armi · V lama · Q arma precedente · E usa · F gadget drone · T cambia gadget · B acquisti · Tab classifica · Esc pausa</span></div>
+    <div><b>Mouse e tastiera</b><span>WASD muovi · Mouse mira · Sinistro spara · Destro mirino · Spazio salta · Ctrl/C accucciati · Maiusc corri · R ricarica · G granata · 1-4 armi · V lama · Q arma precedente · E usa · F gadget drone · T cambia gadget · B acquisti o cambio arma · Tab classifica · Esc pausa</span></div>
     <div><b>Controller</b><span>Levetta sinistra muovi (premi per correre) · destra mira · RT spara · LT mirino · A salta · B accucciati · X ricarica (tieni: usa) · Y cambia arma · LB granata · RB lama · Start pausa · Back classifica · Croce su acquisti · Croce giù gadget · click levetta destra cambia gadget</span></div>
     <div><b>Touch</b><span>Levetta a sinistra · trascina a destra per mirare · pulsanti per sparare, mirino, salto, accucciarsi, ricarica, cambio arma, granata e azione</span></div>
   </div><p class="as-hint">${icon('bulb')} Nessun sangue: chi viene colpito troppe volte esce di scena in un lampo di luce e rientra in campo.</p><p class="as-hint as-credits">Modelli 3D e texture CC0: Quaternius (Toon Shooter, Stylized Nature, Ultimate Guns e altri), Kenney, Kay Lousberg, Poly Haven. Dettagli in assets/assalto/CREDITS.md.</p></section>`;
@@ -153,14 +153,8 @@ function menu(p) {
   const panel = MENU_EXT[p.mode] ? MENU_EXT[p.mode].panel(p, UI()) : pk ? pk.panel(p, packH()) : isAl(p.mode) ? alPanel(p) : p.mode === 'conquista' ? cqPanel(p) : p.mode === 'zombi' ? zombiPanel(p) : p.mode === 'droni' ? droniPanel(p, mapPick, diffSeg) : p.mode === 'pilota' ? pilotaPanel(p) : p.mode === 'allenamento' ? rangePanel(p) : p.mode === 'sfida' ? dailyPanel(p) : p.mode === 'online' ? onlinePanel(p) : matchPanel(p);
   return `<div class="full-screen as-menu">
     ${pageHead({ back: V.from, eyebrow: 'Baso Hub · Azione', title: 'Assalto Baso', sub: 'Volpi contro Corvi in prima persona: mira, granate, ordigni e tanta tattica. Nessun sangue: chi viene colpito esce di scena.', right: `<div class="as-wallet"><div class="w-k">Livello</div><b>${L.lv}</b><div class="as-xp"><i style="width:${Math.round((L.into / L.need) * 100)}%"></i></div><div class="w-s">${L.into}/${L.need} XP · ${p.kills} eliminazioni</div></div>` })}
-    <div class="as-setup">${modeCards(p)}${panel}${armeria(p)}${options(p)}${guide()}</div>${playFab(panel)}</div>`;
+    <div class="as-setup">${modeCards(p)}${panel}${armeria(p)}${options(p)}${guide()}</div></div>`;
 }
-// phones: the start button sits far down the long menu, so a floating copy stays on screen
-function playFab(panel) {
-  const m = /<button class="btn primary big" data-a="as-play">([\s\S]*?)<\/button>/.exec(panel);
-  return m ? `<button class="btn primary as-fab" data-a="as-play">${m[1]}</button>` : '';
-}
-
 // helpers for the packs' panels and match configs (modes/menu.js)
 const packH = () => ({ seg, esc, icon, diffSeg, pkSeg: (title, key, list, cur) => seg(title, `as-pk" data-k="${key}`, list, cur), wantsTouch, BOT_NAMES });
 

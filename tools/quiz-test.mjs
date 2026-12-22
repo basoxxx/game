@@ -61,7 +61,7 @@ ok(Math.min(...pos) > total * 0.15, `posizione risposta giusta sbilanciata ${pos
 // ── word lists
 const answers = json('src/quiz/data/words/answers.json');
 const valid = new Set([...json('src/quiz/data/words/valid.json'), ...answers]);
-const { words: ana, seeds } = json('src/quiz/data/words/anagram.json');
+const { words: ana, seeds, more } = json('src/quiz/data/words/anagram.json');
 ok(answers.length >= 1800 && answers.length <= 2200, `parole soluzione ${answers.length}`);
 ok(answers.every((w) => /^[a-z]{5}$/.test(w)), 'soluzioni: 5 lettere a-z senza accenti');
 ok(new Set(answers).size === answers.length, 'soluzioni duplicate');
@@ -72,6 +72,9 @@ ok(!answers.some((w) => BAD.test(w)), `soluzioni offensive: ${answers.filter((w)
 ok(!ana.some((w) => BAD.test(w)), 'anagrammi: parole offensive');
 for (const w of ['carta', 'porta', 'mondo', 'tempo', 'amico', 'acqua', 'pizza']) ok(valid.has(w), `manca la parola comune ${w}`);
 ok(ana.every((w) => /^[a-z]{3,7}$/.test(w)), 'anagrammi: 3-7 lettere a-z');
+// the everyday words that the first list lacked (its source keeps «casà» and drops «casa»), and the extra accepted ones
+for (const w of 'casa mare cane cani oro amo ama via per con non sono dare dato vai rosa gatto uovo fame filo cuore numero libero ero nevi che tra due sei cibo campo amico amica'.split(' ')) ok(ana.includes(w) || more.split(' ').includes(w), `paroliere e anagrammi: manca «${w}»`);
+{ const M = more.split(' '), A = new Set(ana); ok(new Set(ana).size === ana.length && new Set(M).size === M.length && !M.some((w) => A.has(w)), 'parole extra: nessun doppione'); ok(M.length > 10000 && M.every((w) => /^[a-z]{3,7}$/.test(w)) && !M.some((w) => BAD.test(w)), 'parole extra: 3-7 lettere, niente parole offensive'); }
 ok(seeds.length >= 300 && seeds.every((s) => s.length === 7 && ana.includes(s)), `semi anagrammi ${seeds.length}`);
 for (const s of seeds.slice(0, 60)) ok(ana.filter((w) => canBuild(w, s)).length >= 14, `seme ${s} con poche parole`);
 

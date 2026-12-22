@@ -165,6 +165,26 @@ t('piramide: il risolutore vince le partite «solo vincibili»', () => {
   const [w] = solveThrough(piramide, null, { giri: 3 }, nos, (s) => piramide.engine.plan(s, 8000));
   eq(w, N);
 });
+t('spider: seguendo solo i suggerimenti non si gira in tondo', () => {
+  for (const [suits, no] of [[1, 1], [1, 2], [1, 7], [2, 1], [4, 1]]) { // 1 and 7 used to go round in circles for ever
+    let s = S.deal(no, { suits }), path = [], n = 0, rep = 0; const seen = new Set();
+    while (!S.won(s) && n < 500) {
+      if (!path.length) path = S.plan(s, 3000).path.slice();
+      if (!path.length) break;
+      s = S.apply(s, path.shift()); n++;
+      const k = JSON.stringify(s.t); if (seen.has(k)) rep++; seen.add(k);
+    }
+    yes(rep < 12, `spider ${suits} semi n° ${no}: ${rep} posizioni ripetute`);
+    if (suits === 1) yes(S.won(s), `spider 1 seme n° ${no}: non vinta (${n} mosse)`);
+  }
+});
+t('spider: con meno di 10 carte sul tavolo si distribuisce anche con colonne vuote', () => {
+  const s = S.deal(1, { suits: 1 }), row = (x) => S.moves(x).some((m) => m.act === 'row'), all = s.t.flat();
+  yes(row(s), 'distribuzione iniziale');
+  s.d = s.d.map(() => 0);
+  s.t = Array.from({ length: 10 }, (_, i) => (i < 5 ? [all[i]] : i === 9 ? all.slice(5, 9) : [])); yes(row(s), '9 carte: si può');
+  s.t[9].push(...all.slice(9, 12)); yes(!row(s), '12 carte e una colonna vuota: no');
+});
 t('spider 1 seme: i suggerimenti vincono una partita intera', () => {
   const M = newMatch(spider, cfgOf(spider, 'uno'));
   M.state = spider.fresh(1, M.state.eo, { mode: 'numero', uid: 'sp1' });

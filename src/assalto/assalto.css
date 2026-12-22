@@ -259,9 +259,21 @@
   .as-live:has(.as-touch) .as-tb.fire2 { top: 36%; left: 25%; }
 }
 
-/* floating start button on phones / short screens */
-.as-fab { display: none; }
-@media (pointer: coarse), (max-height: 600px) {
-  .as-menu .as-fab { display: inline-flex; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 60; box-shadow: 0 6px 22px rgba(0,0,0,.55); padding: 12px 22px; font-size: 1.05rem; }
-  .as-menu .as-setup { padding-bottom: 76px; }
-}
+/* elimination confirmed, and the weapon change on the exit screen */
+.as-kp { position: absolute; left: 50%; top: 67%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; opacity: 0; white-space: nowrap; font-size: 15px; }
+.as-kp em { font-family: var(--display); font-style: italic; font-weight: 700; text-transform: uppercase; font-size: 24px; color: #ffd25a; line-height: 1; }
+.as-kp.on { animation: as-kp 1.7s ease-out; }
+@keyframes as-kp { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.94); } 10%, 72% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -4px); } }
+.as-swap { align-self: center; margin-top: 6px; padding: 10px 16px; background: rgba(12,16,22,.7); border: 1px solid rgba(255,255,255,.3); color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+.as-swap[hidden] { display: none; }
+.as-dead { z-index: 7; }
+.as-hud.compact .as-dead { top: 40%; }
+.as-hud.compact .as-dead b { font-size: 24px; }
+.as-live:has(.as-touch) .as-hud.compact:not(.portrait) .as-feed { right: auto; left: calc(var(--pad) + 130px); top: 62px; align-items: flex-start; transform: scale(.78); transform-origin: left top; }
+.as-live:has(.as-touch) .as-hud.compact .as-kf:nth-child(n+4) { display: none; }
+
+/* menu: the cards name the modes, one line under them explains the chosen one, and the start button stays above the fold */
+.as-setup > .as-modes + .as-mode-sub { margin: -10px 0 0; font-size: 15px; line-height: 1.45; color: var(--text2); min-height: 1.45em; }
+.as-menu .as-mode { padding: 11px 13px; min-height: 84px; }
+@media (min-width: 1101px) { .as-menu .as-modes { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
+.as-menu .as-mode b { font-size: 17px; }

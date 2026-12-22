@@ -128,6 +128,8 @@ function matchOver(totals, cfg, rounds) {
 const REL = { 1: ['b'], 2: ['b', 't'], 3: ['b', 'r', 'l'], 4: ['b', 'r', 't', 'l'], 5: ['b', 'r', 'tr', 'tl', 'l'], 6: ['b', 'r', 'tr', 't', 'tl', 'l'] };
 const BET = { b: [0.5, 0.8], t: [0.5, 0.13], l: [0.1, 0.5], r: [0.9, 0.5], tl: [0.2, 0.15], tr: [0.8, 0.15] };
 const BTN = { b: [0.63, 0.8], t: [0.37, 0.13], l: [0.1, 0.33], r: [0.9, 0.67], tl: [0.08, 0.2], tr: [0.92, 0.2] };
+// upright phones: the side players sit below the common cards, their bets next to them
+const BET_P = { ...BET, l: [0.34, 0.74], r: [0.66, 0.74], tl: [0.2, 0.19], tr: [0.8, 0.19], t: [0.5, 0.19] }, BTN_P = { ...BTN, l: [0.1, 0.56], r: [0.9, 0.56], tl: [0.36, 0.19], tr: [0.64, 0.19] };
 const relOf = (n, viewer, p) => (REL[n] || REL[6])[(((p - viewer) % n) + n) % n];
 const DECO = ['1J~7', '2J~7', '1J~8'];
 const eqCache = new Map();
@@ -145,7 +147,7 @@ function view(s, viewer, ctx = {}) {
   const piles = [];
   const rel = (p) => relOf(n, viewer, p);
   const at = (p, T) => T[rel(p)] || [0.5, 0.5];
-  const boardY = P ? 0.42 : 0.4;
+  const boardY = P ? 0.42 : 0.4, bet = P ? BET_P : BET;
   piles.push({ id: 'deck', x: 0.5, y: boardY, ox: -3.25 * (bs / 0.8) * (P ? 0.92 : 1), scale: bs * 0.86, layout: 'stack', up: false, source: true, z: 5, cards: DECO });
   piles.push({ id: 'board', cls: 'pk-tbl', outline: true, x: 0.5, y: boardY, layout: 'row', gap: 1.06, scale: bs, z: 20, w: P ? 0.98 : 0.6, cards: s.board.map((c) => ({ id: c, up: true })) });
   piles.push({ id: 'muck', x: 0.5, y: boardY, ox: -3.25 * (bs / 0.8) * (P ? 0.92 : 1), oy: 0.04, scale: bs * 0.8, layout: 'stack', up: false, z: 4, cards: [...s.muck, ...s.burn].map((c) => ({ id: c, rot: ((c.charCodeAt(0) * 37 + c.length * 11) % 30) - 15 })) });
@@ -159,13 +161,13 @@ function view(s, viewer, ctx = {}) {
   const potY = 0.5 * bs + 0.42;
   for (let p = 0; p < n; p++) {
     if (!s.bets[p]) continue;
-    const [x, y] = s.collecting ? [0.5, boardY] : at(p, BET);
+    const [x, y] = s.collecting ? [0.5, boardY] : at(p, bet);
     piles.push({ id: `bet${p}`, cls: 'chips', x, y, oy: s.collecting ? potY : 0, z: 60, cards: [], label: chipStack(s.bets[p], { cols: 2 }) });
   }
   const r = s.result;
   if (s.over && r) {
     // payouts slide from the pot to each winner
-    r.won.forEach((v, p) => { if (!v) return; const [x, y] = at(p, BET); piles.push({ id: p === r.pots[0]?.winners[0] ? 'pot' : `win${p}`, cls: 'chips', x, y, z: 70, cards: [], label: chipStack(v, { cls: 'pot win big' }) }); });
+    r.won.forEach((v, p) => { if (!v) return; const [x, y] = at(p, bet); piles.push({ id: p === r.pots[0]?.winners[0] ? 'pot' : `win${p}`, cls: 'chips', x, y, z: 70, cards: [], label: chipStack(v, { cls: 'pot win big' }) }); });
   } else {
     const coll = E.collected(s);
     if (coll > 0) {
@@ -178,7 +180,7 @@ function view(s, viewer, ctx = {}) {
     }
   }
   piles.push({ id: 'note', cls: 'marker', x: 0.5, y: boardY, oy: -(0.5 * bs + 0.32), z: 1, cards: [], label: '<span class="tbl-note">Fiches finte, solo per gioco</span>' });
-  if (!s.out[s.btn]) { const [x, y] = at(s.btn, BTN); piles.push({ id: 'dbtn', cls: 'marker', x, y, z: 65, cards: [], label: '<i class="pk-dbtn" title="Bottone del mazziere">D</i>' }); }
+  if (!s.out[s.btn]) { const [x, y] = at(s.btn, P ? BTN_P : BTN); piles.push({ id: 'dbtn', cls: 'marker', x, y, z: 65, cards: [], label: '<i class="pk-dbtn" title="Bottone del mazziere">D</i>' }); }
   const seats = Array.from({ length: n }, (_, p) => {
     if (s.out[p]) return { sub: '<span class="pk-a fold">Eliminato</span>' };
     const last = [...s.log].reverse().find((e) => e.p === p && (e.st === s.street || s.over));
@@ -192,7 +194,7 @@ function view(s, viewer, ctx = {}) {
     return { sub: `<b class="pk-st">${fmtChips(s.stacks[p])}</b>${tag}${sty}` };
   });
   const hl = s.over && r && !r.uncontested ? r.best : [];
-  return { piles, hl, seats, mine: `h${viewer}` };
+  return { piles, hl, seats, mine: `h${viewer}`, sideY: P ? 0.64 : undefined };
 }
 function status(s, viewer) {
   const parts = [`Mano ${s.hand + 1}`, `Blind ${fmtChips(s.sb)}/${fmtChips(s.bb)}`];

@@ -93,6 +93,38 @@ for (const variant of ['calcio', 'dischetto']) {
   const ang = Math.atan2(b2.vy, b2.vx), want = Math.atan2(mate.y - b2.y, mate.x - b2.x);
   ok(Math.abs(ang - want) < 0.2, `a pass snaps to the team-mate (${ang.toFixed(2)} vs ${want.toFixed(2)})`);
 }
+// --- a quick tap in front of the goal is a shot; facing away it stays a pass
+{
+  const tap = (x) => {
+    const sim = new Sim({ seed: 2, seats: [{ team: 0 }] }); run(sim, 3.6); sim.drainEvents();
+    const p = sim.players[sim.seats[0].ctrl], b = sim.ball;
+    for (const q of sim.players) if (q !== p) { q.x = -20; q.y = 14; q.stun = 99; }
+    p.x = 20; p.y = 1; p.noCtl = 0; b.x = 20 + x * 1.8; b.y = 1; b.vx = b.vy = 0; b.owner = -1;
+    sim.setInput(0, { x, y: 0, a: true, b: false }); sim.step(1 / 60); sim.setInput(0, { x, y: 0, a: false, b: false }); sim.step(1 / 60); sim.step(1 / 60);
+    return sim.drainEvents().find((e) => e.k === 'kick');
+  };
+  const f = tap(1), w = tap(-1);
+  ok(f && !f.pass && f.s > 18, `a tap in front of the goal shoots (${f?.s.toFixed(1)})`);
+  ok(w && w.pass, 'a tap facing the other way is still a pass');
+}
+// --- the difficulty shows: a plain player (runs at the ball, then at the goal, taps) does clearly better on Facile
+{
+  const play = (skill) => {
+    let diff = 0;
+    for (let s = 1; s <= 8; s++) {
+      const sim = new Sim({ seed: s, seats: [{ team: 0 }], skill: [0.7, skill] }); let t = 0;
+      for (let i = 0; i < 60 * 330 && sim.phase !== 'over'; i++) {
+        const p = sim.players[sim.seats[0].ctrl], b = sim.ball, own = b.owner === p.id, dx = (own ? 30 : b.x) - p.x, dy = (own ? 0 : b.y) - p.y, m = Math.hypot(dx, dy) || 1;
+        t = own && m < 14 ? t + 1 : 0;
+        sim.setInput(0, { x: dx / m, y: dy / m, a: t % 30 > 0 && t % 30 < 6, b: !own && m > 6 }); sim.step(1 / 60);
+      }
+      diff += sim.score[0] - sim.score[1];
+    }
+    return diff;
+  };
+  const e = play(0.42), h = play(0.95);
+  ok(e > h + 8, `difficulty curve: goal difference ${e} on Facile, ${h} on Difficile (8 matches)`);
+}
 // --- auto switch: seat control follows the nearest player to the ball
 {
   const sim = new Sim({ seed: 4, seats: [{ team: 0 }] }); run(sim, 3.6);

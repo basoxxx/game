@@ -7,7 +7,7 @@ const fresh = () => ({
   seen: {},
   opts: { cats: null, diff: 0, players: 2, names: ['Giocatore 1', 'Giocatore 2', 'Giocatore 3', 'Giocatore 4'], hard: false, hmCat: 'tutte', flat: false },
   quiz: { games: 0, answered: 0, correct: 0, best: 0, survBest: 0, sfide: 0, perCat: {} },
-  daily: { key: null, score: 0, res: [], streak: 0, best: 0, played: 0, lastKey: null },
+  daily: { key: null, score: 0, res: [], streak: 0, best: 0, played: 0, lastKey: null, cur: null }, // cur = today's quiz left half way
   parola: { played: 0, won: 0, streak: 0, maxStreak: 0, dist: [0, 0, 0, 0, 0, 0], lastWinKey: null, day: null, free: null },
   hang: { played: 0, won: 0, streak: 0, best: 0 },
   ana: { played: 0, best: 0, words: 0, pangrams: 0, day: null },

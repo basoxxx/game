@@ -281,7 +281,6 @@
 /* Scontro Totale: full-screen game container (the in-race HUD styles live in src/derby/derby.css) */
 .dz-root { position: fixed; inset: 0; background: #000; overflow: hidden; }
 .dz-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--display); font-size: 22px; color: #ddd; }
-.dz-menu { padding-bottom: 140px; }
 
 /* ============================ v6: SEASON GOALS (hub) ============================ */
 .season-goals { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, 1fr); background: var(--s1); border: 1px solid var(--line); border-top: 3px solid var(--team); overflow: hidden; }

@@ -38,7 +38,7 @@ export class Sim {
     const sp = powerToSpeed(power);
     this.lastPos = [...this.p];
     this.v = [Math.sin(angle) * sp, 0, -Math.cos(angle) * sp];
-    this.state = 'moving'; this.restT = 0; this.shotT = 0; this.events = []; this.hit = 0;
+    this.state = 'moving'; this.restT = 0; this.shotT = 0; this.anc = [...this.p]; this.ancT = 0; this.events = []; this.hit = 0;
     return true;
   }
   // kinematic shapes at time t: oriented boxes {c, ax:[u0,u1,u2], h:[e0,e1,e2], vel(q), spin}
@@ -84,7 +84,10 @@ export class Sim {
       if (slope < su.ms + 1e-3 && !onBelt) { this.restT += DT; if (this.restT > 0.18) this.stop(); }
       else this.restT = 0;
     } else this.restT = 0;
-    if (this.shotT > SHOT_MAX) this.stop();
+    // pinned (a belt pushing the ball against a wall, a ball jittering in a corner): it is going nowhere, call it at rest
+    if (Math.hypot(this.p[0] - this.anc[0], this.p[1] - this.anc[1], this.p[2] - this.anc[2]) > 0.05) { this.anc = [...this.p]; this.ancT = 0; }
+    else if ((this.ancT += DT) > 1.2 && this.state === 'moving') this.stop();
+    if (this.shotT > SHOT_MAX && this.state === 'moving') this.stop();
   }
   stop() { this.v = [0, 0, 0]; this.state = 'rest'; this.events.push({ type: 'rest' }); }
   sub(h, t) {

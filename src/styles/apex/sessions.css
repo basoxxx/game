@@ -4,5 +4,5 @@
 .ctabs { display: flex; gap: 2px; margin-top: 10px; }
 .ctab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 4px; vertical-align: 2px; animation: pulseText 1s infinite; }
 @media (max-width: 1400px) {
-  .grid-plan { grid-template-columns: 330px 1fr; } }
+  .grid-plan { grid-template-columns: 404px minmax(0, 1fr); } } /* the qualifying times ran under the strategy panel */
 @media (max-width: 1050px) { .grid-plan { grid-template-columns: 1fr; } }

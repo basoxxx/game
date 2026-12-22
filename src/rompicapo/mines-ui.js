@@ -18,8 +18,8 @@ export class MinesGame {
     this.o = o; const P = o.params;
     this.S = SIZE[P.size] || SIZE.piccolo;
     this.sh = new Shell(root, { game: 'campo', title: P.title || `Campo minato · ${this.S.name}`, sub: P.sub || `${this.S.cols}×${this.S.rows} · ${this.S.mines} mine`, theme: o.theme, onPause: (on) => this.onPause(on) });
-    this.eng = new Mines({ size: this.S.id, seed: P.seed, daily: !!P.daily });
-    this.clock = new Clock(0); this.hints = 0; this.flagMode = false; this.done = false; this.cur = Math.floor(this.S.rows / 2) * this.S.cols + Math.floor(this.S.cols / 2);
+    this.eng = P.resume ? Mines.load(P.resume) : new Mines({ size: this.S.id, seed: P.seed, daily: !!P.daily });
+    this.clock = new Clock(P.resume?.time || 0); this.hints = P.resume?.hints || 0; this.flagMode = false; this.done = false; this.cur = Math.floor(this.S.rows / 2) * this.S.cols + Math.floor(this.S.cols / 2);
     if (this.eng.start >= 0) this.cur = this.eng.start;
     this.botMines = new Set(); this.press = null; this.lastType = 'mouse'; this.hintCell = -1;
     this.build();
@@ -47,7 +47,7 @@ export class MinesGame {
   fit() {
     const r = this.sh.wrap.getBoundingClientRect(), { cols, rows } = this.S;
     const touch = matchMedia('(pointer: coarse)').matches, min = touch ? 28 : 22;
-    const cs = Math.max(min, Math.min(46, Math.floor(Math.min((r.width - 6) / cols, (r.height - 6) / rows))));
+    const cs = Math.max(min, Math.min(46, Math.floor(Math.min((r.width - 6 - cols * 2) / cols, (r.height - 6 - rows * 2) / rows)))); // 2 px between the cells, 4 px around
     this.board.style.setProperty('--cs', `${cs}px`);
     this.cs = cs;
   }
@@ -56,7 +56,7 @@ export class MinesGame {
     this.tick = setInterval(() => this.hud(), 500);
     window.__rompicapo = this;
     if (this.eng.state === 'playing') this.clock.start(); // the daily board is already open
-    this.sh.msg(this.o.params.daily ? 'Il campo del giorno: l’apertura è già scoperta.' : 'Il primo tocco è sempre sicuro.', 'tip', 2600);
+    this.sh.msg(this.o.params.resume ? 'Si riparte da dove eri rimasto.' : this.o.params.daily ? 'Il campo del giorno: l’apertura è già scoperta.' : 'Il primo tocco è sempre sicuro.', 'tip', 2600);
   }
   hud() {
     const sh = this.sh, e = this.eng;
@@ -118,7 +118,7 @@ export class MinesGame {
     const e = this.eng;
     if (e.state === 'ready') { snd.nope(); this.sh.msg('Scopri prima una casella: il primo tocco è sempre sicuro.', '', 1800); return; }
     if (!e.flag(i)) { snd.nope(); return; }
-    this.o.sfx?.click?.(); snd.note(); this.render(); this.hud();
+    this.o.sfx?.click?.(); snd.note(); this.render(); this.hud(); this.save();
     const c = this.cells[i]; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
     try { navigator.vibrate?.(12); } catch {}
   }
@@ -151,17 +151,21 @@ export class MinesGame {
   }
   screenOf(i) { const r = this.cells[i].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
   afterMove() {
-    if (this.eng.state === 'won') this.win();
+    if (this.eng.state === 'won') this.win(); else this.save();
+  }
+  save() {
+    const P = this.o.params, s = this.done ? null : this.eng.save(); if (!s) return;
+    this.o.onSave?.({ ...s, kind: P.kind, size: this.S.id, seed: P.seed, key: P.key, time: Math.round(this.clock.sec), hints: this.hints });
   }
   win() {
-    this.done = true; this.clock.stop(); clearInterval(this.tick); this.sh.end(); this.render(); snd.sparkle(3);
+    this.done = true; this.o.onSave?.(null); this.clock.stop(); clearInterval(this.tick); this.sh.end(); this.render(); snd.sparkle(3);
     this.cells.forEach((c, i) => { c.style.setProperty('--d', `${(Math.abs(Math.floor(i / this.S.cols) - this.S.rows / 2) + Math.abs((i % this.S.cols) - this.S.cols / 2)) * 22}ms`); c.classList.add('winw'); });
     setTimeout(() => this.sh.fx.confetti(140), 250);
     const stars = this.hints === 0 ? 3 : this.hints <= 2 ? 2 : 1;
     setTimeout(() => this.o.onEnd({ win: true, size: this.S.id, time: this.clock.sec, hints: this.hints, stars, moves: this.eng.moves, daily: !!this.o.params.daily }), 1100);
   }
   lose() {
-    this.done = true; this.clock.stop(); clearInterval(this.tick); this.sh.end(); this.render();
+    this.done = true; this.o.onSave?.(null); this.clock.stop(); clearInterval(this.tick); this.sh.end(); this.render();
     snd.nope(); try { this.o.sfx?.bad(); } catch {}
     this.sh.fx.burst(...Object.values(this.screenOf(this.eng.hit)), ['#ff7a3d', '#ffd23f', '#ff4d6d'], 40, { speed: 320 });
     this.board.classList.add('boomed');
@@ -213,7 +217,7 @@ export class MinesGame {
     else if (b === 'x' || b === 'b') this.toggleFlag(this.cur);
     else if (b === 'y') this.hint();
   }
-  onPause(on) { if (on) this.clock.stop(); else if (this.eng.state === 'playing') this.clock.start(); this.cancelPress(); this.o.onPause?.(on); }
+  onPause(on) { if (on) this.clock.stop(); else if (this.eng.state === 'playing') this.clock.start(); this.cancelPress(); this.o.onPause?.(on); this.save(); }
   togglePause(on) { this.sh.pause(on); }
   destroy() { clearInterval(this.tick); this.cancelPress(); this.unpad?.(); this.sh.destroy(); if (window.__rompicapo === this) window.__rompicapo = null; }
 }
