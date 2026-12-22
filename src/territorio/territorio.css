@@ -240,4 +240,3 @@
 @media (max-width: 760px), (max-height: 520px) { .tr-go { padding-top: 8px; } .tr-go .btn.big { padding: 11px 30px; font-size: 19px; } .tr-go .tr-rec { font-size: 13px; } }
 .full-screen.tr-menu { padding-bottom: 0; } /* the sticky bar brings its own margin */
 .tr-garage, .tr-online { padding-bottom: 28px; }
-body:not(:has(.topbar)):has(.tr-go) .toasts { bottom: 96px; } /* notices never cover the start button */

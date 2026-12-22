@@ -64,7 +64,6 @@
 @media (max-width: 760px), (max-height: 520px) { .cc-go { gap: 6px 12px; padding-top: 8px; } .cc-go .btn.big { padding: 11px 26px; font-size: 19px; } .cc-go .cc-vs { font-size: 15px; gap: 8px; } .cc-go .cc-vs .cc-crest { width: 26px; height: 26px; } }
 @media (max-width: 560px) { .cc-go .btn { flex: 1 1 auto; } }
 .full-screen.cc-menu:has(.cc-go) { padding-bottom: 0; } /* the sticky bar brings its own margin */
-body:not(:has(.topbar)):has(.cc-go) .toasts { bottom: 110px; } /* notices never cover the start button */
 .cc-vs { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-style: italic; text-transform: uppercase; font-size: 22px; flex-wrap: wrap; }
 .cc-vs i { font-style: normal; font-size: 13px; letter-spacing: .2em; color: var(--muted); }
 .cc-daily { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px 20px; border: 1px solid var(--line2); background: linear-gradient(110deg, rgba(47,211,107,.2), transparent 55%), var(--s1); flex-wrap: wrap; }
