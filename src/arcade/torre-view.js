@@ -34,7 +34,7 @@ function backdrop() {
 }
 
 export class View {
-  constructor(host) { this.h = host; this.st = host.stage; this.camY = 0; this.seen = new Set(); this.bits = []; this.k = 0; this.flash = 0; }
+  constructor(host) { this.h = host; this.st = host.stage; this.camY = 0; this.bits = []; this.k = 0; this.flash = 0; }
   get sim() { return this.h.sim; }
   skin() { return skinOf(this.h.o.skins[this.h.turn] || 'neon'); }
   build() {
@@ -50,14 +50,12 @@ export class View {
     this.fx = new Sparks(w, tier === 'low' ? 500 : 1200);
     const g = new THREE.Mesh(new THREE.BoxGeometry(70, 3, 14), neonMat(0.25, { color: '#241046' })); g.position.set(0, -1.5, 0); w.add(g);
   }
-  reset() { this.seen.clear(); this.bits.length = 0; this.camY = 0; }
+  reset() { this.bits.length = 0; this.camY = 0; }
   frame() { return { w: FIELD_W, h: FIELD_H, tilt: 0.04, pad: 0, cx: 0 }; }
   resized() { this.fx.setScale(this.st); this.bg.position.set(0, FIELD_H / 2, -30); }
   touchHTML() { return ''; }
   control(I) {
-    let go = I.hit(0, 'a') || I.hit(0, 'up') || I.hit(0, 'down') || I.mouse.click > 0 || I.taps > 0;
-    for (const id of I.ptrs.keys()) if (!this.seen.has(id)) { this.seen.add(id); go = true; }
-    for (const id of [...this.seen]) if (!I.ptrs.has(id)) this.seen.delete(id);
+    const go = I.hit(0, 'a') || I.hit(0, 'up') || I.hit(0, 'down') || I.mouse.click > 0 || I.downs > 0;
     if (go) this.sim.tap();
   }
   // world y of the centre of block i (block 0 is the foundation)

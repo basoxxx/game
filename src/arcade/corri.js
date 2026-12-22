@@ -67,7 +67,7 @@ export class CorriSim {
     this.gen = rowGen(this.o.seed, this.o.density);
     this.time = 0; this.dist = 0; this.score = 0; this.coins = 0; this.jumps = 0; this.slides = 0; this.powers = 0; this.stumbles = 0;
     this.v = 12 * this.o.startSpeed; this.over = false; this.result = null; this.events = []; this.actions = [];
-    this.p = { lane: 0, x: 0, y: 0, vy: 0, slide: 0, air: false, shield: false, magnet: 0, dbl: 0, spring: 0, stumble: 0, inv: 0, fromLane: 0, laneT: 1, run: 0 };
+    this.p = { lane: 0, x: 0, y: 0, vy: 0, slide: 0, air: false, shield: false, magnet: 0, dbl: 0, spring: 0, stumble: 0, inv: 0, jumpBuf: 0, slideNext: false, fromLane: 0, laneT: 1, run: 0 };
     this.obst = []; this.coinsList = []; this.pups = []; this.rows = [];
     this.nextZ = 30; this.genTo(this.nextZ + 220);
     this.auto = false;
@@ -115,10 +115,11 @@ export class CorriSim {
         if (this.laneBlocked(to, this.dist, 0.2) && !(p.spring > 0 && p.y > 3.5)) { this.hitSide(); continue; }
         p.fromLane = p.x / LANE_W; p.lane = to; p.laneT = 0; this.ev('lane', { to });
       } else if (a === 'up') {
-        if (!p.air) { p.vy = 10.5; p.air = true; p.slide = 0; this.jumps++; this.ev('jump'); }
+        if (!p.air) this.jump();
+        else { p.jumpBuf = 0.18; p.slideNext = false; } // pressed just before landing: jump again on touchdown
       } else if (a === 'down') {
-        if (p.air) p.vy = Math.min(p.vy, -18);
-        else { if (p.slide <= 0) { this.slides++; this.ev('slide'); } p.slide = 0.75; }
+        if (p.air) { p.vy = Math.min(p.vy, -18); if (!p.spring) { p.slideNext = true; p.jumpBuf = 0; } } // dive, then slide on landing
+        else this.slide();
       }
     }
     // speed ramps towards 34 m/s
@@ -128,7 +129,8 @@ export class CorriSim {
     this.dist += v * dt; p.run += v * dt;
     p.laneT = Math.min(1, p.laneT + dt * 7);
     const e = 1 - (1 - p.laneT) ** 3; p.x = (p.fromLane + (p.lane - p.fromLane) * e) * LANE_W;
-    if (p.air) { p.vy -= (p.spring > 0 ? 9 : 30) * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; p.air = false; if (p.spring > 0) p.spring = 0; this.ev('land'); } }
+    p.jumpBuf = Math.max(0, p.jumpBuf - dt);
+    if (p.air) { p.vy -= (p.spring > 0 ? 9 : 30) * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; p.air = false; if (p.spring > 0) p.spring = 0; this.ev('land'); if (p.slideNext) this.slide(); else if (p.jumpBuf > 0) this.jump(); } }
     if (p.slide > 0) p.slide -= dt;
     p.magnet = Math.max(0, p.magnet - dt); p.dbl = Math.max(0, p.dbl - dt); p.inv = Math.max(0, p.inv - dt);
     const mult = this.mult;
@@ -171,9 +173,11 @@ export class CorriSim {
     if (t === 'magnete') p.magnet = POWERS.magnete.dur;
     else if (t === 'scudo') p.shield = true;
     else if (t === 'doppio') p.dbl = POWERS.doppio.dur;
-    else if (t === 'molla') { p.spring = 1; p.vy = 17; p.air = true; p.slide = 0; }
+    else if (t === 'molla') { p.spring = 1; p.vy = 17; p.air = true; p.slide = 0; p.slideNext = false; }
     this.ev('power', { type: t });
   }
+  jump() { const p = this.p; p.vy = 10.5; p.air = true; p.slide = p.jumpBuf = 0; this.jumps++; this.ev('jump'); }
+  slide() { const p = this.p; if (p.slide <= 0) { this.slides++; this.ev('slide'); } p.slide = 0.75; p.slideNext = false; }
   hitSide() {
     const p = this.p;
     this.ev('stumble');

@@ -40,7 +40,7 @@ function backdrop() {
 }
 
 export class View {
-  constructor(host) { this.h = host; this.st = host.stage; this.k = 0; this.Wv = 160; this.hx = 45; this.seen = new Set(); this.scroll = 0; }
+  constructor(host) { this.h = host; this.st = host.stage; this.k = 0; this.Wv = 160; this.hx = 45; this.scroll = 0; }
   get sim() { return this.h.sim; }
   skin() { return skinOf(this.h.o.skins[this.h.turn] || 'neon'); }
   build() {
@@ -67,18 +67,16 @@ export class View {
     g.scale.setScalar(HERO_R); sc.add(g);
     this.fx = new Sparks(sc, tier === 'low' ? 500 : 1200);
   }
-  reset() { const skin = this.skin(); this.hero.children[0].material.color.set(skin.c[0]); this.hero.children[0].material.emissive.set(skin.c[0]); this.seen.clear(); }
+  reset() { const skin = this.skin(); this.hero.children[0].material.color.set(skin.c[0]); this.hero.children[0].material.emissive.set(skin.c[0]); }
   frame(w, h) {
     const asp = w / Math.max(1, h), port = h > w;
-    this.Wv = Math.max(72, Math.min(210, asp * 114)); this.hx = this.Wv * (port ? 0.34 : 0.27);
+    this.Wv = Math.max(72, Math.min(210, asp * 114)); this.hx = this.Wv * (port ? 0.26 : 0.27);
     return { w: this.Wv, h: H, tilt: 0.02, pad: 1, padTop: 10, padBottom: 6 };
   }
   resized() { this.fx.setScale(this.st); this.bg.position.x = this.Wv / 2; this.bg.position.y = H / 2; }
   touchHTML() { return ''; }
   control(I) {
-    const sim = this.sim; let go = I.hit(0, 'a') || I.hit(0, 'up') || I.mouse.click > 0 || I.taps > 0;
-    for (const id of I.ptrs.keys()) if (!this.seen.has(id)) { this.seen.add(id); go = true; }
-    for (const id of [...this.seen]) if (!I.ptrs.has(id)) this.seen.delete(id);
+    const sim = this.sim; const go = I.hit(0, 'a') || I.hit(0, 'up') || I.mouse.click > 0 || I.downs > 0;
     if (go) sim.flap();
   }
   X(x) { return x - this.sim.dist + this.hx; }

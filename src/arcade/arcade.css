@@ -74,7 +74,10 @@
 .ar-miss li i { font-style: normal; color: var(--muted); display: flex; } .ar-miss li i .ico { width: 16px; height: 16px; color: var(--g); }
 .ar-miss li em { font-style: normal; color: var(--gold); font-size: 13px; }
 .ar-miss li.done { border-color: #3dffb0; } .ar-miss li.done i { color: #3dffb0; font-weight: 800; }
-.ar-go { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 0 6px; border-top: 1px solid var(--line2); }
+.ar-go { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 0 -14px; padding: 12px 14px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line2); background: color-mix(in srgb, var(--bg) 92%, transparent); }
+@media (max-width: 760px), (max-height: 520px) { .ar-go { padding-top: 8px; gap: 6px 14px; } .ar-go .btn.big { padding: 11px 30px; font-size: 19px; } .ar-go .ar-rec { font-size: 13px; } }
+.full-screen.ar-menu:has(.ar-go) { padding-bottom: 0; } /* the sticky bar brings its own margin */
+body:not(:has(.topbar)):has(.ar-go) .toasts { bottom: 96px; } /* notices never cover the start button */
 .ar-rec { color: var(--text2); display: flex; align-items: center; gap: 6px; } .ar-rec .ico { width: 16px; height: 16px; color: var(--gold); } .ar-rec b { color: var(--gold); }
 @media (max-width: 1100px) { .ar-games { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .ar-row2 { grid-template-columns: 1fr; } }
@@ -152,3 +155,4 @@
 .ar-res-btns { display: flex; gap: 8px; flex-wrap: wrap; } .ar-res-btns .btn { flex: 1 1 auto; justify-content: center; }
 .ar-wallet-s { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); } .ar-wallet-s .ico { width: 14px; height: 14px; color: var(--gold); }
 @media (max-width: 560px) { .ar-res-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ar-res-card h2 { font-size: 30px; } .ar-res-score { font-size: 44px; } .ar-res-card { padding: 16px; } }
+@media (max-height: 520px) and (min-width: 521px) { .ar-hero { display: none; } } /* phone held sideways: the options come first */
