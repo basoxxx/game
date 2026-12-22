@@ -134,7 +134,7 @@ function corsaView(p) {
   const c = p.corsa;
   return `<section class="ig-zen ig-corsa">
     <div class="ig-zen-b"><div class="ig-k">${icon('hourglass')} Corsa · ${fmtT(CORSA_SECS)}</div><h2>Quanti ingorghi in 3 minuti?</h2>
-      <p>Risolvi più puzzle che puoi prima dello scadere: ogni nuovo ingorgo è un po’ più difficile e il cronometro non si ferma mai (tra un puzzle e l’altro sì). Ogni puzzle vale 2 monete, il nuovo record altre 10.</p>
+      <p>Risolvi più puzzle che puoi prima dello scadere: ogni nuovo ingorgo è un po’ più difficile e il cronometro non si ferma mai (tra un puzzle e l’altro sì). Ogni puzzle vale 2 monete, il nuovo record altre 10; un aiuto costa 10 secondi.</p>
       <div class="ig-btns"><button class="btn primary big" data-a="ig-corsa">${icon('play')} Parti</button><span class="ig-note">${c.best ? `Record: <b>${c.best}</b> puzzle · ${c.runs} corse` : 'Nessun record: fissane uno!'}</span></div>
     </div></section>
     <section class="ig-zen ig-code"><div class="ig-zen-b"><div class="ig-k">${icon('upload')} Codici livello</div><h3 class="ig-h">Gioca il livello di un amico</h3>
@@ -341,7 +341,7 @@ registerScreen({
       // idle time in the menus: prepare the puzzle the player is most likely to open next
       if (G.view === 'zen' && !G.zenNext) idle(() => { if (!G.play && G.view === 'zen' && !G.zenNext) { G.zenNext = zenJob(); G.zenNext.catch(() => {}); } });
       if (G.view === 'livelli') idle(() => { if (!G.play && G.view === 'livelli') { const p = igLoad(); prefetchPack(G.pack, (p.packs[G.pack] || 0) + 1); } });
-      requestAnimationFrame(() => document.querySelector('.ig-tabs .on')?.focus({ preventScroll: true })); if (G.view === 'livelli' && G.scrollPacks) { G.scrollPacks = false; document.getElementById('ig-packs')?.scrollIntoView({ block: 'start' }); } return; }
+      requestAnimationFrame(() => { const t = document.querySelector('.ig-tabs .on'); if (!t) return; t.focus({ preventScroll: true }); const n = t.parentElement; n.scrollLeft = t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2; }); if (G.view === 'livelli' && G.scrollPacks) { G.scrollPacks = false; document.getElementById('ig-packs')?.scrollIntoView({ block: 'start' }); } return; }
     const P = G.play, root = document.getElementById('ig-root');
     try { music.setMood?.(P.kind === 'zen' ? 'manage' : 'manage'); } catch {}
     let L;
@@ -351,7 +351,7 @@ registerScreen({
     if (G.play !== P || !root.isConnected) return;
     const p = igLoad(), [title, sub] = playTitle(P, L);
     const g = G.game = new IngorgoGame(root, {
-      level: L, mode: P.kind, corsa: P.kind === 'corsa', title: esc(title), sub: esc(sub), paint: p.paint, model: p.model, horn: p.horn, theme: p.theme, tier: gfxTier(), volume: volume(),
+      level: L, mode: P.kind, corsa: P.kind === 'corsa', guide: P.kind === 'campaign' && P.n === 1 && !p.stars.c1, title: esc(title), sub: esc(sub), paint: p.paint, model: p.model, horn: p.horn, theme: p.theme, tier: gfxTier(), volume: volume(),
       onPause: (on) => {
         const ov = document.getElementById('ig-over'); if (!ov) return;
         ov.innerHTML = on ? `<div class="ig-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p class="ig-note">${esc(MECH_RULE[L.mech] || '')}</p><button class="btn primary" data-a="ig-resume">${icon('play')} Riprendi</button><button class="btn" data-a="ig-again">${icon('replay')} Ricomincia</button><button class="btn" data-a="ig-code">${icon('upload')} Codice livello</button><button class="btn ghost" data-a="ig-quit">${icon('left')} Esci</button></div>` : '';
