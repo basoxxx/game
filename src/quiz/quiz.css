@@ -437,3 +437,15 @@ html.reduce-motion .qz-root *, html.reduce-motion .qz-root *::before { animation
   .qz-an-cur { min-height: 46px; } .qz-an-cur span { width: 34px; height: 42px; font-size: 22px; }
   .qz-count b { font-size: 90px; }
 }
+/* phones held upright: the seven letters in two rows of large tiles, easy to tap; no keyboard labels on touch screens */
+@media (max-width: 480px) and (min-height: 640px) {
+  .qz-an-tiles { flex-wrap: wrap; gap: 9px; max-width: 330px; margin: 0 auto; }
+  .qz-an-tile { width: 68px; height: 68px; font-size: 33px; }
+}
+@media (hover: none) and (pointer: coarse) { .qz-root .btn kbd, .qz-root .qz-lp-btn kbd { display: none; } }
+/* phones held sideways: after the answer the lifelines give their row to the explanation, with «Avanti» at its side and always in view */
+@media (max-height: 520px) and (orientation: landscape) {
+  .qz-life:has(+ .qz-explain:not([hidden])) { display: none; }
+  .qz-explain:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; }
+  .qz-explain .qz-next { grid-column: 2; grid-row: 1 / 5; align-self: center; }
+}

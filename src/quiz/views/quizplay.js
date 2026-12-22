@@ -23,6 +23,21 @@ function levelFor(i) {
   if (G.diff) return G.diff;
   return [1, 1, 1, 2, 2, 2, 2, 3, 3, 3][i] || 2;
 }
+// the daily quiz is played once: the answers given are kept, so leaving (or a phone that closes the page) means
+// going on from the next question, not starting again knowing the answers
+function saveDaily() {
+  if (G.mode !== 'daily') return;
+  const d = qzLoad();
+  d.daily.cur = { key: dateKey(), plan: G.plan, log: G.log.map((l) => ({ cat: l.cat, id: l.id, pick: l.pick, ok: l.ok, pts: l.pts })), score: G.score, streak: G.streak, bestStreak: G.bestStreak, life: { ...G.life }, used: [...G.used] };
+  qzSave(d);
+}
+function resumeDaily(cur) {
+  const find = (p) => G.bank[p.cat]?.find((x) => x.id === p.id);
+  if (cur?.key !== dateKey() || !Array.isArray(cur.plan) || cur.plan.length !== G.total || !cur.plan.every(find) || !Array.isArray(cur.log) || !cur.log.every(find)) return false;
+  G.plan = cur.plan; G.log = cur.log.map((l) => { const q = find(l); return { ...l, q: q.q, a: q.a[q.c], e: q.e }; });
+  G.n = G.log.length; G.right = G.log.filter((l) => l.ok).length; G.score = cur.score; G.streak = cur.streak; G.bestStreak = cur.bestStreak; G.life = { ...G.life, ...cur.life }; G.used = new Set(cur.used);
+  return true;
+}
 function nextQuestion() {
   let q;
   if (G.mode === 'daily') { const p = G.plan[G.n]; q = G.bank[p.cat].find((x) => x.id === p.id); }
@@ -92,6 +107,7 @@ function answer(i) {
     if (G.mode === 'sopravvivenza') G.lives--;
   }
   G.log.push({ id: q.id, cat: q.cat, q: q.q, a: q.a[q.c], pick: i >= 0 ? q.a[i] : null, ok, e: q.e, pts });
+  saveDaily();
   const btns = [...root.querySelectorAll('.qz-ans')];
   btns.forEach((b, k) => { b.disabled = true; b.classList.toggle('right', k === q.c); b.classList.toggle('wrong', k === i && !ok); });
   root.querySelectorAll('.qz-lf').forEach((b) => { b.disabled = true; });
@@ -113,7 +129,7 @@ function next() {
 }
 function lifeline(k) {
   if (!G || G.ph !== 'ask' || !G.life[k]) return;
-  G.life[k] = 0; play('select');
+  G.life[k] = 0; play('select'); if (k !== 'skip') saveDaily();
   if (k === 'fifty') {
     const wrong = [0, 1, 2, 3].filter((x) => x !== G.q.c).sort(() => Math.random() - 0.5).slice(0, 2);
     wrong.forEach((x) => { G.hidden.add(x); const b = root.querySelector(`.qz-ans[data-i="${x}"]`); if (b) { b.disabled = true; b.classList.add('gone'); } });
@@ -121,7 +137,7 @@ function lifeline(k) {
   } else if (k === 'time') { G.extra += 10; root.querySelector('.qz-timer')?.classList.add('boost'); }
   else if (k === 'skip') {
     // the skipped question is neither right nor wrong; daily mode swaps it for another of the same level
-    if (G.mode === 'daily') { const cur = G.plan[G.n]; const alt = G.bank[cur.cat].filter((x) => x.d === G.q.d && !G.used.has(x.id)).sort((a, b) => (a.id < b.id ? -1 : 1)); if (alt.length) G.plan[G.n] = { cat: cur.cat, id: alt[(dayNumber() * 7) % alt.length].id }; }
+    if (G.mode === 'daily') { const cur = G.plan[G.n]; const alt = G.bank[cur.cat].filter((x) => x.d === G.q.d && !G.used.has(x.id)).sort((a, b) => (a.id < b.id ? -1 : 1)); if (alt.length) G.plan[G.n] = { cat: cur.cat, id: alt[(dayNumber() * 7) % alt.length].id }; saveDaily(); }
     nextQuestion(); return;
   }
   root.querySelectorAll(`.qz-lf[data-do="${k}"]`).forEach((b) => { b.disabled = true; });
@@ -140,7 +156,7 @@ function finish() {
     const k = dateKey(), y = yesterday(), dd = d.daily;
     coins = 10 + G.right * 3;
     dd.streak = dd.lastKey === y ? dd.streak + 1 : dd.lastKey === k ? dd.streak : 1;
-    dd.lastKey = k; dd.key = k; dd.score = G.score; dd.res = G.log.map((l) => (l.ok ? 1 : 0)); dd.ids = G.log.map((l) => `${l.cat}:${l.id}`); dd.played++; dd.best = Math.max(dd.best || 0, G.score);
+    dd.cur = null; dd.lastKey = k; dd.key = k; dd.score = G.score; dd.res = G.log.map((l) => (l.ok ? 1 : 0)); dd.ids = G.log.map((l) => `${l.cat}:${l.id}`); dd.played++; dd.best = Math.max(dd.best || 0, G.score);
   }
   d.coins += coins; G.coins = coins; G.record = record;
   qzSave(d);
@@ -180,9 +196,11 @@ async function start(mode) {
     G.bank = mode === 'daily' ? await loadAll() : await loadCats(G.cats);
   } catch (e) { const st = root?.querySelector('.qz-stage'); if (st) st.innerHTML = `<div class="qz-panel"><h2>Domande non disponibili</h2><p>${esc(e.message || e)}</p></div>`; return; }
   if (!root?.isConnected || G?.mode !== mode) return;
-  if (mode === 'daily') G.plan = dailyQuestions(G.bank, dayNumber());
+  const back = mode === 'daily' && resumeDaily(d.daily.cur);
+  if (mode === 'daily' && !back) G.plan = dailyQuestions(G.bank, dayNumber());
+  if (back && G.n >= G.total) { finish(); return; }
   G.cats = G.cats.slice().sort(() => Math.random() - 0.5);
-  const st = root.querySelector('.qz-stage'); st.innerHTML = `<div class="qz-ready"><b>${TITLE[mode]}</b><span>${mode === 'sopravvivenza' ? 'Tre vite. Il livello sale a ogni risposta.' : `10 domande · ${TIME[mode]} secondi ciascuna`}</span></div>`;
+  const st = root.querySelector('.qz-stage'); st.innerHTML = `<div class="qz-ready"><b>${TITLE[mode]}</b><span>${back ? `Riprendi dalla domanda ${G.n + 1} di ${G.total}` : mode === 'sopravvivenza' ? 'Tre vite. Il livello sale a ogni risposta.' : `10 domande · ${TIME[mode]} secondi ciascuna`}</span></div>`;
   await countdown(root);
   if (!root?.isConnected || !G || G.mode !== mode) return;
   nextQuestion();
@@ -235,7 +253,7 @@ export default {
     if (n === 'share') { const dd = qzLoad().daily; share(ctx.App, 'Quiz del giorno', shareText(dd.res, dd.score, dayNumber(keyToDate(dd.key)))); return; }
     if (n === 'exit') {
       if (!G || G.ph === 'end' || G.ph === 'load') { G = null; ctx.back(); return; }
-      ctx.App.confirm('Lasciare la partita?', G.mode === 'daily' ? 'Il Quiz del giorno non verrà registrato e potrai rifarlo.' : 'I punti di questa partita andranno persi.', () => { stop(); G = null; ctx.back(); }, 'Esci', true);
+      ctx.App.confirm('Lasciare la partita?', G.mode === 'daily' ? 'Le risposte date restano salvate: puoi riprendere più tardi, entro la mezzanotte.' : 'I punti di questa partita andranno persi.', () => { stop(); G = null; ctx.back(); }, 'Esci', true);
     }
   },
   get state() { return G && { mode: G.mode, ph: G.ph, n: G.n, score: G.score, right: G.right, lives: G.lives, c: G.q?.c, id: G.q?.id, life: { ...G.life }, hidden: G.hidden ? [...G.hidden] : [] }; },

@@ -14,7 +14,7 @@ let A = null, PRE = null, G = null, root = null, raf = 0;
 function newRound(daily) {
   const seed = daily ? `d${dayNumber()}` : `f${Math.floor(Math.random() * 1e9)}`;
   const g = makeGrid(seed, A.set, PRE);
-  G = { daily, seed, grid: g.grid, sol: g.solution, found: [], pick: [], score: 0, t0: 0, ph: 'ready', paused: 0, pauseAt: 0, drag: false, moved: false, tapLast: false };
+  G = { daily, seed, grid: g.grid, sol: g.solution, found: [], bonus: [], pick: [], score: 0, t0: 0, ph: 'ready', paused: 0, pauseAt: 0, drag: false, moved: false, tapLast: false };
 }
 const left = () => Math.max(0, TIME - (performance.now() - G.t0 - G.paused) / 1000);
 const cur = () => G.pick.map((i) => G.grid[i]).join('');
@@ -37,7 +37,7 @@ function draw() {
   const pts = G.pick.map((i) => `${(i % N) + 0.5},${Math.floor(i / N) + 0.5}`).join(' ');
   el.querySelector('.qz-pl-path polyline').setAttribute('points', G.pick.length > 1 ? pts : '');
   el.querySelector('.qz-pl-cur').innerHTML = word ? [...word].map((c) => `<span>${c.toUpperCase()}</span>`).join('') : '<em>Trascina sulle lettere vicine, o toccale una per una</em>';
-  el.querySelector('.qz-pl-found').innerHTML = G.found.slice().reverse().map((w) => `<span class="l${Math.min(7, w.length)}">${w.toUpperCase()}</span>`).join('') || '<em>Nessuna parola ancora</em>';
+  el.querySelector('.qz-pl-found').innerHTML = G.found.concat(G.bonus).reverse().map((w) => `<span class="l${Math.min(7, w.length)}">${w.toUpperCase()}</span>`).join('') || '<em>Nessuna parola ancora</em>';
   root.querySelector('.qz-bar-r').innerHTML = `<span class="qz-num">${G.found.length}/${G.sol.size}</span><span class="qz-score"><b>${fmt(G.score)}</b> punti</span>`;
 }
 function flash(kind, text) {
@@ -50,12 +50,13 @@ function submit() {
   const w = cur();
   if (!w) return;
   if (w.length < 3) { flash('bad', 'Almeno tre lettere'); play('bad'); G.pick = []; draw(); return; }
-  if (G.found.includes(w)) { flash('same', 'Già trovata'); play('tick'); G.pick = []; draw(); return; }
-  if (!G.sol.has(w)) { flash('bad', 'Non è nel dizionario'); play('bad'); vibrate(40); G.pick = []; draw(); return; }
+  if (G.found.includes(w) || G.bonus.includes(w)) { flash('same', 'Già trovata'); play('tick'); G.pick = []; draw(); return; }
+  const extra = !G.sol.has(w); // a real word outside the list: it counts too
+  if (extra && !A.more.has(w)) { flash('bad', 'Non è nel dizionario'); play('bad'); vibrate(40); G.pick = []; draw(); return; }
   const pts = wordPts(w);
-  G.found.push(w); G.score += pts; G.pick = [];
+  (extra ? G.bonus : G.found).push(w); G.score += pts; G.pick = [];
   play(w.length >= 6 ? 'win' : 'ok');
-  draw(); flash('good', `+${pts}`);
+  draw(); flash('good', extra ? `Parola extra! +${pts}` : `+${pts}`);
   if (G.found.length === G.sol.size) end();
 }
 function clear() { if (G?.ph === 'play') { G.pick = []; draw(); } }
@@ -122,8 +123,8 @@ function end() {
   if (!G || G.ph === 'end') return;
   G.ph = 'end'; G.drag = false; cancelAnimationFrame(raf);
   const d = qzLoad(), a = d.par, rec = G.score > a.best && a.best > 0;
-  a.played++; a.words += G.found.length; a.best = Math.max(a.best, G.score);
-  a.longest = Math.max(a.longest, ...G.found.map((w) => w.length), 0);
+  a.played++; a.words += G.found.length + G.bonus.length; a.best = Math.max(a.best, G.score);
+  a.longest = Math.max(a.longest, ...G.found.concat(G.bonus).map((w) => w.length), 0);
   const coins = Math.floor(G.score / 25) + (G.daily ? 5 : 0);
   d.coins += coins;
   if (G.daily) a.day = { key: dateKey(), score: G.score, found: G.found.length, total: G.sol.size };
@@ -133,10 +134,10 @@ function end() {
   const el = root.querySelector('.qz-an-play');
   el.innerHTML = `<div class="qz-end"><div class="qz-end-h"><small>Paroliere${G.daily ? ` · griglia del giorno n° ${dayNumber()}` : ''}</small><h2>${G.found.length >= G.sol.size * 0.4 ? 'Maestro delle parole!' : G.found.length >= 12 ? 'Bel colpo d’occhio!' : 'Tempo scaduto!'}</h2>
     <div class="qz-end-score"><b>${fmt(G.score)}</b><span>punti su ${fmt(maxPts)} possibili</span></div>
-    <div class="qz-end-row"><span>📝 ${G.found.length}/${G.sol.size} parole</span><span>La più lunga: <b>${(all[0] || '—').toUpperCase()}</b></span>${rec ? '<span><b>Nuovo record!</b></span>' : ''}<span class="qz-gain"><span class="qz-coin"></span> +${coins}</span></div></div>
+    <div class="qz-end-row"><span>📝 ${G.found.length}/${G.sol.size} parole${G.bonus.length ? ` + ${G.bonus.length} extra` : ''}</span><span>La più lunga: <b>${(all[0] || '—').toUpperCase()}</b></span>${rec ? '<span><b>Nuovo record!</b></span>' : ''}<span class="qz-gain"><span class="qz-coin"></span> +${coins}</span></div></div>
     <div class="qz-end-btns"><button class="btn primary" data-a="qz" data-do="again">Nuova griglia</button>${G.daily ? '' : '<button class="btn" data-a="qz" data-do="daily">Griglia del giorno</button>'}<button class="btn" data-a="qz" data-do="exit">Menu</button></div>
     <div class="qz-pl-endboard">${G.grid.map((c) => `<i>${c.toUpperCase()}</i>`).join('')}</div>
-    <h3>Trovate</h3><div class="qz-an-found">${G.found.map((w) => `<span class="l${Math.min(7, w.length)}">${w.toUpperCase()}</span>`).join('') || '<em>Nessuna</em>'}</div>
+    <h3>Trovate</h3><div class="qz-an-found">${G.found.concat(G.bonus).map((w) => `<span class="l${Math.min(7, w.length)}">${w.toUpperCase()}</span>`).join('') || '<em>Nessuna</em>'}</div>
     <h3>Ti sono sfuggite <small>(${missed.length})</small></h3><div class="qz-an-found miss">${missed.slice(0, 120).map((w) => `<span class="l${Math.min(7, w.length)}">${w.toUpperCase()}</span>`).join('')}${missed.length > 120 ? `<em>…e altre ${missed.length - 120}</em>` : ''}</div></div>`;
   coinBurst(root, coins); updateWallet(root);
   requestAnimationFrame(() => el.querySelector('.btn.primary')?.focus({ preventScroll: true }));

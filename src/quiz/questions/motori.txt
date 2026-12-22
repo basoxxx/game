@@ -95,7 +95,7 @@
 2|Quale marca ha vinto più volte la 24 Ore di Le Mans?|Porsche|Ferrari|Audi|Toyota|La Porsche è la marca più vincente nella storia di Le Mans.
 2|Con quale auto la Ferrari vinse la 24 Ore di Le Mans 2023?|499P|F40 GTE|488 GTE|333 SP|La 499P vinse al debutto, 58 anni dopo l'ultima vittoria assoluta Ferrari a Le Mans, nel 1965.
 2|Quante volte Fernando Alonso ha vinto la 24 Ore di Le Mans?|2|1|3|0|Alonso vinse nel 2018 e nel 2019 con la Toyota.
-2|Con quale squadra vinse Le Mans cinque volte di fila dal 2018 al 2022?|Toyota|Porsche|Audi|Peugeot|La Toyota vinse cinque edizioni consecutive con la classe ibrida.
+2|Quale squadra vinse la 24 Ore di Le Mans cinque volte di fila, dal 2018 al 2022?|Toyota|Porsche|Audi|Peugeot|La Toyota vinse cinque edizioni consecutive con la classe ibrida.
 2|Come si chiama il circuito della 24 Ore di Le Mans?|Circuit de la Sarthe|Circuit Paul Ricard|Circuit de Nevers|Circuit de Reims|Il Circuit de la Sarthe usa in parte strade pubbliche, come il rettilineo dell'Hunaudières.
 2|Come si chiama il lungo rettilineo della 24 Ore di Le Mans?|Mulsanne o Hunaudières|Kemmel|Hangar Straight|Rettifilo Tribune|Il rettilineo delle Hunaudières porta alla curva di Mulsanne.
 2|Quante volte ha vinto il mondiale rally Sébastien Loeb?|9|7|8|6|Loeb vinse nove titoli consecutivi dal 2004 al 2012 con la Citroën.
@@ -146,7 +146,7 @@
 2|In quale regione si corre il Rally Italia del mondiale WRC dal 2004?|Sardegna|Sicilia|Toscana|Piemonte|Il Rally Italia Sardegna si corre sugli sterrati sardi.
 3|Su quale circuito si disputò il primo GP del mondiale di F1?|Silverstone|Monza|Monaco|Spa-Francorchamps|Il 13 maggio 1950 Farina vinse a Silverstone con l'Alfa Romeo.
 3|Dove si corse il primo Gran Premio automobilistico della storia, nel 1906?|Le Mans, Francia|Monza, Italia|Brooklands, Inghilterra|Indianapolis, USA|Il GP di Francia 1906 fu vinto da Ferenc Szisz su Renault.
-3|Chi vinse la gara di F1 più veloce della storia, a Monza nel 2003?|Michael Schumacher|Juan Pablo Montoya|Rubens Barrichello|Kimi Räikkönen|Schumacher vinse alla media di circa 247,6 km/h.
+3|Chi vinse a Monza nel 2003 quella che per 22 anni è stata la gara di F1 più veloce della storia?|Michael Schumacher|Juan Pablo Montoya|Rubens Barrichello|Kimi Räikkönen|Schumacher vinse alla media di circa 247,6 km/h: il primato è caduto nel 2025, sempre a Monza.
 3|Con quali marche vinse i suoi cinque titoli Fangio?|Alfa Romeo, Mercedes, Ferrari e Maserati|Solo Ferrari|Maserati e Ferrari|Alfa Romeo e Lancia|Fangio vinse con quattro marche diverse: un record.
 3|Quale scuderia vinse il primo mondiale costruttori di F1, nel 1958?|Vanwall|Ferrari|Cooper|BRM|Il titolo costruttori nacque nel 1958 e lo vinse la britannica Vanwall.
 3|Chi fu il primo campione del mondo britannico di F1?|Mike Hawthorn|Stirling Moss|Graham Hill|Jim Clark|Hawthorn vinse il titolo 1958 con la Ferrari.
@@ -170,7 +170,7 @@
 3|Quale pilota vinse il mondiale WRC 1995, primo britannico campione?|Colin McRae|Richard Burns|Ari Vatanen|Malcolm Wilson|McRae vinse con la Subaru Impreza.
 3|Quale pilota estone vinse il mondiale rally 2019?|Ott Tänak|Markko Märtin|Elfyn Evans|Kalle Rovanperä|Tänak vinse con la Toyota interrompendo l'era Ogier.
 3|In che anno nacque il mondiale rally WRC?|1973|1965|1980|1958|Il primo mondiale rally per costruttori si disputò nel 1973.
-3|Quali titoli di Carlos Sainz senior nel mondiale rally?|1990 e 1992|1995 e 1997|1988 e 1989|2000 e 2002|Sainz vinse due mondiali con la Toyota Celica.
+3|In quali anni Carlos Sainz senior vinse il mondiale rally?|1990 e 1992|1995 e 1997|1988 e 1989|2000 e 2002|Sainz vinse due mondiali con la Toyota Celica.
 3|In che anno la Dakar si spostò per la prima volta in Sud America?|2009|2003|2012|1998|Dopo l'annullamento del 2008, la Dakar si corse in Sud America dal 2009 al 2019.
 3|Quanti titoli mondiali conquistò Valentino Rossi in totale?|9|7|10|8|Rossi vinse 125 (1997), 250 (1999), 500 (2001) e sei titoli MotoGP.
 3|In quale anno Valentino Rossi vinse il titolo della classe 125?|1997|1996|1999|2001|Il primo titolo di Rossi arrivò nel 1997 con l'Aprilia.
@@ -178,7 +178,7 @@
 3|Con quale marca Giacomo Agostini vinse la maggior parte dei suoi titoli?|MV Agusta|Yamaha|Gilera|Benelli|Agostini vinse 13 titoli con la MV Agusta e 2 con la Yamaha.
 3|Dove ha sede la MV Agusta?|Schiranna, Varese|Noale|Mandello del Lario|Pesaro|La MV Agusta ha sede a Varese, in località Schiranna.
 3|Su quale isola si corre il Tourist Trophy motociclistico?|Isola di Man|Isola di Wight|Jersey|Anglesey|Il TT si corre sullo Snaefell Mountain Course.
-3|Quale casa costruisce l'hypercar Zonda e la Huayra?|Pagani|Lamborghini|De Tomaso|Mazzanti|Horacio Pagani fondò l'azienda a San Cesario sul Panaro.
+3|Quale casa costruisce le hypercar Zonda e Huayra?|Pagani|Lamborghini|De Tomaso|Mazzanti|Horacio Pagani fondò l'azienda a San Cesario sul Panaro.
 3|In quale località ha sede la Lamborghini?|Sant'Agata Bolognese|Maranello|Modena|Cento|La Lamborghini produce a Sant'Agata Bolognese dal 1963.
 3|In quale città nacque la Maserati, nel 1914?|Bologna|Modena|Torino|Milano|I fratelli Maserati fondarono l'azienda a Bologna; poi si trasferì a Modena.
 3|Dove si trova la celebre pista sul tetto di una fabbrica Fiat?|Lingotto, Torino|Mirafiori, Torino|Cassino|Melfi|Sul tetto del Lingotto c'era una pista di prova sopraelevata.

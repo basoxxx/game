@@ -1,5 +1,5 @@
 # Geografia
-1|Qual è la capitale d'Italia?|Roma|Milano|Napoli|Firenze|Roma è capitale del Regno d'Italia dal 1871.
+1|Qual è la capitale d'Italia?|Roma|Milano|Napoli|Firenze|Roma è la capitale d'Italia dal 1871.
 1|Qual è la capitale della Francia?|Parigi|Lione|Marsiglia|Nizza|Parigi è attraversata dalla Senna.
 1|Qual è la capitale della Spagna?|Madrid|Barcellona|Siviglia|Valencia|Madrid si trova al centro della penisola iberica.
 1|Qual è la capitale della Germania?|Berlino|Monaco di Baviera|Francoforte|Amburgo|Berlino è capitale della Germania riunificata dal 1990.
@@ -8,7 +8,7 @@
 1|Qual è il lago più grande d'Italia?|Lago di Garda|Lago Maggiore|Lago di Como|Lago Trasimeno|Il Garda si divide tra Lombardia, Veneto e Trentino.
 1|Qual è la montagna più alta d'Europa occidentale?|Monte Bianco|Monte Rosa|Cervino|Gran Paradiso|Il Monte Bianco supera i 4.800 metri.
 1|Quale vulcano domina il golfo di Napoli?|Vesuvio|Etna|Stromboli|Vulcano|Il Vesuvio seppellì Pompei ed Ercolano nel 79 d.C.
-1|Qual è il vulcano attivo più alto d'Europa?|Etna|Vesuvio|Stromboli|Teide|L'Etna, in Sicilia, supera i 3.300 metri.
+1|Qual è il vulcano attivo più alto d'Europa?|Etna|Vesuvio|Stromboli|Vulcano|L'Etna, in Sicilia, supera i 3.300 metri.
 1|Quante sono le regioni italiane?|20|18|21|22|Di queste, cinque sono a statuto speciale.
 1|Qual è la regione italiana più grande?|Sicilia|Piemonte|Sardegna|Lombardia|La Sicilia supera i 25.000 km².
 1|Qual è la regione italiana più piccola?|Valle d'Aosta|Molise|Liguria|Umbria|La Valle d'Aosta è anche la meno popolosa.
@@ -79,7 +79,7 @@
 2|Quale città è il capoluogo della Puglia?|Bari|Lecce|Taranto|Foggia|Bari si affaccia sull'Adriatico.
 2|Qual è il capoluogo della Calabria?|Catanzaro|Reggio Calabria|Cosenza|Crotone|Reggio Calabria è la città più popolosa, ma il capoluogo è Catanzaro.
 2|Qual è il capoluogo dell'Abruzzo?|L'Aquila|Pescara|Chieti|Teramo|Pescara è la città più popolosa della regione.
-2|Qual è il capoluogo del Molise?|Campobasso|Isernia|Termoli|Larino|Il Molise è diventato regione autonoma nel 1963.
+2|Qual è il capoluogo del Molise?|Campobasso|Isernia|Termoli|Larino|Il Molise è una regione a sé dal 1963: prima era unito all'Abruzzo.
 2|Qual è il capoluogo della Basilicata?|Potenza|Matera|Melfi|Policoro|Matera è famosa per i Sassi.
 2|Qual è il capoluogo delle Marche?|Ancona|Pesaro|Macerata|Ascoli Piceno|Ancona è un importante porto sull'Adriatico.
 2|Qual è il capoluogo dell'Umbria?|Perugia|Terni|Assisi|Spoleto|L'Umbria è l'unica regione peninsulare senza sbocco sul mare.
@@ -115,7 +115,7 @@
 3|Quale fiume esce dal lago di Como a Lecco?|Adda|Ticino|Oglio|Serio|L'Adda attraversa il lago di Como e sfocia nel Po.
 3|In quale regione si trova il lago d'Orta?|Piemonte|Lombardia|Valle d'Aosta|Trentino|Sul lago d'Orta si trova l'isola di San Giulio.
 3|Quale passo alpino collega la Valtellina all'Alto Adige ed è tra i più alti d'Italia?|Passo dello Stelvio|Passo del Brennero|Passo del Sempione|Passo del Tonale|Lo Stelvio supera i 2.750 metri.
-3|Quale passo collega l'Italia all'Austria lungo l'autostrada del Brennero?|Brennero|Resia|Monte Croce Carnico|Tarvisio|Il Brennero è uno dei valichi più trafficati delle Alpi.
+3|Quale passo collega l'Italia all'Austria lungo l'autostrada A22?|Brennero|Resia|Monte Croce Carnico|Tarvisio|Il Brennero è uno dei valichi più trafficati delle Alpi.
 3|Quale traforo collega Courmayeur a Chamonix?|Traforo del Monte Bianco|Traforo del Fréjus|Traforo del Gran San Bernardo|Galleria del Gottardo|Il traforo del Monte Bianco fu aperto nel 1965.
 3|Quale galleria ferroviaria è la più lunga del mondo, sotto le Alpi svizzere?|Galleria di base del San Gottardo|Tunnel della Manica|Galleria del Sempione|Galleria del Fréjus|Supera i 57 km ed è stata aperta nel 2016.
 3|Qual è il capoluogo della Valle d'Aosta?|Aosta|Courmayeur|Saint-Vincent|Cervinia|Aosta fu fondata dai Romani come Augusta Praetoria.
@@ -149,4 +149,4 @@
 3|Quale arcipelago appartiene all'Ecuador ed è famoso per Darwin?|Galápagos|Azzorre|Canarie|Falkland|Le Galápagos ispirarono la teoria dell'evoluzione.
 3|In quale Paese si trova il Salto Ángel, la cascata più alta del mondo?|Venezuela|Brasile|Argentina|Colombia|Il salto supera i 970 metri.
 3|Quale città è attraversata dal Canal Grande?|Venezia|Amsterdam|Chioggia|Comacchio|Il Canal Grande è lungo circa 3,8 km.
-3|Quale ponte attraversa il Canal Grande vicino a Rialto?|Ponte di Rialto|Ponte dei Sospiri|Ponte degli Scalzi|Ponte dell'Accademia|Il ponte in pietra fu completato nel 1591.
+3|Qual è il ponte più antico sul Canal Grande, a Venezia?|Ponte di Rialto|Ponte dei Sospiri|Ponte degli Scalzi|Ponte dell'Accademia|Il ponte in pietra fu completato nel 1591.

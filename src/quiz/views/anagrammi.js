@@ -13,7 +13,7 @@ function newRound(daily) {
   const seed = daily ? dailyPick(A.seeds, dayNumber(), 'anagrammi') : A.seeds[Math.floor(Math.random() * A.seeds.length)];
   const letters = [...seed];
   const all = A.words.filter((w) => w.length >= 3 && canBuild(w, letters)).sort((a, b) => b.length - a.length || a.localeCompare(b));
-  G = { daily, seed, letters: shuffle(letters), all, found: [], pick: [], score: 0, t0: 0, extra: 0, ph: 'ready', paused: 0, pauseAt: 0 };
+  G = { daily, seed, letters: shuffle(letters), all, found: [], bonus: [], pick: [], score: 0, t0: 0, extra: 0, ph: 'ready', paused: 0, pauseAt: 0 };
 }
 const left = () => Math.max(0, TIME + G.extra - (performance.now() - G.t0 - G.paused) / 1000);
 const cur = () => G.pick.map((i) => G.letters[i]).join('');
@@ -25,7 +25,7 @@ function draw() {
   el.querySelector('.qz-an-tiles').innerHTML = G.letters.map((ch, i) => `<button class="qz-an-tile ${G.pick.includes(i) ? 'used' : ''}" data-a="qz" data-do="tile" data-i="${i}" ${G.ph !== 'play' ? 'disabled' : ''}>${ch.toUpperCase()}</button>`).join('');
   el.querySelector('.qz-an-cur').innerHTML = cur() ? [...cur()].map((c) => `<span>${c.toUpperCase()}</span>`).join('') : '<em>Tocca le lettere o scrivi</em>';
   el.querySelector('.qz-an-lens').innerHTML = [3, 4, 5, 6, 7].filter((n) => byLen[n]).map((n) => `<span class="${fl[n] === byLen[n] ? 'full' : ''}">${n} lettere <b>${fl[n] || 0}/${byLen[n]}</b></span>`).join('');
-  el.querySelector('.qz-an-found').innerHTML = G.found.slice().reverse().map((w) => `<span class="l${w.length}">${w.toUpperCase()}</span>`).join('') || '<em>Nessuna parola ancora</em>';
+  el.querySelector('.qz-an-found').innerHTML = G.found.concat(G.bonus).reverse().map((w) => `<span class="l${w.length}">${w.toUpperCase()}</span>`).join('') || '<em>Nessuna parola ancora</em>';
   root.querySelector('.qz-bar-r').innerHTML = `<span class="qz-num">${G.found.length}/${G.all.length}</span><span class="qz-score"><b>${fmt(G.score)}</b> punti</span>`;
 }
 function tap(i) {
@@ -49,12 +49,13 @@ function submit() {
   if (!G || G.ph !== 'play') return;
   const w = cur();
   if (w.length < 3) { flash('bad', 'Almeno tre lettere'); play('bad'); return; }
-  if (G.found.includes(w)) { flash('same', 'Già trovata'); play('tick'); G.pick = []; draw(); return; }
-  if (!A.set.has(w) || !G.all.includes(w)) { flash('bad', 'Non è nel dizionario'); play('bad'); vibrate(40); return; }
+  if (G.found.includes(w) || G.bonus.includes(w)) { flash('same', 'Già trovata'); play('tick'); G.pick = []; draw(); return; }
+  const extra = !G.all.includes(w); // a real word outside the list: it counts too
+  if (extra && !A.more.has(w)) { flash('bad', 'Non è nel dizionario'); play('bad'); vibrate(40); return; }
   const pts = PTS[w.length] + (w.length === 7 ? 50 : 0);
-  G.found.push(w); G.score += pts; G.extra += 2; G.pick = [];
+  (extra ? G.bonus : G.found).push(w); G.score += pts; G.extra += 2; G.pick = [];
   play(w.length === 7 ? 'win' : 'ok');
-  draw(); flash('good', w.length === 7 ? `Parolone! +${pts}` : `+${pts}`);
+  draw(); flash('good', w.length === 7 ? `Parolone! +${pts}` : extra ? `Parola extra! +${pts}` : `+${pts}`);
   if (G.found.length === G.all.length) end();
 }
 function loop() {
@@ -74,8 +75,8 @@ function end() {
   if (!G || G.ph === 'end') return;
   G.ph = 'end'; cancelAnimationFrame(raf);
   const d = qzLoad(), a = d.ana;
-  a.played++; a.words += G.found.length; a.best = Math.max(a.best, G.score);
-  if (G.found.some((w) => w.length === 7)) a.pangrams++;
+  a.played++; a.words += G.found.length + G.bonus.length; a.best = Math.max(a.best, G.score);
+  if (G.found.concat(G.bonus).some((w) => w.length === 7)) a.pangrams++;
   const coins = Math.floor(G.score / 25) + (G.daily ? 5 : 0);
   d.coins += coins;
   if (G.daily) a.day = { key: dateKey(), score: G.score, found: G.found.length, total: G.all.length };
@@ -85,9 +86,9 @@ function end() {
   const el = root.querySelector('.qz-an-play');
   el.innerHTML = `<div class="qz-end"><div class="qz-end-h"><small>Anagrammi${G.daily ? ` · sfida del giorno n° ${dayNumber()}` : ''}</small><h2>${G.found.length >= G.all.length * 0.6 ? 'Vocabolario d’oro!' : G.found.length >= 8 ? 'Ottimo lavoro!' : 'Tempo scaduto!'}</h2>
     <div class="qz-end-score"><b>${fmt(G.score)}</b><span>punti</span></div>
-    <div class="qz-end-row"><span>📝 ${G.found.length}/${G.all.length} parole</span><span>Parolone: <b>${G.all.filter((w) => w.length === 7).map((w) => w.toUpperCase()).join(', ') || '—'}</b></span><span class="qz-gain"><span class="qz-coin"></span> +${coins}</span></div></div>
+    <div class="qz-end-row"><span>📝 ${G.found.length}/${G.all.length} parole${G.bonus.length ? ` + ${G.bonus.length} extra` : ''}</span><span>Parolone: <b>${G.all.filter((w) => w.length === 7).map((w) => w.toUpperCase()).join(', ') || '—'}</b></span><span class="qz-gain"><span class="qz-coin"></span> +${coins}</span></div></div>
     <div class="qz-end-btns"><button class="btn primary" data-a="qz" data-do="again">Nuove lettere</button>${G.daily ? '' : '<button class="btn" data-a="qz" data-do="daily">Sfida del giorno</button>'}<button class="btn" data-a="qz" data-do="exit">Menu</button></div>
-    <h3>Trovate</h3><div class="qz-an-found">${G.found.map((w) => `<span class="l${w.length}">${w.toUpperCase()}</span>`).join('') || '<em>Nessuna</em>'}</div>
+    <h3>Trovate</h3><div class="qz-an-found">${G.found.concat(G.bonus).map((w) => `<span class="l${w.length}">${w.toUpperCase()}</span>`).join('') || '<em>Nessuna</em>'}</div>
     <h3>Ti sono sfuggite <small>(${missed.length})</small></h3><div class="qz-an-found miss">${missed.slice(0, 80).map((w) => `<span class="l${w.length}">${w.toUpperCase()}</span>`).join('')}${missed.length > 80 ? `<em>…e altre ${missed.length - 80}</em>` : ''}</div></div>`;
   coinBurst(root, coins); updateWallet(root);
   requestAnimationFrame(() => el.querySelector('.btn.primary')?.focus({ preventScroll: true }));
