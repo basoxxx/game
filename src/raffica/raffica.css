@@ -175,7 +175,7 @@
 .rf-hp span { position: absolute; inset: 0; font: 700 10px/14px system-ui; text-align: center; text-shadow: 0 1px 2px #000; }
 .rf-pl.low .rf-hp i { background: linear-gradient(90deg, #ff2e4f, #ff7a2f); animation: rf-blink .5s steps(2) infinite; }
 .rf-plw { display: flex; gap: 8px; align-items: baseline; margin-top: 5px; font-size: 14px; } .rf-wn { font-weight: 700; } .rf-lv { font-style: normal; color: #ffd23f; font-size: 11px; letter-spacing: 1px; }
-.rf-w2 { margin-left: auto; font: 600 11px system-ui; color: #ffffffa0; } .rf-w2 kbd { font-size: 10px; padding: 1px 4px; }
+.rf-w2 { margin-left: auto; font: 600 11px system-ui; color: #ffffffa0; } .rf-w2 kbd { font-size: 10px; padding: 1px 4px; } .rf-hud.touch .rf-w2 { white-space: nowrap; } .rf-hud.touch .rf-w2 kbd { display: none; }
 .rf-cds { display: flex; gap: 6px; margin-top: 5px; align-items: center; }
 .rf-cd { --k: 0; position: relative; display: flex; align-items: center; font: 700 10px system-ui; font-style: normal; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; background: #ffffff12; color: #ffffff80; overflow: hidden; }
 .rf-cd b { position: absolute; left: 0; bottom: 0; top: 0; width: calc((1 - var(--k)) * 100%); background: #ffffff22; }
@@ -234,6 +234,13 @@
 .rf-tb-gad { right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 160px); border-color: #ffd23f; }
 .rf-tb-swap { right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 236px); width: 46px; height: 46px; font-size: 16px; }
 .rf-tb.on { background: #ffffff44; transform: scale(.94); }
+.rf-tb { overflow: hidden; } .rf-tb-gad { font-size: 9.5px; letter-spacing: 0; } .rf-tb.wait { border-color: #ffffff30; color: #ffffffb0; }
+.rf-tb-gad.wait { font-size: 15px; text-transform: none; }
+.rf-tb.wait::before { content: ''; position: absolute; inset: 0; background: conic-gradient(#ffffff38 calc((1 - var(--k, 0)) * 1turn), transparent 0); }
+/* where the last Guasti are, when off screen */
+.rf-arrows { position: absolute; inset: 0; overflow: hidden; }
+.rf-arrows i { position: absolute; left: -12px; top: -11px; width: 24px; height: 22px; display: none; background: #ff4fd8; clip-path: polygon(100% 50%, 20% 0, 40% 50%, 20% 100%); }
+.rf-arrows i.elite { background: #ffd23f; } .rf-arrows i.boss { background: #ff5b2e; left: -17px; top: -16px; width: 34px; height: 32px; }
 .rf-hud.touch .rf-pl { width: 190px; padding: 6px 8px; } .rf-hud.touch .rf-cds { display: none; }
 
 /* compact (phones) */

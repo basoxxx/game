@@ -42,6 +42,7 @@ const KEYS = {
   swap: { kbm: ['KeyQ'], kb1: ['KeyQ'], kb2: ['KeyY'], auto: ['KeyQ'] },
   fire: { kbm: ['KeyF'], kb1: ['KeyF'], auto: ['KeyF'] },
 };
+const CONFIRM = new Set(['Enter', 'NumpadEnter', 'Space']); // held on "Riprendi" they must not dash as the run resumes
 const GAME_KEYS = new Set(Object.values(KEYS).flatMap((m) => Object.values(m).flat()).concat(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Enter', 'KeyR']));
 
 export class RafficaInput {
@@ -55,7 +56,8 @@ export class RafficaInput {
       if (!e.isTrusted && !e.__raffica) return; // the menu pad bridge sends synthetic keys
       if (e.target?.closest?.('input, textarea, select')) return;
       if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) this.o.onPause?.(); e.preventDefault(); e.stopPropagation(); return; }
-      if (GAME_KEYS.has(e.code)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.kdown.push(e.code); this.keys.add(e.code); if (e.code.startsWith('Arrow')) this.mouse.on = false; }
+      if (this.o.live && !this.o.live()) return; // pause and results: the buttons need Enter, Space and the arrows
+      if (GAME_KEYS.has(e.code)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.kdown.push(e.code); if (!e.repeat || !CONFIRM.has(e.code)) this.keys.add(e.code); if (e.code.startsWith('Arrow')) this.mouse.on = false; }
     };
     this.ku = (e) => this.keys.delete(e.code);
     this.blur = () => { this.keys.clear(); this.mouse.l = this.mouse.r = false; };
@@ -188,9 +190,9 @@ export class TouchSticks {
     const up = (e) => { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); const st = el.querySelector(`.rf-tz-${p.side} .rf-stick`); st?.classList.remove('on'); if (st) { st.style.left = ''; st.style.top = ''; } this.apply(); };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
     for (const b of el.querySelectorAll('[data-b]')) {
-      const k = b.dataset.b, ids = new Set();
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); ids.add(e.pointerId); try { b.setPointerCapture(e.pointerId); } catch {} this.s[k] = true; b.classList.add('on'); try { navigator.vibrate?.(8); } catch {} });
-      const off = (e) => { ids.delete(e.pointerId); if (!ids.size) { this.s[k] = false; b.classList.remove('on'); } };
+      const k = b.dataset.b, ids = new Set(); let at = 0, rel = 0;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); ids.add(e.pointerId); try { b.setPointerCapture(e.pointerId); } catch {} clearTimeout(rel); at = performance.now(); this.s[k] = true; b.classList.add('on'); try { navigator.vibrate?.(8); } catch {} });
+      const off = (e) => { ids.delete(e.pointerId); if (!ids.size) { b.classList.remove('on'); clearTimeout(rel); rel = setTimeout(() => { this.s[k] = false; }, Math.max(0, 80 - (performance.now() - at))); } }; // a very quick tap still lasts a frame on a slow phone
       b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
     }
     el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -206,6 +208,13 @@ export class TouchSticks {
     }
   }
   reset() { this.ptr.clear(); this.apply(); for (const k of ['dash', 'gadget', 'swap']) this.s[k] = false; this.el.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); }
+  // the buttons show their own cooldown; no swap button with a single weapon. d, g = share of the cooldown left
+  sync(d, g, gadget, swap) {
+    const key = `${Math.round(d * 40)}|${Math.round(g * 60)}|${gadget}|${swap}`; if (key === this.key) return; this.key = key;
+    const [D, G, W] = this.btn || (this.btn = ['dash', 'gadget', 'swap'].map((k) => this.el.querySelector(`[data-b=${k}]`)));
+    D.style.setProperty('--k', d); D.classList.toggle('wait', d > 0); G.style.setProperty('--k', g); G.classList.toggle('wait', g > 0);
+    if (G.textContent !== gadget) G.textContent = gadget; W.style.display = swap ? '' : 'none';
+  }
   show(on) { this.el.style.display = on ? '' : 'none'; }
   destroy() { this.el.remove(); }
 }

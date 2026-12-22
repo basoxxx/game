@@ -28,6 +28,7 @@ export class RafficaHud {
         <div class="rf-cds"><i class="rf-cd dash" title="Scatto"><b></b><span>Scatto</span></i><i class="rf-cd gad" title="Gadget"><b></b><span></span></i><i class="rf-sh" title="Scudo"></i></div>
         <div class="rf-down">A terra! Avvicinati per rialzarlo</div></div>`).join('')}</div>
       <div class="rf-banner" data-h="banner"></div>
+      <div class="rf-arrows" data-h="arrows"></div>
       <div class="rf-pops" data-h="pops"></div>
       <div class="rf-vig" data-h="vig"></div>
       <div class="rf-cards" data-h="cards"></div>
@@ -73,6 +74,8 @@ export class RafficaHud {
       P.sh.classList.toggle('on', !!p.shield);
       P.el.classList.toggle('down', !!p.down); P.el.classList.toggle('dead', !p.alive);
     });
+    this.cardsT = this.cardsOpen ? this.cardsT + dt : 0;
+    this.arrows(view);
     // pops follow their world point
     for (let i = this.pops.length - 1; i >= 0; i--) {
       const q = this.pops[i]; q.t += dt;
@@ -84,6 +87,24 @@ export class RafficaHud {
     const low = S.players.length === 1 && S.players[0].alive && S.players[0].hp < S.players[0].maxHp * 0.3;
     this.el.classList.toggle('danger', low);
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.$.banner.classList.remove('on'); }
+  }
+  // the last Guasti of a wave, the elites and the boss: an arrow on the edge when they are out of the screen
+  arrows(view) {
+    const S = this.sim, box = this.$.arrows, L = this.arr || (this.arr = Array.from({ length: 6 }, () => { const e = document.createElement('i'); box.appendChild(e); return { e, on: false, cls: '' }; }));
+    let n = 0;
+    if (view && (S.state === 'play' || S.state === 'boss')) {
+      const W = view.W, H = view.H, top = this.el.classList.contains('compact') ? 78 : 92, m = 24;
+      const put = (x, y, cls) => {
+        if (n >= L.length) return; view.project(x, 0.8, y, PW);
+        if (PW[0] > -8 && PW[0] < W + 8 && PW[1] > -8 && PW[1] < H + 8) return;
+        const cx = W / 2, cy = H / 2, dx = PW[0] - cx, dy = PW[1] - cy, k = Math.min((cx - m) / Math.max(1, Math.abs(dx)), (dy < 0 ? cy - top : cy - m) / Math.max(1, Math.abs(dy)));
+        const a = L[n++]; if (a.cls !== cls) { a.cls = cls; a.e.className = cls; } if (!a.on) { a.on = true; a.e.style.display = 'block'; }
+        a.e.style.transform = `translate(${cx + dx * k}px, ${cy + dy * k}px) rotate(${Math.atan2(dy, dx)}rad)`;
+      };
+      const B = S.boss; if (B && B.hp > 0 && B.vis) put(B.x, B.y, 'boss');
+      const few = S.ne <= 6; for (const e of S.E) if (e.alive && !(e.spawnT > 0) && (few || e.elite)) put(e.x, e.y, e.elite ? 'elite' : '');
+    }
+    for (let i = n; i < L.length; i++) if (L[i].on) { L[i].on = false; L[i].e.style.display = 'none'; }
   }
   pop(x, y, text, cls = '') {
     if (this.pops.length > 14) { const q = this.pops.shift(); q.el.remove(); }
@@ -97,7 +118,7 @@ export class RafficaHud {
   hurt() { this.vigT = 0.45; }
   // ---------- level-up cards
   openCards() {
-    const S = this.sim; this.cardsOpen = true; this.cursor = S.players.map(() => 0);
+    const S = this.sim; this.cardsOpen = true; this.cardsT = 0; this.cursor = S.players.map(() => 0);
     const box = this.$.cards; box.classList.add('on');
     box.innerHTML = `<div class="rf-ch"><b>Livello ${S.level + 1}!</b><span>${S.players.length > 1 ? 'Ognuno sceglie il suo potenziamento' : 'Scegli un potenziamento'}</span></div><div class="rf-cols">${S.players.map((p, i) => `<div class="rf-col" data-p="${i}" style="--c:${SEAT_COLORS[i]}">${S.players.length > 1 ? `<div class="rf-colh">${this.tag(i)}${p.bot ? ' · CPU' : ''}</div>` : ''}<div class="rf-cl">${p.offer.map((k, j) => { const C = CARDS[k], lv = p.cards[k] || 0; return `<button class="rf-card" data-a="rf-card" data-p="${i}" data-k="${j}"><i>${icon(C.icon)}</i><b>${esc(C.name)}</b><span>${esc(C.desc)}</span><em>${'●'.repeat(lv)}<u>${'●'.repeat(C.max - lv)}</u></em>${S.players.length === 1 && j < 4 ? `<kbd>${j + 1}</kbd>` : ''}</button>`; }).join('')}</div>${p.rerolls > 0 ? `<button class="rf-reroll" data-a="rf-reroll" data-p="${i}">${icon('replay')} Rimescola (${p.rerolls})</button>` : ''}<div class="rf-picked">Scelto! In attesa degli altri…</div></div>`).join('')}</div>`;
     this.markCursor();

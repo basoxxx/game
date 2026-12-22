@@ -95,6 +95,30 @@ const finite = (S) => {
   }
   if (process.env.V) console.log('     TTK', res.join(', '));
 }
+// --- automatic aim: a Guasto in the open comes before a closer one behind a wall; drones do not care
+{
+  const mk = (weapon) => { const S = new RafficaSim({ seed: 5, arena: 'magazzino', mode: 'test', players: [{ weapon }] }); S.state = 'play'; S.spawnQ = []; S.wave = 0; return S; };
+  const S = mk('chiodi'), p = S.players[0];
+  // a spot with a wall a few steps to one side and free ground on the other
+  let c = null;
+  for (let x = -14; x <= 14 && !c; x += 0.5) for (let y = -9; y <= 9 && !c; y += 0.5) for (const d of [1, -1]) if (!S.solidAt(x, y, 0.5) && !S.solidAt(x + 5 * d, y, 0.7) && !S.solidAt(x - 7 * d, y, 0.7) && !S.sees(x, y, x + 5 * d, y, 0.5) && S.sees(x, y, x - 7 * d, y)) { c = [x, y, d]; break; }
+  ok(!!c, 'found a spot next to a wall');
+  const set = (Z) => { const q = Z.players[0]; q.x = c[0]; q.y = c[1]; const near = Z.spawnEnemy('sputa', c[0] + 5 * c[2], c[1], false, null, 0), far = Z.spawnEnemy('sputa', c[0] - 7 * c[2], c[1], false, null, 0); for (const e of [near, far]) { e.spawnT = 0; e.spd = 0; e.aT = 99; } Z.step(DT, [{}]); return [near, far]; };
+  const [hidden, open] = set(S);
+  let t = S.autoTarget(p, 13); ok(t && Math.sign(t[0]) === -c[2], 'the aim goes to the Guasto in sight');
+  S.killEnemy(open, -1); S.step(DT, [{}]);
+  t = S.autoTarget(p, 13); ok(hidden.alive && t && Math.sign(t[0]) === c[2], 'with nobody in sight it still points at the hidden one');
+  const D = mk('droni'); set(D); t = D.autoTarget(D.players[0], 13); ok(t && Math.sign(t[0]) === c[2], 'drones go for the closest one, walls or not');
+}
+// --- wave cleared: the bolts left on the floor come to the player before the next wave
+{
+  const S = new RafficaSim({ seed: 6, arena: 'serra', mode: 'sopravvivenza', players: [{}] }), p = S.players[0];
+  S.state = 'play'; S.wave = 0; S.spawnQ = []; S.waveT = 1; S.between = 0;
+  S.drop(0, p.x + 11, p.y + 3, 1); S.drop(0, p.x - 10, p.y, 1); S.drop(2, p.x + 8, p.y, 10);
+  const xp = S.xp; S.step(DT, [{}]); ok(S.between > 0, 'the wave is over');
+  for (let i = 0; i < 70; i++) S.step(DT, [{}]);
+  ok(S.xp > xp && S.pu.n === 1 && S.pu.k[0] === 2, `bolts collected, the repair kit stays where it is (${S.pu.n} left)`);
+}
 // --- arenas: gates and starts are free, and every gate reaches the players' start on foot
 {
   for (const id of ARENA_IDS) {
