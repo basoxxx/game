@@ -216,7 +216,7 @@ registerScreen({
       onPause: (on) => {
         const ov = document.getElementById('ar-over'); if (!ov) return;
         ov.innerHTML = on ? `<div class="ar-pause" role="dialog" aria-label="Pausa"><h2>Pausa</h2><p>${esc(GAMES[so.game].name)}</p><button class="btn primary" data-a="ar-resume">${icon('play')} Riprendi</button><button class="btn" data-a="ar-restart">${icon('replay')} Ricomincia</button><button class="btn ghost" data-a="ar-quit">${icon('left')} Esci</button></div>` : '';
-        if (on) requestAnimationFrame(() => ov.querySelector('.btn')?.focus());
+        if (on) ov.querySelector('.btn')?.focus({ preventScroll: true }); // at once: on a slow machine Enter can come before the next frame
       },
       onEnd: (r) => {
         const { p: st, extra } = record(r);
