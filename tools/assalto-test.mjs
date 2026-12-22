@@ -230,6 +230,33 @@ section('Bomba: piazzare, disinnescare, economia, cambio campo');
   ok(S.round === 3 && S.atk === 1 && a.credits === ECON.start, `half time: sides swap, money reset (atk ${S.atk}, ${a.credits})`);
 }
 
+section('i bot piazzano l’ordigno, e le basi non si vedono tra loro');
+for (const map of MAP_IDS) {
+  // several matches: a single one can go by without a plant (rounds won by elimination)
+  let plants = 0, rounds = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const S = new AssaltoSim({ seed, mode: 'bomba', map, players: Array.from({ length: 8 }, (_, i) => ({ bot: true, team: i % 2 })), diff: 'veterano', target: 3 });
+    for (let k = 0; S.state !== 'over' && k < 60 * 60 * 9; k++) { S.step(DT, []); S.ev.length = 0; }
+    plants += S.players.reduce((n, p) => n + p.plants, 0); rounds += S.round;
+    if (seed === 1) {
+      const [A, B] = S.map.spawns, seen = A.flatMap((a) => B.filter((b) => S.world.clear(a[0], 1.6, a[1], b[0], 1.6, b[1], 3)));
+      ok(!seen.length, `${map}: no sight line between the two bases (${seen.length})`);
+    }
+  }
+  ok(plants >= 3, `bots plant on ${map} (${plants} in ${rounds} rounds)`);
+}
+
+section('cambio d’arma nel deathmatch');
+{
+  const S = new AssaltoSim({ seed: 5, mode: 'squadre', map: 'porto', players: [{ name: 'A', primary: 'grifone' }, { name: 'B' }] }), p = S.players[0];
+  run(S, 0.1, [inp({ buy: 'tuono' })]); ok(p.guns[0].id === 'tuono', `at once during the countdown (${p.guns[0].id})`);
+  run(S, 5, [inp()]); p.inv = 0;
+  run(S, 0.1, [inp({ buy: 'airone' })]); ok(p.guns[0].id === 'tuono' && p.want === 'airone', 'in play it waits for the next return');
+  run(S, 0.1, [inp({ buy: 'lama' })]); ok(p.want === 'airone', 'only main weapons');
+  S.damage(p, 999, S.players[1], 'grifone'); run(S, 0.1, [inp({ buy: 'zanzara' })]); run(S, 3.5, [inp()]);
+  ok(p.alive && p.guns[0].id === 'zanzara', `chosen while out, in hand on return (${p.guns[0]?.id})`);
+}
+
 section('i bot finiscono le partite su tutte le mappe');
 for (const map of MAP_IDS) {
   for (const mode of ['squadre', 'bomba', 'tutti']) {
@@ -239,7 +266,6 @@ for (const map of MAP_IDS) {
     let k = 0; while (S.state !== 'over' && k < 60 * 60 * 9) { S.step(DT, []); S.ev.length = 0; k++; }
     const kills = S.players.reduce((s, p) => s + p.kills, 0);
     ok(S.state === 'over', `${mode} on ${map} ends (${(k / 60).toFixed(0)} s, ${kills} kills, ${Date.now() - t0} ms, score ${S.score})`);
-    if (mode === 'bomba') ok(S.players.some((p) => p.plants > 0) || S.round < 4, `bots plant on ${map} (${S.round} rounds)`);
     // nobody inside walls at the end
     const stuck = S.players.filter((p) => p.alive && S.world.overlaps(p.x - R + 0.02, p.y + 0.05, p.z - R + 0.02, p.x + R - 0.02, p.y + p.h - 0.05, p.z + R - 0.02, 1) >= 0);
     ok(stuck.length === 0, `no player inside a wall on ${map} ${mode} ${stuck.map((p) => [p.x.toFixed(2), p.y.toFixed(2), p.z.toFixed(2), p.h.toFixed(2)])}`);

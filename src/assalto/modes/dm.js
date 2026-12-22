@@ -1,5 +1,6 @@
 // Assalto Baso — Deathmatch a squadre / Tutti contro tutti / Sfida del giorno: respawn after 3 s, first to the
 // target (team kills or personal kills) or the time limit wins.
+import { PRIMARIES } from '../meta.js';
 import { WARM, spawnTeam, overByTarget, finish } from './common.js';
 
 export const DM_RULES = {
@@ -16,6 +17,14 @@ export const DM_RULES = {
     overByTarget(S);
   },
   spawn: spawnTeam,
+  // B (or the button on the exit screen): another main weapon from the next return, at once while still protected
+  canSwap: (S) => !S.daily && S.twist !== 'vespa' && S.state !== 'over',
+  buy(S, p, id) {
+    if (!this.canSwap(S) || !PRIMARIES.includes(id) || p.want === id) return;
+    p.want = id;
+    if (p.alive && !p.pilot && (S.state === 'warm' || p.inv > 0)) { const f = p.frags, s = p.smokes; S.loadout(p); p.frags = f; p.smokes = s; p.reloadT = 0; p.switchT = 0.3; }
+    S.ev.push({ k: 'buy', p: p.i, item: id });
+  },
   respawn: (S) => S.state === 'live' || S.state === 'warm',
   onKill(S, v, k) {
     if (S.state !== 'live') return;

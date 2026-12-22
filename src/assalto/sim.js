@@ -124,6 +124,7 @@ export class AssaltoSim {
   frozen(p) { return this.rules.frozen?.(this, p) || !!p.pilot; }
   stepPlayer(p, inp) {
     if (!p.alive) {
+      if (inp.buy && this.rules.canSwap) this.rules.buy(this, p, inp.buy);
       if (p.down) { this.rules.downTick?.(this, p, inp); return; }
       if (p.respawnT > 0) { p.respawnT -= DT; if (p.respawnT <= 0 && this.rules.respawn(this, p)) this.rules.spawn(this, p); }
       p.yaw = inp.yaw; p.pitch = inp.pitch;
