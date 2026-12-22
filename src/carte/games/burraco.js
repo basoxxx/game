@@ -344,7 +344,7 @@ function view(s, viewer, ctx = {}) {
   const hl = s.last && s.last.p !== viewer ? s.last.cards.slice() : [];
   // your turn: the cards of your hand that fit one of your side's melds glow
   if (myTurn && s.phase === 'play') for (const c of s.hands[viewer]) if (!isWild(c, R) && s.melds.some((m) => m.team === VT && attach(m, c, R))) hl.push(c);
-  return { piles, hl, seats, mine: `hand${viewer}`, size: P ? 0.64 : 0.8 };
+  return { piles, hl, seats, mine: `hand${viewer}`, size: P ? 0.74 : 0.8 };
 }
 function status(s, viewer) {
   if (s.over) return s.closer >= 0 ? 'Chiusura' : 'Tallone finito';

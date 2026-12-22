@@ -88,7 +88,7 @@ const BJ_CSS = `
 .ct-root:has(.bj-tbl) .ct-acts .btn:has(.chp-face) .chp-face { --cs: 46px; }
 .ct-root:has(.bj-tbl) .ct-acts .btn:has(.chp-face):hover .chp-face { transform: translateY(-3px); box-shadow: 0 6px 10px rgba(0,0,0,.5), 0 0 0 2px #ffd23f; }
 .ct-root:has(.bj-tbl) .ct-acts .btn:has(.chp-face) .chp-face b { font-size: 13px; }
-.bj-felt { display: block; width: min(86vw, 640px); white-space: normal; text-align: center; font: 800 calc(var(--cw) * .16)/1.2 var(--display, sans-serif); letter-spacing: .14em; text-transform: uppercase; color: rgba(255,230,160,.55); white-space: nowrap; }
+.bj-felt { display: block; width: min(86vw, 640px); white-space: normal; text-align: center; font: 800 calc(var(--cw) * .16)/1.2 var(--display, sans-serif); letter-spacing: .14em; text-transform: uppercase; color: rgba(255,230,160,.55); }
 .bj-felt small { display: block; font: 600 11px/1.4 var(--body, sans-serif); letter-spacing: .06em; color: rgba(255,255,255,.55); text-transform: none; }
 .bj-tot { display: inline-block; min-width: 26px; padding: 1px 8px; border-radius: 12px; background: rgba(0,0,0,.6); color: #fff; font: 800 14px/1.4 var(--display, sans-serif); text-align: center; }
 .bj-tot.soft { background: rgba(30,90,160,.8); } .bj-tot.bust { background: #b3202a; } .bj-tot.bj { background: #c99a10; color: #111; }

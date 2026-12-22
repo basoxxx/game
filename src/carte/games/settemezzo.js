@@ -182,7 +182,7 @@ const SM_CSS = `
 .sm-bet { font: 700 11px/1.2 var(--display, sans-serif); color: #ffd23f; text-shadow: 0 1px 2px #000; letter-spacing: .04em; }
 .sm-res { font: 800 12px/1.3 var(--display, sans-serif); text-transform: uppercase; letter-spacing: .06em; color: #fff; text-shadow: 0 1px 2px #000; }
 .sm-res.win, .sm-res.reale { color: #7dff9a; } .sm-res.lose, .sm-res.bust { color: #ff8a8a; }
-.sm-felt { display: block; white-space: nowrap; text-align: center; font: 800 calc(var(--cw) * .15)/1.2 var(--display, sans-serif); letter-spacing: .14em; text-transform: uppercase; color: rgba(255,230,160,.55); }
+.sm-felt { display: block; width: min(86vw, 640px); white-space: normal; text-align: center; font: 800 calc(var(--cw) * .15)/1.2 var(--display, sans-serif); letter-spacing: .14em; text-transform: uppercase; color: rgba(255,230,160,.55); }
 .sm-felt small { display: block; font: 600 11px/1.4 var(--body, sans-serif); letter-spacing: .06em; color: rgba(255,255,255,.55); text-transform: none; }
 .sm-spot { display: grid; place-items: center; width: calc(var(--cw) * .95); height: calc(var(--cw) * .95); border-radius: 50%; border: 2px dashed rgba(255,230,160,.45); color: rgba(255,230,160,.7); font: 700 12px/1.1 var(--display, sans-serif); text-transform: uppercase; letter-spacing: .08em; }
 @media (max-height: 560px) and (min-aspect-ratio: 4/3) {
