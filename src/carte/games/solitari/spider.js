@@ -112,7 +112,7 @@ function pmoves(s) {
 }
 class Heap { constructor() { this.a = []; } push(v) { const a = this.a; a.push(v); let i = a.length - 1; while (i) { const p = (i - 1) >> 1; if (a[p].f <= a[i].f) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } } pop() { const a = this.a, t = a[0], l = a.pop(); if (a.length) { a[0] = l; let i = 0; for (;;) { const L = 2 * i + 1, R = L + 1; let m = i; if (L < a.length && a[L].f < a[m].f) m = L; if (R < a.length && a[R].f < a[m].f) m = R; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return t; } get size() { return this.a.length; } }
 // -> { path: UI moves towards the best state found (a whole solution when it finds one), won }
-export function plan(s0, budget = 5000) {
+export function plan(s0, budget = 5000, deep = false) {
   const s = cpS(s0), seen = new Set([keyOf(s)]), heap = new Heap();
   const root = { s, m: null, p: null, h: evalS(s), g: 0 };
   heap.push({ f: root.h, n: root });
@@ -128,6 +128,7 @@ export function plan(s0, budget = 5000) {
       if (node.h < best.h - 0.5 || won(y)) best = node;
     }
   }
+  if (best === root && !s0.st.length && !deep && heap.size) return plan(s0, budget * 12, true); // nothing left to deal: look much further before giving up
   if (best === root) { // no progress in sight: deal, or fill an empty column so that dealing becomes legal
     const all = moves(s0), d = all.find((m) => m.act === 'row');
     if (d) return { path: [d], won: false };
@@ -153,7 +154,7 @@ export function greedy(s) {
   const ms = pmoves(s); if (!ms.length) return null;
   let best = null, bv = Infinity;
   for (const m of ms) { const v = evalS(apply(cpS(s), m)) + (m.act ? 6 : 0); if (v < bv) { bv = v; best = m; } }
-  return best;
+  return bv < evalS(s) ? best : null; // a move that improves nothing would only be moved back by the next hint
 }
 
 // ------------------------------------------------------------------ layout

@@ -29,6 +29,10 @@ async function newPage(tag) {
   p.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) fail(`${tag} console: ${m.text().slice(0, 300)}`); });
   await p.addInitScript(() => {
     window.__carteFast = true;
+    // the two pages share one localStorage: count what THIS page adds to its match statistics
+    const set = Storage.prototype.setItem, played = (x) => { try { return JSON.parse(x)?.stats?.briscola?.played || 0; } catch { return 0; } };
+    window.__played = 0;
+    Storage.prototype.setItem = function (k, v) { if (this === localStorage && k === 'baso_carte_v1') window.__played += Math.max(0, played(v) - played(this.getItem(k))); return set.call(this, k, v); };
     if (!sessionStorage.getItem('cn-init')) { sessionStorage.setItem('cn-init', '1'); if (!localStorage.getItem('cn-e2e')) { localStorage.clear(); localStorage.setItem('cn-e2e', '1'); localStorage.setItem('apexdynasty_settings', JSON.stringify({ gfxTier: 'low', gfx: 'low', sound: false, music: false })); } }
   });
   pages.push(p); return p;
@@ -134,8 +138,8 @@ console.log('▸ Briscola online (1 contro 1)');
   await A.screenshot({ path: `${OUT}/briscola-host-end.png` }); await B.screenshot({ path: `${OUT}/briscola-guest-end.png` });
   const lk = await A.evaluate(() => [window.__leaks, window.__sent]);
   if (lk[0].length) fail(`briscola: carte nascoste inviate all’ospite: ${lk[0]}`); else step(`${lk[1]} schermate inviate, nessuna carta nascosta`);
-  const stats = await B.evaluate(() => JSON.parse(localStorage.getItem('baso_carte_v1')).stats?.briscola?.played);
-  if (stats !== 1) fail(`statistiche dell’ospite: ${stats}`);
+  const stats = await Promise.all([A, B].map((p) => p.evaluate(() => window.__played)));
+  if (stats[0] !== 1 || stats[1] !== 1) fail(`statistiche host / ospite: ${stats}`);
   // rematch asked by the guest
   const mid = await B.evaluate(() => window.__carte.screen.mid);
   await B.click('.cb-result [data-a=cb-again]');

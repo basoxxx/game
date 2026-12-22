@@ -64,7 +64,14 @@ async function playGame(page, C, G, gi) {
     if (Date.now() - t0 > 240000) { issues.push(`${tag}: timeout`); break; }
     if (await page.$('.cb-result')) { won = true; break; }
     // wait until no card is flying (CSS transitions), so the rects we click are the final ones
-    await page.evaluate(async () => { const snap = () => [...document.querySelectorAll('.ct-card')].map((c) => { const b = c.getBoundingClientRect(); return `${b.left | 0},${b.top | 0}`; }).join(';'); let a = snap(); for (let k = 0; k < 40; k++) { await new Promise((r) => setTimeout(r, 60)); const b = snap(); if (a === b) break; a = b; } });
+    // (two frames first: a transition only starts at the next style update, late on a loaded machine)
+    await page.evaluate(async () => {
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+      for (let k = 0, still = 0; k < 400 && still < 2; k++) {
+        await frame(); await frame();
+        still = [...document.querySelectorAll('.ct-card')].some((c) => c.getAnimations().some((a) => a.playState === 'running' && a instanceof CSSTransition)) ? 0 : still + 1;
+      }
+    });
     const info = await page.evaluate(() => {
       const h = window.__solitari.hint(); if (!h) return null;
       const m = h.move, T = window.__carte.table, rect = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; };
