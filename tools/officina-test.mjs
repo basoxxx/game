@@ -192,5 +192,17 @@ t('perfect-shift streak: pressed perfect shifts speed the car up, auto shifts ne
   yes(b.me.bestStreak >= 3, 'streak ' + b.me.bestStreak); eq(a.me.bestStreak, 0);
   yes(b.result.me < a.result.me, 'faster with streak'); eq(b.result.perfects, b.me.shifts.filter((q) => q === 'perfect').length);
 });
+t('boost: pressed in the green moment it always pays, the automatic driver never gets it', () => {
+  const run = (ev, manual) => {
+    const r = new RaceRun({ ev, grade: 1, car: rivalOf(ev, 1), seed: 3, skill: 'auto' }); let g = 0, on = 0;
+    while (r.state !== 'done' && g++ < 20000) { on = r.state === 'race' && r.me.exitZone ? on + 1 : 0; if (manual && on === 12) r.input('boost'); r.step(1 / 60); }
+    return r.result;
+  };
+  for (const ev of EVENTS.filter((e) => e.type !== 'drag')) {
+    const a = run(ev, false), b = run(ev, true);
+    eq(a.exits, 0); yes(b.exits >= 1, `${ev.id}: green moment never comes`); yes(b.me < a.me - 0.05, `${ev.id}: boost worth ${(a.me - b.me).toFixed(3)} s`);
+  }
+  const auto = new RaceRun({ ev: EVENTS.find((e) => e.type === 'h2h'), grade: 1, car: C.car(8), seed: 3, skill: 'perfect' }); eq(auto.runToEnd().exits, 0);
+});
 console.log(`\n${n - fails}/${n} ok`);
 process.exit(fails ? 1 : 0);

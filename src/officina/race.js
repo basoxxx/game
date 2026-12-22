@@ -106,6 +106,9 @@ function speedProfile(tr, P) {
 }
 
 export const STREAK_STEP = 0.025, STREAK_MAX = 5;
+// circuits: a boost the player presses on the way out of a corner (the green moment) pushes harder than one pressed anywhere else.
+// grip: fast cars are already at the traction limit, where a plain boost adds nothing at all: the exit boost lifts that limit too
+export const BOOST = { acc: 1.35, top: 1.07, grip: 1 }, BOOST_EXIT = { acc: 1.9, top: 1.13, grip: 1.7 };
 // ───────── one racer on track
 class Racer {
   constructor(tr, P, { lane = 0, laps = 1, flying = false, ers = 0, ersDur = 3, ai = false, rnd = Math.random, skill = 'auto' } = {}) {
@@ -114,7 +117,7 @@ class Racer {
     this.total = tr.loop ? tr.n * laps : tr.len;
     this.s = 0; this.v = flying ? Math.min(this.vl[0], P.vtop * 0.85) : 0; this.t = 0; this.done = false; this.finishT = 0;
     this.gear = 1; this.lag = 0; this.limiter = 0; this.shifts = []; this.streak = 0; this.bestStreak = 0; // drag only
-    this.ers = ers; this.ersDur = ersDur; this.boostT = 0; this.lastShift = null;
+    this.ers = ers; this.ersDur = ersDur; this.boostT = 0; this.boostK = BOOST; this.exits = 0; this.lastShift = null;
   }
   get dragMode() { return !this.tr.loop; }
   gearTop(g) { return this.P.vtop * Math.pow(g / this.P.gears, 0.85); }
@@ -130,16 +133,24 @@ class Racer {
     return q;
   }
   get streakMult() { return this.ai || !this.dragMode ? 1 : 1 + STREAK_STEP * Math.min(this.streak, STREAK_MAX); }
-  boost() { if (this.ers <= 0 || this.boostT > 0 || this.done) return false; this.ers--; this.boostT = this.ersDur; return true; }
+  // the road opens up ahead: the corner is behind and there is speed to gain
+  get exitZone() { return this.v > 12 && this.vlimAt(this.s + 60) > this.v * 1.35 && this.vlimAt(this.s + 25) > this.v * 1.1; }
+  // only a boost pressed by the player can be an exit boost, so the rival, the skill simulations and the economy tools stay unchanged
+  boost(manual = false) {
+    if (this.ers <= 0 || this.boostT > 0 || this.done) return false;
+    const exit = manual && this.exitZone;
+    this.ers--; this.boostT = this.ersDur; this.boostK = exit ? BOOST_EXIT : BOOST; if (exit) this.exits++;
+    return exit ? 'exit' : 'boost';
+  }
   vlimAt(s) { const n = this.tr.n, i = this.tr.loop ? Math.floor(((s % n) + n) % n) : Math.min(n - 1, Math.floor(s)); return this.vl[i]; }
   step(dt) {
     if (this.done) { this.v = Math.max(0, this.v - this.P.brake * 0.5 * dt); this.s += this.v * dt; return; }
     this.t += dt;
     const P = this.P, bo = this.boostT > 0 ? 1 : 0;
     if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt);
-    const vtop = P.vtop * (bo ? 1.07 : 1);
-    let a = P.acc * this.streakMult * (bo ? 1.35 : 1) * Math.max(0, 1 - (this.v / vtop) ** 2);
-    a = Math.min(a, P.launch);
+    const vtop = P.vtop * (bo ? this.boostK.top : 1);
+    let a = P.acc * this.streakMult * (bo ? this.boostK.acc : 1) * Math.max(0, 1 - (this.v / vtop) ** 2);
+    a = Math.min(a, P.launch * (bo ? this.boostK.grip : 1));
     if (this.dragMode) {
       if (this.lag > 0) { this.lag -= dt; a = 0; }
       else if (this.gear < P.gears && this.v >= this.gearTop(this.gear) * 0.995) {
@@ -184,7 +195,7 @@ export class RaceRun {
   input(kind = 'action') {
     if (this.state !== 'race') return null;
     if (this.type === 'drag' && (kind === 'shift' || kind === 'action')) return this.me.shift(undefined, true);
-    if (this.type !== 'drag' && (kind === 'boost' || kind === 'action')) return this.me.boost() ? 'boost' : null;
+    if (this.type !== 'drag' && (kind === 'boost' || kind === 'action')) return this.me.boost(true) || null;
     return null;
   }
   step(dt) {
@@ -198,7 +209,7 @@ export class RaceRun {
     if (this.state === 'done') return;
     this.state = 'done';
     const a = this.me.done ? this.me.finishT : Infinity, b = this.rival.done ? this.rival.finishT : this.estimate(this.rival);
-    this.result = { win: a < b, me: a, rival: b, gap: a - b, shifts: this.me.shifts.slice(), perfects: this.me.shifts.filter((q) => q === 'perfect').length, bestStreak: this.me.bestStreak };
+    this.result = { win: a < b, me: a, rival: b, gap: a - b, shifts: this.me.shifts.slice(), perfects: this.me.shifts.filter((q) => q === 'perfect').length, bestStreak: this.me.bestStreak, exits: this.me.exits };
   }
   estimate(r) { return r.t + Math.max(0, r.total - r.s) / Math.max(1, r.v); }
   leader() { return this.me.s >= this.rival.s ? this.me : this.rival; }

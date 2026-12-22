@@ -232,7 +232,7 @@ function raceScreen(st) {
       <div class="tb-stat" id="wx"><b>—</b><span>Meteo</span></div>
       <div id="flagstatus"></div>
       <div class="grow"></div>
-      <div class="speed-btns" id="speedbtns">${[1, 2, 4, 8, 16, 32].map((v, i) => `<button class="btn sm" data-a="speed" data-v="${v}" data-tip="${v === 1 ? 'Tempo reale' : `Velocità ${v}x`} · tasto ${i + 1}">${v === 1 ? '1x LIVE' : v + 'x'}</button>`).join('')}</div>
+      <div class="speed-btns" id="speedbtns">${[1, 2, 4, 8, 16, 32].map((v, i) => `<button class="btn sm" data-a="speed" data-v="${v}" data-tip="${v === 1 ? 'Tempo reale' : `Velocità ${v}x`} · tasto ${i + 1}">${v === 1 ? '1x<span class="sp-live"> LIVE</span>' : v + 'x'}</button>`).join('')}</div>
       <button class="btn sm dec-open" data-a="dec-cfg" data-tip="Decisioni a gioco accelerato: pausa automatica, rallenta a 1x o decide l’ingegnere">${icon('settings')}<span class="bl">Decisioni</span></button>
       <button class="btn sm pw-open" data-a="pitwall" data-tip="Muretto box: tempi, strategia e diretta su un secondo schermo (monitor, tablet o telefono)">${icon('display')}<span class="bl">Muretto box</span></button>
       <button class="btn sm an-open" data-a="an-open" data-tip="Lap chart, distacchi, strategie, bilancio dei tempi e registro decisioni (A)">${icon('chart')}<span class="bl">Analisi</span></button>
@@ -245,6 +245,31 @@ function raceScreen(st) {
     <div class="race-side" id="side"></div>
     <div class="race-feed"><div class="row gap4 mb8" id="feed-tabs"></div><div id="feed" style="height:calc(100% - 46px);overflow-y:auto"></div></div>
   </div>`;
+}
+
+// The very first Grand Prix opens with a guided tour of the screen (ui/tour.js): the lights wait for it and the
+// race stands still while it is open, so a new player never reads it with the race running (and lost) behind it.
+const raceTour = () => !!document.querySelector('.tour-mask.passive');
+function tourComing(st) {
+  if (st.quick || st.category === 'rally') return false;
+  try { const t = JSON.parse(localStorage.getItem('apexdynasty_tips') || '{}') || {}; return !t.__off && !t.race && !t.tour_race; } catch { return false; }
+}
+// Same for the dialog that closes a sprint: it opens over the Grand Prix already on screen.
+const raceDialog = () => !!document.querySelector('.modal-wrap');
+function afterIntro(st, go) {
+  const tour = tourComing(st);
+  if (!tour && !raceDialog()) { go(); return; }
+  const sim = R.sim; let t0 = performance.now(), seen = !tour;
+  clearInterval(R.tourIv);
+  R.tourIv = setInterval(() => {
+    if (R.sim !== sim || !document.getElementById('finish-overlay')) { clearInterval(R.tourIv); return; }
+    if (raceDialog()) { t0 = performance.now(); return; }
+    if (raceTour()) { seen = true; return; }
+    if (!seen && performance.now() - t0 < 9000) return;
+    clearInterval(R.tourIv);
+    document.querySelector('.race-screen')?.scrollTo?.({ top: 0 }); const b = document.getElementById('board'); if (b) b.scrollTop = 0; // the tour scrolls to what it explains
+    go();
+  }, 200);
 }
 
 function mountRace() {
@@ -289,6 +314,7 @@ function mountRace() {
   R.ctab = {}; R.tvN = 0; R.tvQ = []; R.tvCur = null; R.ivh = {}; R.an = null; R.moment = null;
   R.speed = getSettings().raceSpeed || 8; R.paused = true; R.feedN = 0; R.done = false; R.swap = {}; R.gh = {};
   R.view = new TrackView(document.getElementById('race-cv'), circuitPath(tr.cid), { ...viewPads(false, circuitPath(tr.cid).aspect), glow: 'rgba(255,255,255,0.12)', sectors: true, drs: st.category === 'formula' || st.category === 'junior' ? drsZones('formula', tr) : [] });
+  const sim0 = R.sim;
   R.last = performance.now(); R.uiT = 0;
   R.focus = R.sim.cars.find((c) => c.isPlayer)?.key;
   R.view3d = getSettings().view3d !== false && webglAvailable() ? (R.cam || 'auto') : null;
@@ -298,15 +324,16 @@ function mountRace() {
   // start lights
   music.setMood('race');
   // the lights wait for the 3D view: nobody starts a race behind a loading screen
-  const go = () => startLights(() => { R.paused = false; R.last = performance.now(); updateSpeedUI(); engineStart(st.category); });
-  if (R.load && !R.load.done) R.afterLoad = go; else go();
+  const go = () => afterIntro(st, () => startLights(() => { R.paused = false; R.last = performance.now(); updateSpeedUI(); engineStart(st.category); }));
+  if (R.load && !R.load.done) R.afterLoad = go; else setTimeout(() => { if (R.sim === sim0 && R.view) go(); }); // next tick: finishRace opens its dialog right after this mount
   const loop = (t) => {
     const frameMs = t - R.last;
     const dt = Math.min(0.1, frameMs / 1000); R.last = t;
     // slow device: after several frames over 40ms, cap the sim time run per frame so the UI keeps up (sim logic unchanged)
     R.slowN = frameMs > 40 ? (R.slowN || 0) + 1 : Math.max(0, (R.slowN || 0) - 1);
     if (highlightsOpen()) { R.raf = requestAnimationFrame(loop); return; } // the reel owns the GPU while it plays
-    if (!R.paused && !R.sim.finished && !R.replay) {
+    const held = raceTour(); // the tour can also be opened again later
+    if (!R.paused && !held && !R.sim.finished && !R.replay) {
       R.sim.uiSpeed = R.speed;
       let rem = Math.min(dt * R.speed, R.slowN >= 5 ? 0.2 : Infinity); const id0 = R.sim.radioId;
       // a new call that matters stops this frame's fast-forward at once: the hub pauses / slows before more race goes by
@@ -325,7 +352,7 @@ function mountRace() {
   R.raf = requestAnimationFrame(loop);
   updateSpeedUI();
 }
-function stopRace() { R.afterLoad = null; R.load?.cancel(); R.load = null; clearLights(); closeAnalysis(true); R.moment = null; R.hub = null; R.replay = null; R.rpInc = null; R.reel = null; R.hlMeta = null; cancelAnimationFrame(R.raf); R.view?.destroy(); R.view = null; R.ifx?.destroy(); R.ifx = null; R.r3d?.destroy(); R.r3d = null; engineStop(); }
+function stopRace() { R.afterLoad = null; R.load?.cancel(); R.load = null; clearLights(); clearInterval(R.tourIv); closeAnalysis(true); R.moment = null; R.hub = null; R.replay = null; R.rpInc = null; R.reel = null; R.hlMeta = null; cancelAnimationFrame(R.raf); R.view?.destroy(); R.view = null; R.ifx?.destroy(); R.ifx = null; R.r3d?.destroy(); R.r3d = null; engineStop(); }
 
 // 2D map: keep a top band (camera buttons, TV graphics, interval tracker) and a subtitle line free;
 // as a 3D minimap the map fills its little box
@@ -446,7 +473,7 @@ function startLights(done) {
         const L = document.getElementById('lights');
         if (!L) return;
         L.classList.add('out'); sfx.go(); sfx.announce?.(); R.r3d?.setStartLights(0, true);
-        setTimeout(() => document.getElementById('lights')?.remove(), 1100);
+        setTimeout(() => L.remove(), 1100); // its own gantry: by id it could take away the lights of a race started meanwhile, leaving it on hold forever
         done();
       }, 300 + Math.random() * 900);
     }

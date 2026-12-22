@@ -366,6 +366,7 @@ registerScreen({
     'dz-school'() { D.champ = false; D.run = { school: true, car: 'berlina' }; D.playing = true; sfx.ok(); App.refresh(); },
     'dz-resume'() { D.game?.togglePause(); },
     'dz-restart'() { D.game?.destroy(); D.game = null; window.__derby = null; App.refresh(); },
+    'dz-next-race'(el) { const ev = eventById(el.dataset.id); if (!ev) return; D.game?.destroy(); D.game = null; window.__derby = null; D.ev = ev.id; D.run = { event: ev, car: D.car }; sfx.ok(); App.refresh(); },
     'dz-quit'() { D.game?.destroy(); D.game = null; window.__derby = null; D.playing = false; D.champ = false; D.run = null; App.refresh(); },
   },
 });

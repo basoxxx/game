@@ -1,11 +1,11 @@
 // Kart Baso — input for up to 4 local players: two keyboard layouts, gamepads and on-screen touch
 // controls (single player on phones and tablets).
-//   kb1: W A S D · drift Space / Shift sx · item E / F / Q
-//   kb2: frecce · drift Shift dx / Ctrl dx / 0 tastierino / . · item Invio / - / tastierino Invio
-//   pad: stick / croce sterza · A o RT gas · B o LT freno · RB o R3 derapata · LB o X oggetto · Start pausa
+//   kb1: W A S D · drift Space / Shift sx · item E / F / Q · look back R
+//   kb2: frecce · drift Shift dx / Ctrl dx / 0 tastierino / . · item Invio / - / tastierino Invio · look back L
+//   pad: stick / croce sterza · A o RT gas · B o LT freno · RB o R3 derapata · LB o X oggetto · Y guarda dietro · Start pausa
 export const KB = {
-  kb1: { left: ['KeyA'], right: ['KeyD'], thr: ['KeyW'], brk: ['KeyS'], drift: ['Space', 'ShiftLeft'], item: ['KeyE', 'KeyF', 'KeyQ'] },
-  kb2: { left: ['ArrowLeft'], right: ['ArrowRight'], thr: ['ArrowUp'], brk: ['ArrowDown'], drift: ['ShiftRight', 'ControlRight', 'Numpad0', 'Period'], item: ['Enter', 'NumpadEnter', 'Minus', 'Slash'] },
+  kb1: { left: ['KeyA'], right: ['KeyD'], thr: ['KeyW'], brk: ['KeyS'], drift: ['Space', 'ShiftLeft'], item: ['KeyE', 'KeyF', 'KeyQ'], rear: ['KeyR'] },
+  kb2: { left: ['ArrowLeft'], right: ['ArrowRight'], thr: ['ArrowUp'], brk: ['ArrowDown'], drift: ['ShiftRight', 'ControlRight', 'Numpad0', 'Period'], item: ['Enter', 'NumpadEnter', 'Minus', 'Slash'], rear: ['KeyL'] },
 };
 KB.all = Object.fromEntries(Object.keys(KB.kb1).map((k) => [k, [...KB.kb1[k], ...KB.kb2[k], ...(k === 'drift' ? ['KeyX', 'KeyK'] : k === 'item' ? ['KeyZ', 'KeyJ'] : [])]]));
 const GAME_KEYS = new Set(Object.values(KB.all).flat());
@@ -41,6 +41,8 @@ export class Inputs {
     return L;
   }
   padFor(idx) { const L = this.pads(); for (let i = 0; i < L.length; i++) if (L[i].index === idx) return L[i]; return idx === 0 ? L[0] : undefined; }
+  // look back while held (camera only: it never reaches the simulation)
+  rear(i) { const P = this.players[i], K = P.kb && KB[P.kb]; return !!((K && this.any(K.rear)) || (P.pad != null && this.padFor(P.pad)?.buttons[3]?.pressed)); }
   read(i, out) {
     const P = this.players[i], v = this.virt[i];
     let steer = 0, thr = 0, brk = 0, drift = 0, item = 0, back = 0, fwdAim = 0;
@@ -90,8 +92,12 @@ const CSS = `
 .ktt-brk{right:calc(env(safe-area-inset-right) + 40px);bottom:calc(env(safe-area-inset-bottom) + 150px);width:64px;height:64px;background:rgba(229,20,95,.4);font-size:11px}
 .ktt-gas{right:calc(env(safe-area-inset-right) + 132px);bottom:calc(env(safe-area-inset-bottom) + 166px);width:56px;height:56px;font-size:10px}
 .ktt-gas.auto{background:rgba(47,215,127,.45)}
-.ktt.count .ktt-gas{animation:ktt-pulse .5s ease-in-out infinite alternate}.ktt-gas.on{background:rgba(255,201,40,.6)}
+.ktt.count .ktt-gas{animation:ktt-pulse .5s ease-in-out infinite alternate}.ktt:not(.count) .ktt-gas.auto{display:none}.ktt-gas.on{background:rgba(255,201,40,.6)}
 @keyframes ktt-pulse{to{transform:scale(1.12);border-color:#ffe14a}}
+.ktt-item svg{width:62%;height:62%;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
+.ktt-item em{position:absolute;right:-4px;bottom:-4px;padding:3px 7px;border-radius:10px;background:#ff3b6b;font-size:14px}.ktt-item em:empty{display:none}
+.ktt-item.none{opacity:.45;font-size:11px}.ktt-item.has{border-color:#ffd23f;background:rgba(178,139,255,.7);box-shadow:0 0 16px rgba(255,210,63,.45)}
+@media (max-width:460px){.ktt-base{left:calc(env(safe-area-inset-left) + 14px)}.ktt-item{right:calc(env(safe-area-inset-right) + 126px);bottom:calc(env(safe-area-inset-bottom) + 82px);width:74px;height:74px}.ktt-gas{right:calc(env(safe-area-inset-right) + 118px)}}
 @media (max-height:460px){.ktt-drift{width:88px;height:88px}.ktt-item{width:66px;height:66px;right:118px;bottom:56px}.ktt-brk{width:54px;height:54px;bottom:120px}.ktt-gas{bottom:128px;right:112px}.ktt-base{width:132px;height:66px}}
 `;
 export class TouchControls {
@@ -103,12 +109,22 @@ export class TouchControls {
       <div class="ktt-b ktt-drift" data-k="drift">Derapa</div><div class="ktt-b ktt-item" data-k="item">Oggetto</div><div class="ktt-b ktt-brk" data-k="brk">Freno</div><div class="ktt-b ktt-gas ${auto ? 'auto' : ''}" data-k="thr">${auto ? 'Gas auto' : 'Gas'}</div>`;
     root.appendChild(el);
     const zone = el.querySelector('.ktt-zone'), base = el.querySelector('.ktt-base'), knob = el.querySelector('.ktt-knob');
-    this.knob = knob; this.base = base;
-    let stick = null; const R = 52;
-    const move = (e) => { const r = base.getBoundingClientRect(); const cx = r.left + r.width / 2; let dx = e.clientX - cx; dx = Math.max(-R, Math.min(R, dx)); knob.style.transform = `translateX(${dx}px)`; this.s.steer = Math.abs(dx) < 6 ? 0 : dx / R; };
-    zone.addEventListener('pointerdown', (e) => { e.preventDefault(); if (stick != null) return; stick = e.pointerId; base.classList.add('on'); try { zone.setPointerCapture?.(e.pointerId); } catch {} move(e); });
+    this.knob = knob; this.base = base; this.itemEl = el.querySelector('.ktt-item'); this.itemEl.classList.add('none');
+    let stick = null, cx = 0; const R = 52;
+    const move = (e) => { let dx = e.clientX - cx; dx = Math.max(-R, Math.min(R, dx)); knob.style.transform = `translateX(${dx}px)`; this.s.steer = Math.abs(dx) < 6 ? 0 : dx / R; };
+    // the pad comes to the thumb: a touch away from its resting place moves it there (centred, so the kart
+    // does not swerve at the first contact); a touch on the pad steers at once, as before
+    const seat = (e) => {
+      const r = base.getBoundingClientRect(), pad = 14;
+      cx = r.left + r.width / 2;
+      if (e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad) return;
+      const z = zone.getBoundingClientRect(), hw = r.width / 2, hh = r.height / 2;
+      const nx = Math.max(z.left + hw * 0.6, Math.min(z.right - hw * 0.6, e.clientX)), ny = Math.max(z.top + hh, Math.min(z.bottom - hh, e.clientY));
+      base.style.transform = `translate(${nx - cx}px,${ny - (r.top + hh)}px)`; cx = nx;
+    };
+    zone.addEventListener('pointerdown', (e) => { e.preventDefault(); if (stick != null) return; stick = e.pointerId; seat(e); base.classList.add('on'); try { zone.setPointerCapture?.(e.pointerId); } catch {} move(e); });
     zone.addEventListener('pointermove', (e) => { if (e.pointerId !== stick) return; e.preventDefault(); move(e); });
-    const end = (e) => { if (e.pointerId !== stick) return; stick = null; this.s.steer = 0; knob.style.transform = ''; base.classList.remove('on'); };
+    const end = (e) => { if (e.pointerId !== stick) return; stick = null; this.s.steer = 0; knob.style.transform = ''; base.style.transform = ''; base.classList.remove('on'); };
     zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
     for (const b of el.querySelectorAll('[data-k]')) {
       const k = b.dataset.k, ids = new Set();
@@ -126,6 +142,13 @@ export class TouchControls {
   gasFor(count) {
     this.s.thr = (this.auto && !count) || this.gas ? 1 : 0;
     if (count !== this.count) { this.count = count; this.el.classList.toggle('count', count); }
+  }
+  // the item in hand is drawn on its button (no need to look at the slot at the top of the screen)
+  setItem(html, uses) {
+    const key = html ? html.length + '·' + uses : '';
+    if (key === this.itemKey) return; this.itemKey = key;
+    this.itemEl.innerHTML = html ? `${html}<em>${uses > 1 ? '×' + uses : ''}</em>` : 'Oggetto';
+    this.itemEl.classList.toggle('has', !!html); this.itemEl.classList.toggle('none', !html);
   }
   update(racing) { this.el.style.display = racing ? '' : 'none'; }
   destroy() { this.el.remove(); }

@@ -15,6 +15,7 @@ const DEF = {
   mp: { n: 2, mode: 'race', chars: ['baso', 'lella', 'pina', 'tito'], track: 'prato', arena: 'cortile', cls: 'normale', cup: 'basilico' },
   net: { mode: 'race', track: 'prato', arena: 'cortile', cls: 'normale', cup: 'basilico', laps: 3 }, // online room settings (host)
   opt: { autoGas: true, ghost: true },
+  tips: {},       // hints already shown in race: id -> times (9 = learnt)
   gp: null,       // Grand Prix in progress
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -25,7 +26,7 @@ export function kartLoad() {
       const p = { ...clone(DEF), ...d };
       p.sel = { ...DEF.sel, ...(d.sel || {}) }; p.mp = { ...clone(DEF.mp), ...(d.mp || {}) }; p.opt = { ...DEF.opt, ...(d.opt || {}) }; p.net = { ...DEF.net, ...(d.net || {}) };
       for (const k of ['chars', 'bodies', 'wheels', 'paints']) if (!Array.isArray(p[k]) || !p[k].length) p[k] = clone(DEF[k]);
-      for (const k of ['trophies', 'tt', 'races']) p[k] = { ...(d[k] || {}) };
+      for (const k of ['trophies', 'tt', 'races', 'tips']) p[k] = { ...(d[k] || {}) };
       if (!p.chars.includes(p.sel.char)) p.sel.char = p.chars[0];
       if (!p.bodies.includes(p.sel.body)) p.sel.body = 'classico';
       if (!p.wheels.includes(p.sel.wheels)) p.sel.wheels = 'standard';
